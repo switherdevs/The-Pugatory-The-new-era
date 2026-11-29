@@ -9,8 +9,8 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 2839140781855542560}
-  - component: {fileID: 1896947031252720598}
-  m_Layer: 0
+  - component: {fileID: 7161697291273162548}
+  m_Layer: 1
   m_Name: OB
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -26,13 +26,13 @@ Transform:
   m_GameObject: {fileID: 186376810425768283}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0.047, z: 0}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 1189616759539961981}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!65 &1896947031252720598
+--- !u!65 &7161697291273162548
 BoxCollider:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -51,8 +51,8 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 1, y: 0.1, z: 1}
-  m_Center: {x: 0, y: -0.5, z: 0}
+  m_Size: {x: 1, y: 1, z: 1}
+  m_Center: {x: 0, y: 0, z: 0}
 --- !u!1 &3981227170426138711
 GameObject:
   m_ObjectHideFlags: 0
@@ -67,7 +67,7 @@ GameObject:
   - component: {fileID: 3439035113916678807}
   - component: {fileID: 2631130584635078335}
   - component: {fileID: 7984406062521824694}
-  m_Layer: 0
+  m_Layer: 1
   m_Name: Dan
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -193,9 +193,9 @@ Rigidbody:
   m_ImplicitTensor: 1
   m_UseGravity: 1
   m_IsKinematic: 0
-  m_Interpolate: 0
+  m_Interpolate: 1
   m_Constraints: 0
-  m_CollisionDetection: 2
+  m_CollisionDetection: 1
 --- !u!114 &7984406062521824694
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -208,8 +208,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c1faa05217942dc4795b5e2c17dd4a7d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::AmmoBox
-  ammoAmount: 30
-  playerTag: Player
+  loaiDan: 0
+  soLuongDanCongThem: 30
+  tagNguoiChoi: Player
+  nhatBangPhimE: 1
+  khoangCachNhatPhimE: 3.5
+  hanhDongNhatPhimE: {fileID: 0}
 --- !u!1 &5855754322033802370
 GameObject:
   m_ObjectHideFlags: 0
@@ -221,7 +225,7 @@ GameObject:
   - component: {fileID: 6980920970128528131}
   - component: {fileID: 762847625523850339}
   - component: {fileID: 4657860851953239768}
-  m_Layer: 0
+  m_Layer: 1
   m_Name: notthing
   m_TagString: Untagged
   m_Icon: {fileID: 0}
