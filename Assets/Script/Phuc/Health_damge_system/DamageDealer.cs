@@ -181,6 +181,24 @@ public class DamageDealer : MonoBehaviour
         XuLyVaCham(collision.collider, diemCham, laVaChamLienTuc: true);
     }
 
+    private void ThongBaoNguonSatThuongChoAI(GameObject mucTieuObj, float satThuongThucTe)
+    {
+        if (mucTieuObj == null || satThuongThucTe <= 0f) return;
+        Transform nguon = chuSoHuu != null ? chuSoHuu.root : null;
+
+        MeleeEnemyAI melee = mucTieuObj.GetComponentInParent<MeleeEnemyAI>();
+        if (melee != null)
+        {
+            melee.OnHitByDamage(satThuongThucTe, nguon);
+        }
+
+        RangedEnemyAI ranged = mucTieuObj.GetComponentInParent<RangedEnemyAI>();
+        if (ranged != null)
+        {
+            ranged.OnHitByDamage(satThuongThucTe, nguon);
+        }
+    }
+
     private bool XuLyVaCham(Collider colliderVaCham, Vector3 diemVaCham, bool laVaChamLienTuc)
     {
         if (daBiHuyHoacHoanTat || colliderVaCham == null) return false;
@@ -233,11 +251,10 @@ public class DamageDealer : MonoBehaviour
 
             bool trungDau = vungHitbox != null && vungHitbox.VungCoThe == EnemyBodyPartHitbox.LoaiVungCoThe.Dau;
             float satThuongHienThi = satThuong;
+            float mauTruoc = heThongMau.MauHienTai;
 
             if (vungHitbox != null)
             {
-                // EnemyBodyPartHitbox tự tính hệ số vùng và gọi heThongMau.NhanSatThuong
-                float mauTruoc = heThongMau.MauHienTai;
                 vungHitbox.NhanDan(satThuong, laDanGayChoang: false, diemVaCham);
                 float mauSau = heThongMau.MauHienTai;
                 satThuongHienThi = Mathf.Max(0f, mauTruoc - mauSau);
@@ -245,8 +262,11 @@ public class DamageDealer : MonoBehaviour
             else
             {
                 heThongMau.NhanSatThuong(satThuong);
+                float mauSau = heThongMau.MauHienTai;
+                satThuongHienThi = Mathf.Max(0f, mauTruoc - mauSau);
             }
 
+            ThongBaoNguonSatThuongChoAI(doiTuongVaCham, satThuongHienThi > 0f ? satThuongHienThi : satThuong);
             HienThiDamagePopupTaiCollider(heThongMau, colliderVaCham, satThuongHienThi, diemVaCham, trungDau);
             daGaySatThuong = true;
             thoiDiemTrungTheoMucTieu[targetId] = Time.time + thoiGianHoi;
@@ -288,7 +308,6 @@ public class DamageDealer : MonoBehaviour
 
         Vector3 viTriSpawn = viTriCollider + popupOffsetFromCollider + jitter;
 
-        // Sinh popup độc lập ở root Scene, không gắn làm con của quái hay bất kỳ GameObject nào
         DamagePopup3D popupInstance = Instantiate(damagePopupPrefab, viTriSpawn, Quaternion.identity);
         if (popupInstance != null)
         {

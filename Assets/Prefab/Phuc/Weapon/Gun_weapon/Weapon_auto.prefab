@@ -166,8 +166,9 @@ MonoBehaviour:
   reserveAmmo: 90
   infiniteAmmo: 0
   reloadTime: 2.5
-  recoilUp: 3
-  recoilSide: 0.15
+  emptyReloadTime: 2.2
+  recoilUp: 2
+  recoilSide: 0.05
   aimRecoilMultiplier: 0.5
   spreadForce: 5
   bulletPrefab: {fileID: 1788540390887508892, guid: c2d574f4417a1f2408b0e1175842d027, type: 3}

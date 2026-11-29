@@ -977,12 +977,10 @@ GameObject:
   - component: {fileID: 8745215082752067865}
   - component: {fileID: 4067991528756112888}
   - component: {fileID: 1510316486117273809}
-  - component: {fileID: 1064269370149242583}
   - component: {fileID: 4618786813368656840}
   - component: {fileID: 5698659331178520103}
-  - component: {fileID: 8022390197690777174}
-  - component: {fileID: 1171849106408744305}
-  - component: {fileID: 5892672792885196238}
+  - component: {fileID: 1887188124963360663}
+  - component: {fileID: 6171056827735602901}
   m_Layer: 11
   m_Name: Enemy_TamXa
   m_TagString: Enemy
@@ -1118,70 +1116,6 @@ Rigidbody:
   m_Interpolate: 0
   m_Constraints: 112
   m_CollisionDetection: 0
---- !u!114 &1064269370149242583
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7970778191977250164}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d2b184926c3b1524087154d69abf19e0, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::RangedEnemyAI
-  layerNguoiChoi:
-    serializedVersion: 2
-    m_Bits: 1024
-  tagVatCan: Wall
-  banKinhTamNhin: 50
-  gocNhin: 120
-  gocNhinTren: 35
-  gocNhinDuoi: 35
-  heSoTangBanKinhTruyDuoi: 1.5
-  heSoTangGocTruyDuoi: 1.4
-  heSoTangGocDocTruyDuoi: 1.35
-  diemDatMat: {fileID: 255309652028663356}
-  thoiGianNhoDau: 3
-  thoiGianTimKiemKhiMatDau: 10
-  banKinhTimKiem: 6.5
-  xaDanLienTucKhiBiVucThamChan: 1
-  thoiGianBoChayLuuDan: 5
-  khoangCachBoChayLuuDan: 80
-  tocDoBoChayLuuDan: 30
-  banKinhTimChoTronLuuDan: 14
-  khoangCachAnSauVatCan: 1.6
-  laLinhCanh: 0
-  thoiGianTuanTraKhiMatDau: 5
-  cacDiemTuanTra: []
-  banKinhTuanTraNgauNhien: 8
-  khoangCachBuocTuanTra: 5
-  thoiGianNghi: 2
-  tocDoTuanTra: 3.2
-  tocDoTruyDuoi: 5.5
-  tocDoXoayHuong: 10
-  tamBanToiDa: 40
-  khoangCachToiThieu: 10
-  khoangCachLyTuong: 15
-  banLienThanh: 1
-  soVienLienThanh: 4
-  khoangCachGiuaCacVien: 0.14
-  thoiGianNghiGiuaLoat: 1.6
-  prefabDanTamXa: {fileID: 1788540390887508892, guid: 813b087e44860dd40842bc726684752e, type: 3}
-  diemBanDan:
-  - {fileID: 1636860712242782183}
-  - {fileID: 1083784036295114054}
-  banDongLoatTatCaNong: 1
-  tocDoDan: 24
-  satThuongTamXa: 15
-  nguonAmThanh: {fileID: 0}
-  amThanhBuocChan: {fileID: 0}
-  khoangCachBuocChan: 0.45
-  amThanhPhatHien: {fileID: 0}
-  amLuong: 0.9
-  hienThiVungNhinGizmos: 1
-  mauVungTamNhin: {r: 0.2, g: 0.8, b: 1, a: 0.18}
-  mauVungTamBan: {r: 0.2, g: 1, b: 0.5, a: 0.35}
 --- !u!82 &4618786813368656840
 AudioSource:
   m_ObjectHideFlags: 0
@@ -1331,7 +1265,29 @@ MonoBehaviour:
   onChet:
     m_PersistentCalls:
       m_Calls: []
---- !u!114 &8022390197690777174
+--- !u!195 &1887188124963360663
+NavMeshAgent:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7970778191977250164}
+  m_Enabled: 1
+  m_AgentTypeID: 0
+  m_Radius: 0.5
+  m_Speed: 3.5
+  m_Acceleration: 8
+  avoidancePriority: 50
+  m_AngularSpeed: 120
+  m_StoppingDistance: 0
+  m_AutoTraverseOffMeshLink: 1
+  m_AutoBraking: 1
+  m_AutoRepath: 1
+  m_Height: 1.9999999
+  m_BaseOffset: 0.99999994
+  m_WalkableMask: 4294967295
+  m_ObstacleAvoidanceType: 4
+--- !u!114 &6171056827735602901
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -1340,82 +1296,75 @@ MonoBehaviour:
   m_GameObject: {fileID: 7970778191977250164}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: ed1537b69842c884fad7ba89cd0c8493, type: 3}
+  m_Script: {fileID: 11500000, guid: d2b184926c3b1524087154d69abf19e0, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::EnemyAlertSystem
-  banKinhBaoDong: 150
-  layerDongMinh:
-    serializedVersion: 2
-    m_Bits: 2048
-  thoiGianGianCachBaoDong: 2
-  batQuetLuuDan: 1
-  banKinhQuetLuuDan: 60
-  layerLuuDan:
-    serializedVersion: 2
-    m_Bits: 8192
-  tagLuuDan: Grenade
-  tuKhoaTenLuuDan: grenade
-  thoiGianGianCachBaoDongLuuDan: 0.25
-  hienThiGizmos: 1
---- !u!114 &1171849106408744305
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7970778191977250164}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 0838c87cde175b646a7cf1d937e670f6, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::CheMatQuaiKhiNupBuiVaChoang
-  batCheMatKhiNupBui: 1
-  khoangCachChamPhuBoSung: 0.25
-  batChoangKhiLuuDanChoangNo: 1
-  thoiGianChoangMacDinh: 3.2
-  banKinhChoangTuyChinh: 20
-  kiemTraVatCanChanChoang: 1
-  lopVatCanChoang:
-    serializedVersion: 2
-    m_Bits: 4096
-  hieuUngLaoDaoKhiChoang: 1
-  gocLaoDaoKhiChoang: 12
-  tocDoLaoDaoKhiChoang: 3
-  tuKhoaLuuDanChoang: flash
-  chuKyQuetScene: 0.35
-  hienThiGizmosChoang: 1
---- !u!114 &5892672792885196238
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7970778191977250164}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: af9966a8c78837e418d531f3553c46f6, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::DoDuongRaycastAI
-  doDaiTiaDoDuong: 6
-  banKinhDoVatCan: 0.45
-  gocQuatDoDuong: 170
-  soLuongTiaQuat: 11
-  doCaoPhatTia: 0.85
-  tocDoLamMuonHuong: 10
-  lopVatCan:
-    serializedVersion: 2
-    m_Bits: 0
-  tagVatCan: Wall
-  lopNguoiChoi:
+  m_EditorClassIdentifier: Assembly-CSharp::RangedEnemyAI
+  isSentinel: 0
+  patrolPoints: []
+  patrolLoop: 1
+  patrolWaitTime: 1.2
+  wanderRadius: 8
+  wanderMinWaitTime: 1.5
+  wanderMaxWaitTime: 3.5
+  wanderArriveThreshold: 1
+  playerLayer:
     serializedVersion: 2
     m_Bits: 1024
-  kiemTraVucTham: 1
-  lopMatDat:
+  visionRadius: 50
+  visionAngle: 110
+  visionUpperHeight: 5
+  visionLowerHeight: 3
+  chaseVisionRadiusMultiplier: 1.35
+  chaseVerticalVisionMultiplier: 1.6
+  loseTargetGraceTime: 2
+  scanInterval: 0.15
+  preferredAttackRadius: 11
+  chaseResumeBuffer: 3.5
+  minSafeRadius: 10
+  preferCoverInCombat: 1
+  coverSearchRadius: 9
+  peekBeforeFireDuration: 0.45
+  coverTags:
+  - Wall
+  - Bush
+  enemyLayer:
     serializedVersion: 2
-    m_Bits: 4294967295
-  khoangCachDoVucTham: 1.35
-  doSauVucTham: 2.5
-  hienThiTiaDoDuong: 1
+    m_Bits: 2048
+  alarmCooldown: 0.75
+  grenadeTag: Grenade
+  grenadeDangerRadius: 15
+  grenadeSafeExitBuffer: 2
+  grenadeFleeDistance: 25
+  grenadeFleeSpeed: 15
+  grenadeRepathThreshold: 2.5
+  flashTag: Flash
+  stunDuration: 3
+  stunTiltAngle: 28
+  stunShakeSpeed: 28
+  moveSpeed: 15
+  wanderSpeed: 7
+  agentAcceleration: 35
+  speedSmoothTime: 0.12
+  rotationSpeed: 20
+  arriveThreshold: 0.8
+  navSampleRadius: 2
+  maxStepHeight: 0.55
+  maxWalkableSlopeAngle: 48
+  combatVerticalTolerance: 2.2
+  wallTag: Wall
+  wallCheckDistance: 3
+  heightOffset: 1
+  avoidAngle: 60
+  avoidStepDistance: 4.5
+  firePoints:
+  - {fileID: 1636860712242782183}
+  - {fileID: 1083784036295114054}
+  projectilePrefab: {fileID: 1788540390887508892, guid: 813b087e44860dd40842bc726684752e, type: 3}
+  fireMode: 0
+  projectileSpeed: 20
+  projectileDamage: 10
+  fireCooldown: 2
+  checkLineOfSightBeforeShoot: 1
 --- !u!1 &8434614588089063268
 GameObject:
   m_ObjectHideFlags: 0

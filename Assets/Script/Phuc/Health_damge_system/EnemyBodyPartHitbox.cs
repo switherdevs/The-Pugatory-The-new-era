@@ -50,8 +50,7 @@ public class EnemyBodyPartHitbox : MonoBehaviour
 
     private HealthSystem heThongMau;
     private EnemyBodyStatusEffect boHieuUngTrangThai;
-    private RangedEnemyAI aiDanhXa;
-    private MeleeEnemyAI aiCanChien;
+    private GameObject doiTuongThongBaoAI;
 
     // Thuộc tính đọc nhanh vùng cơ thể hiện tại từ bên ngoài nếu cần
     public LoaiVungCoThe VungCoThe => vungCoThe;
@@ -72,9 +71,7 @@ public class EnemyBodyPartHitbox : MonoBehaviour
             }
         }
 
-        // Lấy tham chiếu AI (quái đánh xa hoặc quái cận chiến nếu có)
-        aiDanhXa = GetComponentInParent<RangedEnemyAI>();
-        aiCanChien = GetComponentInParent<MeleeEnemyAI>();
+        doiTuongThongBaoAI = heThongMau != null ? heThongMau.gameObject : transform.root.gameObject;
     }
 
     /// <summary>
@@ -137,18 +134,10 @@ public class EnemyBodyPartHitbox : MonoBehaviour
             heThongMau.NhanSatThuong(satThuongThucTe);
         }
 
-        // Thông báo sát thương cho AI để cập nhật trạng thái (ví dụ phát hiện người chơi, giật mình...)
-        if (satThuongThucTe > 0f)
+        // Thông báo sát thương cho component AI (nếu có) để cập nhật trạng thái
+        if (satThuongThucTe > 0f && doiTuongThongBaoAI != null)
         {
-            if (aiDanhXa != null)
-            {
-                aiDanhXa.NhanSatThuong(satThuongThucTe);
-            }
-
-            if (aiCanChien != null)
-            {
-                aiCanChien.NhanSatThuong(satThuongThucTe);
-            }
+            doiTuongThongBaoAI.SendMessage("NhanSatThuong", satThuongThucTe, SendMessageOptions.DontRequireReceiver);
         }
 
         // Sinh hiệu ứng tại điểm trúng đạn (nếu có truyền tọa độ hợp lệ thì dùng tọa độ đó, không thì lấy vị trí hitbox)

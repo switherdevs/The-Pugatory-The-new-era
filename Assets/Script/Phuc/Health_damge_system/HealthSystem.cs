@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -5,6 +6,8 @@ using UnityEngine.UI;
 using UnityEngine.Events;
 using UnityEngine.AI;
 
+// He thong Mau, Giap, Ragdoll va chim xuong dat khi chet cho Unity 6.
+// Da thay SendMessage("OnHitByDamage") bang C# Event de an toan kieu du lieu va tranh loi lech tham so.
 public class HealthSystem : MonoBehaviour
 {
     public enum LoaiDoiTuong
@@ -100,19 +103,20 @@ public class HealthSystem : MonoBehaviour
     public UnityEvent onTrungDon;
     public UnityEvent onChet;
 
+    // Event code dành cho AI (RangedEnemyAI, MeleeAI...):
+    // Tham số 1: satThuongVaoMau (lượng máu thực sự bị trừ sau giáp)
+    // Tham số 2: daChanBangGiap (true nếu đang có giáp năng lượng hấp thụ)
+    public event Action<float, bool> onBiTrungDonChiTiet;
+
     private float mauHienTai;
     private float giapHienTai;
     private bool daChet = false;
     private float thoiDiemTrungDonCuoi = -999f;
     private Coroutine quyTrinhRagdollVaChimRoutine;
 
-    // Tham chiếu tự động tới AI để quái quay lại truy đuổi ngay khi bị bắn từ xa
-    private MeleeEnemyAI meleeAI;
-    private RangedEnemyAI rangedAI;
     private NavMeshAgent navMeshAgent;
     private Animator animator;
 
-    // Các Property công khai để UI hoặc script khác đọc
     public LoaiDoiTuong Phe => loaiDoiTuong;
     public float MauHienTai => mauHienTai;
     public float MauToiDa => mauToiDa;
@@ -145,8 +149,6 @@ public class HealthSystem : MonoBehaviour
 
         if (loaiDoiTuong == LoaiDoiTuong.QuaiVat)
         {
-            meleeAI = GetComponent<MeleeEnemyAI>();
-            rangedAI = GetComponent<RangedEnemyAI>();
             navMeshAgent = GetComponent<NavMeshAgent>();
             animator = GetComponentInChildren<Animator>();
         }
@@ -164,23 +166,18 @@ public class HealthSystem : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Hàm nhận sát thương chuẩn (tương thích với SendMessage("TakeDamage", amount) từ mọi script vũ khí và quái).
-    /// </summary>
+    // Ham chuan de dan / don danh / skill goi qua SendMessage("TakeDamage", amount).
     public void TakeDamage(float amount)
     {
         NhanSatThuong(amount);
     }
 
-    /// <summary>
-    /// Xử lý trừ giáp/máu, kích hoạt phản ứng AI, cập nhật UI và kiểm tra hạ gục.
-    /// Khi còn năng lượng giáp: chỉ mất tối đa 10% máu tối đa trở xuống tùy theo sát thương.
-    /// </summary>
+    // Xu ly tru giap/mau va phat event cho AI (khong dung SendMessage de tranh loi tham so & boxing).
     public void NhanSatThuong(float satThuongGoc)
     {
         if (daChet || satThuongGoc <= 0f) return;
 
-        // Kiểm tra thời gian bất tử tạm thời (i-frames)
+        // Kiem tra thoi gian bat tu tam thoi sau khi trung don.
         if (thoiGianBatTuSauTrungDon > 0f && Time.time < thoiDiemTrungDonCuoi + thoiGianBatTuSauTrungDon)
         {
             return;
@@ -194,10 +191,7 @@ public class HealthSystem : MonoBehaviour
         {
             daChanBangGiap = true;
 
-            // Mức mất máu tối đa theo cấu hình (mặc định 10% máu tối đa)
             float tranMauMat = mauToiDa * Mathf.Clamp01(tiLeMauMatToiDaKhiCoGiap);
-
-            // Làm mượt đường cong sát thương khi trúng giáp để đạn súng không bị bóp quá nhỏ
             float nguongAnToan = Mathf.Max(0.01f, nguongDamageDatTranGiap);
             float tyLeDamage = Mathf.Clamp01(satThuongGoc / nguongAnToan);
             float heSoDamage = loaiDoiTuong == LoaiDoiTuong.QuaiVat
@@ -211,7 +205,6 @@ public class HealthSystem : MonoBehaviour
             satThuongVaoMau = Mathf.Max(satThuongToiThieu, Mathf.Min(satThuongGoc, tranMauMat * heSoDamage));
             satThuongVaoMau = Mathf.Clamp(satThuongVaoMau, 0f, tranMauMat);
 
-            // Trừ năng lượng giáp (quái tiêu hao giáp mượt hơn để cảm nhận tụt giáp rõ)
             float heSoGiap = loaiDoiTuong == LoaiDoiTuong.QuaiVat
                 ? Mathf.Max(1f, heSoTieuHaoGiap)
                 : Mathf.Max(0f, heSoTieuHaoGiap);
@@ -221,17 +214,15 @@ public class HealthSystem : MonoBehaviour
         }
         else
         {
-            // Hết giáp năng lượng: trừ máu bình thường (có áp dụng giáp phòng thủ cơ bản)
             satThuongVaoMau = Mathf.Max(1f, satThuongGoc - giapPhongThu);
         }
 
         mauHienTai = Mathf.Clamp(mauHienTai - satThuongVaoMau, 0f, mauToiDa);
 
-        // Báo cho AI biết vừa bị tấn công để truy đuổi ngay lập tức
+        // Thong bao cho AI qua event thay vi SendMessage.
         if (loaiDoiTuong == LoaiDoiTuong.QuaiVat)
         {
-            if (meleeAI != null) meleeAI.NhanSatThuong(satThuongVaoMau);
-            if (rangedAI != null) rangedAI.NhanSatThuong(satThuongVaoMau);
+            onBiTrungDonChiTiet?.Invoke(satThuongVaoMau, daChanBangGiap);
         }
 
         CapNhatUI();
@@ -252,9 +243,6 @@ public class HealthSystem : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Hồi phục năng lượng giáp khi nhặt pin hoặc nhận buff giáp.
-    /// </summary>
     public void HoiGiap(float luongGiapHoi)
     {
         if (daChet || luongGiapHoi <= 0f || giapToiDa <= 0f) return;
@@ -267,9 +255,6 @@ public class HealthSystem : MonoBehaviour
         PhatAmThanh(amThanhHoiGiap);
     }
 
-    /// <summary>
-    /// Hồi phục một lượng máu nhất định (dùng cho bình máu, kỹ năng hoặc tự hồi).
-    /// </summary>
     public void HoiMau(float luongMauHoi)
     {
         if (daChet || luongMauHoi <= 0f) return;
@@ -279,9 +264,6 @@ public class HealthSystem : MonoBehaviour
         onMauThayDoi?.Invoke(mauHienTai, mauToiDa);
     }
 
-    /// <summary>
-    /// Hồi sinh lại đối tượng với đầy máu và giáp.
-    /// </summary>
     public void HoiSinh()
     {
         if (quyTrinhRagdollVaChimRoutine != null)
@@ -319,10 +301,6 @@ public class HealthSystem : MonoBehaviour
 
         if (loaiDoiTuong == LoaiDoiTuong.QuaiVat)
         {
-            // Tắt toàn bộ logic AI & điều hướng để xác quái không còn bị AI kéo/ép vị trí
-            if (meleeAI != null) meleeAI.enabled = false;
-            if (rangedAI != null) rangedAI.enabled = false;
-
             if (navMeshAgent != null)
             {
                 if (navMeshAgent.enabled)
@@ -333,13 +311,11 @@ public class HealthSystem : MonoBehaviour
                 navMeshAgent.enabled = false;
             }
 
-            // Tắt Animator để ragdoll hoạt động tự do thay vì bị animation khóa tư thế
             if (animator != null)
             {
                 animator.enabled = false;
             }
 
-            // Tắt các MonoBehaviour khác trên quái (trừ HealthSystem) để không can thiệp transform/physics khi đang nằm xác
             MonoBehaviour[] cacScriptKhac = GetComponentsInChildren<MonoBehaviour>(true);
             for (int i = 0; i < cacScriptKhac.Length; i++)
             {
@@ -360,9 +336,6 @@ public class HealthSystem : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Bỏ khóa Freeze Rotation (X, Y, Z) trên Rigidbody để ragdoll xoay/đổ tự nhiên.
-    /// </summary>
     private static void MoKhoaRotationRigidbody(Rigidbody rb)
     {
         if (rb == null) return;
@@ -371,7 +344,6 @@ public class HealthSystem : MonoBehaviour
 
     private IEnumerator RagdollRoiCho15GiayRoiChimXuongDat()
     {
-        // 1. Kích hoạt Ragdoll: bật Rigidbody & Collider trên các khớp/xương con và bỏ khóa rotation nếu có tick
         Rigidbody[] rbs = GetComponentsInChildren<Rigidbody>(true);
         Collider[] cols = GetComponentsInChildren<Collider>(true);
 
@@ -392,7 +364,6 @@ public class HealthSystem : MonoBehaviour
                 Rigidbody rb = rbs[i];
                 if (rb == null) continue;
 
-                // Bỏ tick Freeze Rotation (FreezeRotationX / Y / Z) để ragdoll đổ tự do
                 MoKhoaRotationRigidbody(rb);
 
                 rb.isKinematic = false;
@@ -407,8 +378,6 @@ public class HealthSystem : MonoBehaviour
                 }
             }
 
-            // Nếu quái chưa dựng sẵn ragdoll con mà bật tự động kích hoạt khung xương:
-            // bật Rigidbody cho các Transform con có Renderer/Collider (tránh gắn trùng vô tội vạ nếu đã có sẵn)
             if (!coRigidbodyCon && tuDongKichHoatKhungXuongRagdoll)
             {
                 Transform[] children = GetComponentsInChildren<Transform>(true);
@@ -446,15 +415,12 @@ public class HealthSystem : MonoBehaviour
             }
         }
 
-        // 2. Đứng yên/nằm ragdoll trên mặt đất đủ 15 giây (hoặc thời gian cấu hình)
         float choThoiGian = Mathf.Max(0f, thoiGianChoTruocKhiChim);
         if (choThoiGian > 0f)
         {
             yield return new WaitForSeconds(choThoiGian);
         }
 
-        // 3. Trước khi chìm xuống lòng đất: chuyển các Rigidbody sang kinematic & tắt collider cản đường
-        // để quái chìm mượt xuống đất mà không bị vật lý đẩy giật ngược lên
         rbs = GetComponentsInChildren<Rigidbody>(true);
         for (int i = 0; i < rbs.Length; i++)
         {
@@ -474,7 +440,6 @@ public class HealthSystem : MonoBehaviour
             }
         }
 
-        // 4. Chìm từ từ xuống lòng đất rồi hủy GameObject
         float thoiGianChim = Mathf.Max(0.1f, thoiGianChimXuongDat);
         float doSau = Mathf.Max(0.1f, doSauChimXuongDat);
 

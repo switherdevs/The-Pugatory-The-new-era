@@ -161,7 +161,7 @@ MonoBehaviour:
   hitCastRadius: 0.04
   pheMucTieu: 1
   gayChoangKhiTrungThan: 0
-  hitForce: 15
+  hitForce: 5
   targetTag: Wall
   groundLayer:
     serializedVersion: 2

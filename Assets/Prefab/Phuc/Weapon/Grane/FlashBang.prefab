@@ -549,7 +549,7 @@ MonoBehaviour:
   nhamMatRef: {fileID: 0}
   scriptCamera: {fileID: 0}
   cuongDoRungCamera: 1.2
-  prefabHieuUngNo: {fileID: 6502662439690534543, guid: a58d7a653fcf1534bb3c3b07d33c649e, type: 3}
+  prefabHieuUngNo: {fileID: 6502662439690534543, guid: f59399afc190bf948877fe3279390a6b, type: 3}
   thoiGianHuyHieuUngNo: 3
   nguonAmThanh: {fileID: 7722003036208009698}
   amThanhRutChot: {fileID: 8300000, guid: 98e0f4c21828be343a41069c5012a7da, type: 3}
