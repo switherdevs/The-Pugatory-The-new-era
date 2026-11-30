@@ -14,7 +14,7 @@ GameObject:
   - component: {fileID: 6101623370956868646}
   - component: {fileID: 64160466242952437}
   m_Layer: 0
-  m_Name: Ammor
+  m_Name: Ammor_pickup
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

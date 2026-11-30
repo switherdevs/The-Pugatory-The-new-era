@@ -245,6 +245,16 @@
                     "interactions": "",
                     "initialStateCheck": false,
                     "priority": 0
+                },
+                {
+                    "name": "Heal_seft",
+                    "type": "Button",
+                    "id": "5b9108a3-5b95-4710-9f62-9c5c0c51cf40",
+                    "expectedControlType": "",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false,
+                    "priority": 0
                 }
             ],
             "bindings": [
@@ -795,6 +805,17 @@
                     "processors": "",
                     "groups": "",
                     "action": "slide",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "a0e7b4ed-9170-4a28-ad1e-c10ed34e9d66",
+                    "path": "<Keyboard>/u",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "Heal_seft",
                     "isComposite": false,
                     "isPartOfComposite": false
                 }
