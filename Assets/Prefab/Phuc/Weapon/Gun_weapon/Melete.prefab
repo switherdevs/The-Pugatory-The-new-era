@@ -306,6 +306,11 @@ MonoBehaviour:
   applyToChildren: 1
   weaponLayerIndex: 8
   unheldLayerIndex: 0
+  autoToggleOutlineOnDropPickup: 1
+  outlineMaterial: {fileID: 2100000, guid: ed2abb77dbf433d4b8949980d36fb330, type: 2}
+  targetMeshRenderers: []
+  autoDetectOutlineMaterial: 0
+  keepOutlineWhenHeld: 0
 --- !u!1 &3367455002521897921
 GameObject:
   m_ObjectHideFlags: 0

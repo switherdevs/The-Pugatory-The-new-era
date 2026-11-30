@@ -134,6 +134,11 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 230910324139455549}
   m_SourcePrefab: {fileID: 100100000, guid: 8e70ad1527131964fb07b8c60dfa3c3d, type: 3}
+--- !u!23 &2793743703756380374 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: -7635826562936255635, guid: 8e70ad1527131964fb07b8c60dfa3c3d, type: 3}
+  m_PrefabInstance: {fileID: 3516545130738963387}
+  m_PrefabAsset: {fileID: 0}
 --- !u!4 &3983432046204564560 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 8e70ad1527131964fb07b8c60dfa3c3d, type: 3}
@@ -160,6 +165,7 @@ MonoBehaviour:
   reserveAmmo: 20
   infiniteAmmo: 0
   reloadTime: 2.5
+  emptyReloadTime: 2.7
   cockingTime: 1
   cockingAnimSpeed: 15
   reloadAnimSpeed: 10
@@ -187,8 +193,8 @@ MonoBehaviour:
   zoomLevel1FOV: 40
   zoomLevel2FOV: 15
   zoomTransitionSpeed: 15
-  zoom1ImageScale: {x: 20, y: 10.5, z: 1}
-  zoom2ImageScale: {x: 23, y: 12, z: 1}
+  zoom1ImageScale: {x: 23, y: 12, z: 1}
+  zoom2ImageScale: {x: 30, y: 15.65217, z: 1}
   fireAction: {fileID: -4838871591265778658, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   reloadAction: {fileID: 3259799866336112261, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   zoomAction: {fileID: -1174352514013195818, guid: 052faaac586de48259a63d0c4782560b, type: 3}
@@ -359,7 +365,13 @@ MonoBehaviour:
   autoSwitchLayerOnEquipDrop: 1
   applyToChildren: 1
   weaponLayerIndex: 8
-  unheldLayerIndex: 0
+  unheldLayerIndex: 1
+  autoToggleOutlineOnDropPickup: 1
+  outlineMaterial: {fileID: 2100000, guid: ed2abb77dbf433d4b8949980d36fb330, type: 2}
+  targetMeshRenderers:
+  - {fileID: 2793743703756380374}
+  autoDetectOutlineMaterial: 0
+  keepOutlineWhenHeld: 0
 --- !u!1 &4720305791133619763 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 8164078558771037576, guid: 8e70ad1527131964fb07b8c60dfa3c3d, type: 3}

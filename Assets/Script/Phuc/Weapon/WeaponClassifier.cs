@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 #if UNITY_EDITOR
@@ -11,6 +12,13 @@ public enum WeaponCategory
     MeleeWeapon = 2,     // Index 2: Can chien
     Grenade = 3,         // Index 3: Luu dan / Flashbang
     SupportGear = 4      // Index 4: Thiet bi ho tro
+}
+
+public enum WeaponHoldState
+{
+    Unassigned = -1,
+    Dropped = 0,
+    Held = 1
 }
 
 /// <summary>
@@ -119,13 +127,33 @@ public class WeaponClassifier : MonoBehaviour
     [SingleLayerDropdown(allowKeepOriginal: false)]
     [SerializeField] private int unheldLayerIndex = 0;
 
+    [Header("Outline Khi Vut / Nhat (Material)")]
+    [Tooltip("Bat/tat tu dong bat Outline Material khi vut vu khi va tat khi nhat vu khi.")]
+    [SerializeField] private bool autoToggleOutlineOnDropPickup = true;
+
+    [Tooltip("Material outline se duoc gan them len mesh khi vu khi bi vut ra ngoai.")]
+    [SerializeField] private Material outlineMaterial;
+
+    [Tooltip("Danh sach Renderer/Mesh can bat/tat outline. Neu de trong se tu lay tat ca Renderer con.")]
+    [SerializeField] private Renderer[] targetMeshRenderers;
+
+    [Tooltip("Neu bat, se tu nhan dien material co ten/shader chua 'outline' neu khong gan Outline Material.")]
+    [SerializeField] private bool autoDetectOutlineMaterial = false;
+
+    [Tooltip("Neu bat, giu outline ngay ca khi dang cam (mac dinh tat khi nhat).")]
+    [SerializeField] private bool keepOutlineWhenHeld = false;
+
     private bool hasManualCategory = false;
     private int defaultLayerIndex = 0;
     private int cachedInitialLayerIndex = -1;
     private bool hasCachedInitialLayer = false;
     private bool lastHeldState = false;
     private bool hasEvaluatedHeldState = false;
+    private bool lastOutlineEnabledState = false;
+    private bool hasEvaluatedOutlineState = false;
     private Transform[] cachedChildTransforms;
+    private readonly Dictionary<Renderer, Material[]> originalRendererMaterials = new Dictionary<Renderer, Material[]>();
+    private readonly List<Material> tempMaterialsList = new List<Material>(8);
 
     public WeaponCategory Category => category;
 
@@ -134,9 +162,23 @@ public class WeaponClassifier : MonoBehaviour
 
     public bool IsHeldByPlayer => CheckIsHeldByPlayer();
 
+    public bool IsDropped => !CheckIsHeldByPlayer();
+
+    public WeaponHoldState HoldState => CheckIsHeldByPlayer() ? WeaponHoldState.Held : WeaponHoldState.Dropped;
+
     public bool RequirePickupRadius => requirePickupRadius;
 
     public float PickupRadius => Mathf.Max(0.1f, pickupRadius);
+
+    public Material OutlineMaterial
+    {
+        get => outlineMaterial;
+        set
+        {
+            outlineMaterial = value;
+            EvaluateAndApplyOutlineState(forceApply: true);
+        }
+    }
 
     private Vector3 PickupWorldOrigin => pickupAnchorOverride != null ? pickupAnchorOverride.position : transform.position;
 
@@ -174,17 +216,20 @@ public class WeaponClassifier : MonoBehaviour
             category = DetectCategoryAutomatically();
         }
 
-        EvaluateAndApplyLayerState(forceApply: true);
+        CacheMeshRenderersAndMaterials();
+        EvaluateAndApplyVisualState(forceApply: true);
     }
 
     private void Start()
     {
-        EvaluateAndApplyLayerState(forceApply: true);
+        CacheMeshRenderersAndMaterials();
+        EvaluateAndApplyVisualState(forceApply: true);
     }
 
     private void OnEnable()
     {
-        EvaluateAndApplyLayerState(forceApply: true);
+        CacheMeshRenderersAndMaterials();
+        EvaluateAndApplyVisualState(forceApply: true);
     }
 
     private void OnTransformParentChanged()
@@ -194,12 +239,167 @@ public class WeaponClassifier : MonoBehaviour
         {
             cachedChildTransforms = GetComponentsInChildren<Transform>(true);
         }
-        EvaluateAndApplyLayerState(forceApply: true);
+        CacheMeshRenderersAndMaterials();
+        EvaluateAndApplyVisualState(forceApply: true);
     }
 
     private void Update()
     {
-        EvaluateAndApplyLayerState(forceApply: false);
+        EvaluateAndApplyVisualState(forceApply: false);
+    }
+
+    private void CacheMeshRenderersAndMaterials()
+    {
+        Renderer[] listToCache = (targetMeshRenderers != null && targetMeshRenderers.Length > 0)
+            ? targetMeshRenderers
+            : GetComponentsInChildren<Renderer>(true);
+
+        if (listToCache == null) return;
+
+        for (int i = 0; i < listToCache.Length; i++)
+        {
+            Renderer rend = listToCache[i];
+            if (rend == null || originalRendererMaterials.ContainsKey(rend)) continue;
+
+            Material[] sharedMats = rend.sharedMaterials;
+            if (sharedMats == null || sharedMats.Length == 0) continue;
+
+            List<Material> cleanOriginals = new List<Material>(sharedMats.Length);
+            for (int m = 0; m < sharedMats.Length; m++)
+            {
+                Material mat = sharedMats[m];
+                if (mat == null) continue;
+                if (outlineMaterial != null && mat == outlineMaterial) continue;
+                if (autoDetectOutlineMaterial && IsOutlineMaterial(mat)) continue;
+                cleanOriginals.Add(mat);
+            }
+
+            if (cleanOriginals.Count > 0)
+            {
+                originalRendererMaterials[rend] = cleanOriginals.ToArray();
+            }
+        }
+    }
+
+    private static bool IsOutlineMaterial(Material mat)
+    {
+        if (mat == null) return false;
+        string matName = mat.name.ToLowerInvariant();
+        if (matName.Contains("outline")) return true;
+        if (mat.shader != null && mat.shader.name.ToLowerInvariant().Contains("outline")) return true;
+        return false;
+    }
+
+    private Material ResolveOutlineMaterialForRenderer(Renderer rend)
+    {
+        if (outlineMaterial != null) return outlineMaterial;
+        if (!autoDetectOutlineMaterial || rend == null) return null;
+
+        Material[] mats = rend.sharedMaterials;
+        if (mats == null) return null;
+        for (int i = 0; i < mats.Length; i++)
+        {
+            if (IsOutlineMaterial(mats[i])) return mats[i];
+        }
+        return null;
+    }
+
+    public void SetOutlineEnabled(bool enableOutline)
+    {
+        if (!autoToggleOutlineOnDropPickup) return;
+
+        CacheMeshRenderersAndMaterials();
+        Renderer[] renderers = (targetMeshRenderers != null && targetMeshRenderers.Length > 0)
+            ? targetMeshRenderers
+            : GetComponentsInChildren<Renderer>(true);
+
+        if (renderers == null || renderers.Length == 0) return;
+
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            Renderer rend = renderers[i];
+            if (rend == null) continue;
+
+            Material activeOutlineMat = ResolveOutlineMaterialForRenderer(rend);
+            if (!originalRendererMaterials.TryGetValue(rend, out Material[] baseMats) || baseMats == null || baseMats.Length == 0)
+            {
+                baseMats = rend.sharedMaterials;
+            }
+
+            tempMaterialsList.Clear();
+            if (baseMats != null)
+            {
+                for (int m = 0; m < baseMats.Length; m++)
+                {
+                    Material bMat = baseMats[m];
+                    if (bMat == null) continue;
+                    if (activeOutlineMat != null && bMat == activeOutlineMat) continue;
+                    if (!tempMaterialsList.Contains(bMat))
+                    {
+                        tempMaterialsList.Add(bMat);
+                    }
+                }
+            }
+
+            if (enableOutline && activeOutlineMat != null)
+            {
+                if (!tempMaterialsList.Contains(activeOutlineMat))
+                {
+                    tempMaterialsList.Add(activeOutlineMat);
+                }
+            }
+
+            rend.sharedMaterials = tempMaterialsList.ToArray();
+        }
+
+        lastOutlineEnabledState = enableOutline;
+        hasEvaluatedOutlineState = true;
+    }
+
+    public void EvaluateAndApplyOutlineState(bool forceApply = false)
+    {
+        if (!autoToggleOutlineOnDropPickup) return;
+
+        bool held = CheckIsHeldByPlayer();
+        bool shouldEnableOutline = held ? keepOutlineWhenHeld : true;
+
+        if (!forceApply && hasEvaluatedOutlineState && shouldEnableOutline == lastOutlineEnabledState)
+        {
+            return;
+        }
+
+        SetOutlineEnabled(shouldEnableOutline);
+    }
+
+    public void EvaluateAndApplyVisualState(bool forceApply = false)
+    {
+        EvaluateAndApplyLayerState(forceApply);
+        EvaluateAndApplyOutlineState(forceApply);
+    }
+
+    public static void RefreshWeaponVisualState(GameObject weaponObj, bool? forceHeldState = null)
+    {
+        if (weaponObj == null) return;
+
+        WeaponClassifier classifier = weaponObj.GetComponent<WeaponClassifier>();
+        if (classifier == null)
+        {
+            classifier = weaponObj.GetComponentInChildren<WeaponClassifier>(true);
+        }
+
+        if (classifier != null)
+        {
+            classifier.EvaluateAndApplyLayerState(forceApply: true);
+            if (forceHeldState.HasValue)
+            {
+                bool enableOutline = forceHeldState.Value ? classifier.keepOutlineWhenHeld : true;
+                classifier.SetOutlineEnabled(enableOutline);
+            }
+            else
+            {
+                classifier.EvaluateAndApplyOutlineState(forceApply: true);
+            }
+        }
     }
 
     /// <summary>

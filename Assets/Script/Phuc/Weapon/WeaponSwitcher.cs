@@ -73,6 +73,7 @@ public class WeaponSwitcher : MonoBehaviour
     private bool isSwitchesInProgress = false;
 
     private readonly Dictionary<GameObject, float> danhSachLuuDanTamThoiKhoaNhat = new Dictionary<GameObject, float>();
+    private readonly HashSet<GameObject> droppedWeaponInstances = new HashSet<GameObject>();
 
     private InputAction runtimePickupAction;
     private InputAction runtimeDropAction;
@@ -86,6 +87,9 @@ public class WeaponSwitcher : MonoBehaviour
     public Transform HolderTransform => weaponHolder != null ? weaponHolder : transform;
     public int CurrentWeaponIndex => currentWeaponIndex;
     public bool IsSwitchingWeapon => isSwitchesInProgress;
+    public GameObject CurrentWeaponObject => (weapons != null && currentWeaponIndex >= 0 && currentWeaponIndex < weapons.Length) ? weapons[currentWeaponIndex] : null;
+    public bool IsCurrentWeaponHeld => IsWeaponHeld(CurrentWeaponObject);
+    public bool IsCurrentWeaponDropped => IsWeaponDropped(CurrentWeaponObject);
 
     public WeaponSystem CurrentWeaponSystem => (weaponSystems != null && currentWeaponIndex >= 0 && currentWeaponIndex < weaponSystems.Length) ? weaponSystems[currentWeaponIndex] : null;
     public SniperWeapon CurrentSniperWeapon => (sniperWeapons != null && currentWeaponIndex >= 0 && currentWeaponIndex < sniperWeapons.Length) ? sniperWeapons[currentWeaponIndex] : null;
@@ -106,6 +110,43 @@ public class WeaponSwitcher : MonoBehaviour
             }
             return "UNARMED";
         }
+    }
+
+    public WeaponHoldState GetWeaponHoldState(GameObject weaponObj)
+    {
+        if (weaponObj == null) return WeaponHoldState.Unassigned;
+
+        bool inOwnedSlot = IsAlreadyOwned(weaponObj);
+        bool underHolder = weaponObj.transform.IsChildOf(HolderTransform);
+        bool markedDropped = droppedWeaponInstances.Contains(weaponObj);
+
+        if (inOwnedSlot && underHolder && !markedDropped)
+        {
+            return WeaponHoldState.Held;
+        }
+
+        WeaponClassifier classifier = weaponObj.GetComponent<WeaponClassifier>();
+        if (classifier == null)
+        {
+            classifier = weaponObj.GetComponentInChildren<WeaponClassifier>(true);
+        }
+
+        if (markedDropped || !underHolder || (classifier != null && !classifier.IsHeldByPlayer))
+        {
+            return WeaponHoldState.Dropped;
+        }
+
+        return WeaponHoldState.Held;
+    }
+
+    public bool IsWeaponHeld(GameObject weaponObj)
+    {
+        return GetWeaponHoldState(weaponObj) == WeaponHoldState.Held;
+    }
+
+    public bool IsWeaponDropped(GameObject weaponObj)
+    {
+        return GetWeaponHoldState(weaponObj) == WeaponHoldState.Dropped;
     }
 
     private void OnValidate()
@@ -287,6 +328,8 @@ public class WeaponSwitcher : MonoBehaviour
             GameObject w = weapons[i];
             if (w == null) continue;
 
+            droppedWeaponInstances.Remove(w);
+
             if (w.transform.parent != holder)
             {
                 w.transform.SetParent(holder, false);
@@ -300,9 +343,9 @@ public class WeaponSwitcher : MonoBehaviour
                 grenadeComp.DongBoTrangThaiSauKhiGanHolder(defaultEquippedLocalPosition, Quaternion.Euler(defaultEquippedLocalEuler));
             }
 
-            WeaponClassifier.RefreshWeaponLayer(w);
+            WeaponClassifier.RefreshWeaponVisualState(w, forceHeldState: true);
 
-            // Goi lai sau RefreshWeaponLayer de layer chon trong dropdown cua GrenadeWeapon luon duoc giu
+            // Goi lai sau RefreshWeaponVisualState de layer chon trong dropdown cua GrenadeWeapon luon duoc giu
             if (grenadeComp != null)
             {
                 grenadeComp.ApDungLayerKhiDaNhat();
@@ -313,6 +356,7 @@ public class WeaponSwitcher : MonoBehaviour
     private void Update()
     {
         DonDepDanhSachKhoaNhatTamThoi();
+        droppedWeaponInstances.RemoveWhere(item => item == null);
 
         if (isSwitchesInProgress) return;
 
@@ -519,6 +563,7 @@ public class WeaponSwitcher : MonoBehaviour
                 // Dam bao layer da nhat duoc ap dung sau khi cong don luu dan
                 existingGrenade.ApDungLayerKhiDaNhat();
 
+                droppedWeaponInstances.Remove(pickedWeapon);
                 Destroy(pickedWeapon);
 
                 weapons[targetIndex].SetActive(existingGrenade.ConLuuDan && (currentWeaponIndex == targetIndex || autoEquipIfGrenade));
@@ -540,6 +585,7 @@ public class WeaponSwitcher : MonoBehaviour
             }
             else
             {
+                droppedWeaponInstances.Remove(weapons[targetIndex]);
                 Destroy(weapons[targetIndex]);
                 weapons[targetIndex] = null;
                 RebuildWeaponCaches(initialSetup: false);
@@ -550,6 +596,8 @@ public class WeaponSwitcher : MonoBehaviour
         {
             return false;
         }
+
+        droppedWeaponInstances.Remove(pickedWeapon);
 
         Transform holder = HolderTransform;
         Vector3 savedScale = pickedWeapon.transform.localScale;
@@ -582,7 +630,7 @@ public class WeaponSwitcher : MonoBehaviour
         pickedWeapon.transform.localRotation = Quaternion.Euler(defaultEquippedLocalEuler);
         pickedWeapon.transform.localScale = savedScale;
 
-        WeaponClassifier.RefreshWeaponLayer(pickedWeapon);
+        WeaponClassifier.RefreshWeaponVisualState(pickedWeapon, forceHeldState: true);
 
         weapons[targetIndex] = pickedWeapon;
         RebuildWeaponCaches(initialSetup: false);
@@ -590,7 +638,7 @@ public class WeaponSwitcher : MonoBehaviour
         if (grenadeComp != null)
         {
             grenadeComp.DongBoTrangThaiSauKhiGanHolder(originalLocalPositions[targetIndex], originalLocalRotations[targetIndex]);
-            // Ap dung layer da chon trong dropdown sau RefreshWeaponLayer de khong bi ghi de
+            // Ap dung layer da chon trong dropdown sau RefreshWeaponVisualState de khong bi ghi de
             grenadeComp.ApDungLayerKhiDaNhat();
         }
 
@@ -687,7 +735,8 @@ public class WeaponSwitcher : MonoBehaviour
             }
         }
 
-        WeaponClassifier.RefreshWeaponLayer(weaponToDrop);
+        droppedWeaponInstances.Add(weaponToDrop);
+        WeaponClassifier.RefreshWeaponVisualState(weaponToDrop, forceHeldState: false);
 
         Collider[] cols = weaponToDrop.GetComponentsInChildren<Collider>(true);
         for (int i = 0; i < cols.Length; i++)
@@ -739,6 +788,7 @@ public class WeaponSwitcher : MonoBehaviour
         int soLuongToiDaVut = grenadeComp != null ? grenadeComp.MaxGrenadeCount : 4;
         GameObject prefabDropTuyChon = grenadeComp != null ? grenadeComp.PrefabVatPhamDrop : null;
 
+        droppedWeaponInstances.Remove(grenadeObj);
         weapons[droppedIndex] = null;
         if (grenadeObj != null)
         {
@@ -766,6 +816,9 @@ public class WeaponSwitcher : MonoBehaviour
                 grenadeComp != null && grenadeComp.BatTriggerKhiDrop,
                 grenadeComp != null ? grenadeComp.BanKinhColliderDrop : 0.25f,
                 transform.root);
+
+            droppedWeaponInstances.Add(physicalDrop);
+            WeaponClassifier.RefreshWeaponVisualState(physicalDrop, forceHeldState: false);
 
             Rigidbody rb = physicalDrop.GetComponent<Rigidbody>();
             if (rb != null)
