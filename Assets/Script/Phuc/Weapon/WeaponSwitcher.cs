@@ -112,6 +112,28 @@ public class WeaponSwitcher : MonoBehaviour
         }
     }
 
+    private static void SetWeaponComponentsActive(GameObject weaponObj, bool active)
+    {
+        if (weaponObj == null) return;
+
+        foreach (WeaponSystem comp in weaponObj.GetComponentsInChildren<WeaponSystem>(true))
+        {
+            if (comp != null) comp.enabled = active;
+        }
+        foreach (SniperWeapon comp in weaponObj.GetComponentsInChildren<SniperWeapon>(true))
+        {
+            if (comp != null) comp.enabled = active;
+        }
+        foreach (MeleeWeapon comp in weaponObj.GetComponentsInChildren<MeleeWeapon>(true))
+        {
+            if (comp != null) comp.enabled = active;
+        }
+        foreach (GrenadeWeapon comp in weaponObj.GetComponentsInChildren<GrenadeWeapon>(true))
+        {
+            if (comp != null) comp.enabled = active;
+        }
+    }
+
     public WeaponHoldState GetWeaponHoldState(GameObject weaponObj)
     {
         if (weaponObj == null) return WeaponHoldState.Unassigned;
@@ -223,9 +245,18 @@ public class WeaponSwitcher : MonoBehaviour
         int firstIdx = FindFirstValidWeaponIndex(0);
         currentWeaponIndex = firstIdx >= 0 ? firstIdx : 0;
 
+        for (int i = 0; i < MaxWeaponSlots; i++)
+        {
+            if (weapons[i] != null && i != firstIdx)
+            {
+                SetWeaponComponentsActive(weapons[i], false);
+            }
+        }
+
         if (firstIdx >= 0 && weapons[firstIdx] != null && CoTheChonSlot(firstIdx))
         {
             weapons[firstIdx].SetActive(true);
+            SetWeaponComponentsActive(weapons[firstIdx], true);
             DongBoLuuDanTaiSlot(firstIdx);
             switchCoroutine = StartCoroutine(PlayEquipAnimation(
                 weapons[firstIdx].transform,
@@ -254,6 +285,7 @@ public class WeaponSwitcher : MonoBehaviour
         int slotLuuDan = (int)WeaponCategory.Grenade;
         if (weapons != null && slotLuuDan >= 0 && slotLuuDan < MaxWeaponSlots && weapons[slotLuuDan] != null)
         {
+            SetWeaponComponentsActive(weapons[slotLuuDan], false);
             weapons[slotLuuDan].SetActive(false);
         }
 
@@ -269,6 +301,7 @@ public class WeaponSwitcher : MonoBehaviour
         {
             currentWeaponIndex = targetIndex;
             weapons[targetIndex].SetActive(true);
+            SetWeaponComponentsActive(weapons[targetIndex], true);
             DongBoLuuDanTaiSlot(targetIndex);
             switchCoroutine = StartCoroutine(PlayEquipAnimation(
                 weapons[targetIndex].transform,
@@ -302,6 +335,7 @@ public class WeaponSwitcher : MonoBehaviour
                 }
                 else
                 {
+                    SetWeaponComponentsActive(w, false);
                     w.SetActive(false);
                 }
                 continue;
@@ -345,7 +379,6 @@ public class WeaponSwitcher : MonoBehaviour
 
             WeaponClassifier.RefreshWeaponVisualState(w, forceHeldState: true);
 
-            // Goi lai sau RefreshWeaponVisualState de layer chon trong dropdown cua GrenadeWeapon luon duoc giu
             if (grenadeComp != null)
             {
                 grenadeComp.ApDungLayerKhiDaNhat();
@@ -560,13 +593,13 @@ public class WeaponSwitcher : MonoBehaviour
                     return false;
                 }
 
-                // Dam bao layer da nhat duoc ap dung sau khi cong don luu dan
                 existingGrenade.ApDungLayerKhiDaNhat();
 
                 droppedWeaponInstances.Remove(pickedWeapon);
                 Destroy(pickedWeapon);
 
                 weapons[targetIndex].SetActive(existingGrenade.ConLuuDan && (currentWeaponIndex == targetIndex || autoEquipIfGrenade));
+                SetWeaponComponentsActive(weapons[targetIndex], weapons[targetIndex].activeSelf);
                 if (currentWeaponIndex == targetIndex || autoEquipIfGrenade)
                 {
                     existingGrenade.DongBoKhiKichHoatCamTrenTay();
@@ -578,7 +611,6 @@ public class WeaponSwitcher : MonoBehaviour
                 return true;
             }
 
-            // Khac loai luu dan: bo qua luu dan dang giu ra map (va dam bao hien thi lai) de nguoi choi co the nhat lai doi qua lai
             if (existingGrenade != null && existingGrenade.ConLuuDan)
             {
                 DropGrenadeObject(targetIndex, weapons[targetIndex], existingGrenade, switchToOtherWeapon: false, khoaTamThoiChoVatMoi: pickedWeapon);
@@ -602,11 +634,7 @@ public class WeaponSwitcher : MonoBehaviour
         Transform holder = HolderTransform;
         Vector3 savedScale = pickedWeapon.transform.localScale;
 
-        GrenadeWeapon grenadeComp = pickedWeapon.GetComponentInChildren<GrenadeWeapon>(true);
-        if (grenadeComp != null)
-        {
-            grenadeComp.enabled = false;
-        }
+        SetWeaponComponentsActive(pickedWeapon, false);
 
         Rigidbody[] rbs = pickedWeapon.GetComponentsInChildren<Rigidbody>(true);
         for (int i = 0; i < rbs.Length; i++)
@@ -635,15 +663,16 @@ public class WeaponSwitcher : MonoBehaviour
         weapons[targetIndex] = pickedWeapon;
         RebuildWeaponCaches(initialSetup: false);
 
+        GrenadeWeapon grenadeComp = pickedWeapon.GetComponentInChildren<GrenadeWeapon>(true);
         if (grenadeComp != null)
         {
             grenadeComp.DongBoTrangThaiSauKhiGanHolder(originalLocalPositions[targetIndex], originalLocalRotations[targetIndex]);
-            // Ap dung layer da chon trong dropdown sau RefreshWeaponVisualState de khong bi ghi de
             grenadeComp.ApDungLayerKhiDaNhat();
         }
 
         if (category == WeaponCategory.Grenade && currentWeaponIndex != targetIndex && !autoEquipIfGrenade)
         {
+            SetWeaponComponentsActive(pickedWeapon, false);
             pickedWeapon.SetActive(false);
             return true;
         }
@@ -652,12 +681,15 @@ public class WeaponSwitcher : MonoBehaviour
         {
             if (weapons[i] != null)
             {
-                weapons[i].SetActive(i == targetIndex);
+                bool shouldBeActive = (i == targetIndex);
+                weapons[i].SetActive(shouldBeActive);
+                SetWeaponComponentsActive(weapons[i], shouldBeActive);
             }
         }
 
         int previousIndex = currentWeaponIndex;
         currentWeaponIndex = targetIndex;
+        SetWeaponComponentsActive(pickedWeapon, true);
         DongBoLuuDanTaiSlot(targetIndex);
 
         if (switchCoroutine != null) StopCoroutine(switchCoroutine);
@@ -669,6 +701,7 @@ public class WeaponSwitcher : MonoBehaviour
         else
         {
             pickedWeapon.SetActive(true);
+            SetWeaponComponentsActive(pickedWeapon, true);
             DongBoLuuDanTaiSlot(targetIndex);
             switchCoroutine = StartCoroutine(PlayEquipAnimation(
                 pickedWeapon.transform,
@@ -708,6 +741,8 @@ public class WeaponSwitcher : MonoBehaviour
 
     private void DropWeaponObject(int droppedIndex, GameObject weaponToDrop, bool switchToOtherWeapon)
     {
+        SetWeaponComponentsActive(weaponToDrop, false);
+
         Transform dropRef = Camera.main != null ? Camera.main.transform : transform;
         Vector3 dropPos = dropRef.position + dropRef.forward * 1.1f + Vector3.up * 0.1f;
         Vector3 dropDir = (dropRef.forward * dropForwardForce) + (dropRef.up * dropUpwardForce);
@@ -766,6 +801,7 @@ public class WeaponSwitcher : MonoBehaviour
         {
             currentWeaponIndex = nextIdx;
             weapons[currentWeaponIndex].SetActive(true);
+            SetWeaponComponentsActive(weapons[currentWeaponIndex], true);
             weapons[currentWeaponIndex].transform.localPosition = originalLocalPositions[currentWeaponIndex];
             weapons[currentWeaponIndex].transform.localRotation = originalLocalRotations[currentWeaponIndex];
             DongBoLuuDanTaiSlot(currentWeaponIndex);
@@ -835,6 +871,7 @@ public class WeaponSwitcher : MonoBehaviour
         {
             currentWeaponIndex = nextIdx;
             weapons[currentWeaponIndex].SetActive(true);
+            SetWeaponComponentsActive(weapons[currentWeaponIndex], true);
             weapons[currentWeaponIndex].transform.localPosition = originalLocalPositions[currentWeaponIndex];
             weapons[currentWeaponIndex].transform.localRotation = originalLocalRotations[currentWeaponIndex];
             DongBoLuuDanTaiSlot(currentWeaponIndex);
@@ -985,6 +1022,8 @@ public class WeaponSwitcher : MonoBehaviour
 
         if (oldWeapon != null && oldWeapon.activeSelf)
         {
+            SetWeaponComponentsActive(oldWeapon, false);
+
             Transform oldTrans = oldWeapon.transform;
             Vector3 targetPos = originalLocalPositions[oldIndex];
             Quaternion targetRot = originalLocalRotations[oldIndex];
@@ -1022,6 +1061,7 @@ public class WeaponSwitcher : MonoBehaviour
             newTrans.localPosition = equipStartPos;
             newTrans.localRotation = equipStartRot;
             newWeapon.SetActive(true);
+            SetWeaponComponentsActive(newWeapon, true);
             DongBoLuuDanTaiSlot(newIndex);
 
             float elapsedTime = 0f;
@@ -1039,6 +1079,7 @@ public class WeaponSwitcher : MonoBehaviour
 
             newTrans.localPosition = targetPos;
             newTrans.localRotation = targetRot;
+            SetWeaponComponentsActive(newWeapon, true);
             DongBoLuuDanTaiSlot(newIndex);
         }
 
@@ -1048,6 +1089,8 @@ public class WeaponSwitcher : MonoBehaviour
     private IEnumerator PlayEquipAnimation(Transform weaponTransform, Vector3 targetPos, Quaternion targetRot)
     {
         isSwitchesInProgress = true;
+
+        SetWeaponComponentsActive(weaponTransform.gameObject, true);
 
         Vector3 equipStartPos = targetPos + new Vector3(0f, equipOffsetY, 0f);
         Quaternion equipStartRot = targetRot * Quaternion.Euler(0f, 0f, equipOffsetZ);
@@ -1070,6 +1113,7 @@ public class WeaponSwitcher : MonoBehaviour
 
         weaponTransform.localPosition = targetPos;
         weaponTransform.localRotation = targetRot;
+        SetWeaponComponentsActive(weaponTransform.gameObject, true);
         DongBoLuuDanTaiSlot(currentWeaponIndex);
         isSwitchesInProgress = false;
     }

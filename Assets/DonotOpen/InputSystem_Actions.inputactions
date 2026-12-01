@@ -265,6 +265,16 @@
                     "interactions": "",
                     "initialStateCheck": false,
                     "priority": 0
+                },
+                {
+                    "name": "DoiCheDo",
+                    "type": "Button",
+                    "id": "76ca5a20-961d-4e46-b6f8-29ed1f78a6f7",
+                    "expectedControlType": "",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false,
+                    "priority": 0
                 }
             ],
             "bindings": [
@@ -837,6 +847,17 @@
                     "processors": "",
                     "groups": "",
                     "action": "Heal_seft",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "91a8938c-91cc-46c1-a923-ea410a544e08",
+                    "path": "<Keyboard>/b",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": ";XR",
+                    "action": "DoiCheDo",
                     "isComposite": false,
                     "isPartOfComposite": false
                 }

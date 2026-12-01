@@ -7,8 +7,11 @@ public class WeaponSystem : MonoBehaviour
     public enum WeaponType { SemiAuto, FullAuto }
 
     [Header("Weapon Config")]
-    [Tooltip("Chọn loại súng: Súng trường (bắn từng viên) hoặc Liên thanh.")]
+    [Tooltip("Chọn chế độ bắn riêng cho khẩu súng này: SemiAuto (nhấp từng viên) hoặc FullAuto (giữ để bắn liên thanh).")]
     [SerializeField] private WeaponType weaponType = WeaponType.FullAuto;
+
+    [Tooltip("Cho phép chuyển đổi chế độ bắn (SemiAuto / FullAuto) trên khẩu súng này.")]
+    [SerializeField] private bool canSwitchWeaponMode = true;
 
     [Tooltip("Tốc độ bắn (số viên đạn mỗi phút).")]
     [SerializeField] private float fireRate = 600f;
@@ -79,58 +82,58 @@ public class WeaponSystem : MonoBehaviour
 
     private Quaternion originalLocalRotation;
     private float currentZOffset = 0f;
-    private WeaponType _lockedWeaponType;
-    private bool _hasLockedWeaponType = false;
 
     [Header("Input Action References")]
     [SerializeField] private InputActionReference fireAction;
     [SerializeField] private InputActionReference reloadAction;
+    [SerializeField] private InputActionReference switchFireModeAction;
 
     public int CurrentAmmo => currentAmmo;
     public int MaxAmmo => maxAmmo;
     public int ReserveAmmo => reserveAmmo;
-    public WeaponType CurrentWeaponType => _hasLockedWeaponType ? _lockedWeaponType : weaponType;
+    public WeaponType CurrentWeaponType => weaponType;
+    public bool CanSwitchWeaponMode => canSwitchWeaponMode;
 
     private void Awake()
     {
-        _lockedWeaponType = weaponType;
-        _hasLockedWeaponType = true;
         currentAmmo = maxAmmo;
-    }
-
-    private void OnValidate()
-    {
-        if (!Application.isPlaying)
-        {
-            _lockedWeaponType = weaponType;
-            _hasLockedWeaponType = true;
-        }
+        originalLocalRotation = transform.localRotation;
     }
 
     private void OnEnable()
     {
-        LockOwnWeaponType();
-        if (fireAction != null && fireAction.action != null && !fireAction.action.enabled)
+        nextFireTime = 0f;
+        isReloading = false;
+
+        EnableAction(fireAction);
+        EnableAction(reloadAction);
+        EnableAction(switchFireModeAction);
+    }
+
+    private static void EnableAction(InputActionReference actionRef)
+    {
+        if (actionRef != null && actionRef.action != null && !actionRef.action.enabled)
         {
-            fireAction.action.Enable();
-        }
-        if (reloadAction != null && reloadAction.action != null && !reloadAction.action.enabled)
-        {
-            reloadAction.action.Enable();
+            actionRef.action.Enable();
         }
     }
 
-    private void LockOwnWeaponType()
+    public void SyncEquippedTransform(Vector3 equippedLocalPos, Quaternion equippedLocalRot)
     {
-        if (!_hasLockedWeaponType)
-        {
-            _lockedWeaponType = weaponType;
-            _hasLockedWeaponType = true;
-        }
-        else if (weaponType != _lockedWeaponType)
-        {
-            weaponType = _lockedWeaponType;
-        }
+        transform.localPosition = equippedLocalPos;
+        transform.localRotation = equippedLocalRot;
+        originalLocalRotation = equippedLocalRot;
+        currentZOffset = 0f;
+    }
+
+    public void SetWeaponType(WeaponType newType)
+    {
+        weaponType = newType;
+    }
+
+    public void SetCanSwitchWeaponMode(bool allowed)
+    {
+        canSwitchWeaponMode = allowed;
     }
 
     private bool IsEquippedByPlayer()
@@ -161,13 +164,12 @@ public class WeaponSystem : MonoBehaviour
 
     private bool ReadFireInputForCurrentMode()
     {
-        WeaponType mode = CurrentWeaponType;
         bool actionPressed = fireAction != null && fireAction.action != null && fireAction.action.IsPressed();
         bool actionTriggered = fireAction != null && fireAction.action != null && fireAction.action.WasPressedThisFrame();
         bool mousePressed = Mouse.current != null && Mouse.current.leftButton.isPressed;
         bool mouseTriggered = Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
 
-        if (mode == WeaponType.FullAuto)
+        if (weaponType == WeaponType.FullAuto)
         {
             return actionPressed || mousePressed;
         }
@@ -182,11 +184,24 @@ public class WeaponSystem : MonoBehaviour
         return actionReload || keyReload;
     }
 
+    private bool ReadSwitchModeTriggered()
+    {
+        return switchFireModeAction != null &&
+               switchFireModeAction.action != null &&
+               switchFireModeAction.action.WasPressedThisFrame();
+    }
+
+    public bool TryToggleWeaponMode()
+    {
+        if (!canSwitchWeaponMode) return false;
+
+        weaponType = (weaponType == WeaponType.FullAuto) ? WeaponType.SemiAuto : WeaponType.FullAuto;
+        return true;
+    }
+
     public void ToggleWeaponMode()
     {
-        LockOwnWeaponType();
-        _lockedWeaponType = (_lockedWeaponType == WeaponType.FullAuto) ? WeaponType.SemiAuto : WeaponType.FullAuto;
-        weaponType = _lockedWeaponType;
+        TryToggleWeaponMode();
     }
 
     public void AddReserveAmmo(int amount)
@@ -196,7 +211,6 @@ public class WeaponSystem : MonoBehaviour
 
     private void Start()
     {
-        LockOwnWeaponType();
         if (currentAmmo <= 0 && maxAmmo > 0)
         {
             currentAmmo = maxAmmo;
@@ -217,20 +231,13 @@ public class WeaponSystem : MonoBehaviour
 
         crosshairUI = FindFirstObjectByType<CrosshairController>();
 
-        if (fireAction != null && fireAction.action != null && !fireAction.action.enabled)
-        {
-            fireAction.action.Enable();
-        }
-        if (reloadAction != null && reloadAction.action != null && !reloadAction.action.enabled)
-        {
-            reloadAction.action.Enable();
-        }
+        EnableAction(fireAction);
+        EnableAction(reloadAction);
+        EnableAction(switchFireModeAction);
     }
 
     private void Update()
     {
-        LockOwnWeaponType();
-
         if (!IsEquippedByPlayer())
         {
             isReloading = false;
@@ -256,6 +263,11 @@ public class WeaponSystem : MonoBehaviour
         }
 
         ApplyRotation();
+
+        if (ReadSwitchModeTriggered())
+        {
+            TryToggleWeaponMode();
+        }
 
         if (ReadReloadTriggered() && !isReloading && currentAmmo < maxAmmo)
         {

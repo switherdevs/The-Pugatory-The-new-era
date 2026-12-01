@@ -156,6 +156,9 @@ public class IronStormCamera : MonoBehaviour
     private bool hasCachedMainFov = false;
     private bool hasCachedWeaponFov = false;
 
+    private float aimFovOverride = -1f;
+    private float aimWeaponFovOverride = -1f;
+
     private float baseLocalY = 0f;
     private bool hasCachedBaseLocalY = false;
 
@@ -193,6 +196,7 @@ public class IronStormCamera : MonoBehaviour
 
         isZipLining = false;
         currentZipLineShakeIntensity = 0f;
+        ClearAimFovOverride();
         RestoreFovs();
     }
 
@@ -467,7 +471,6 @@ public class IronStormCamera : MonoBehaviour
         }
         if (movementRef == null || !movementRef.enabled) return;
 
-        // Khi ngồi hoặc trượt, chiều cao camera bám đúng theo tỉ lệ chiều cao hiện tại của người chơi
         float ratio = movementRef.HeightRatio;
         float crouchExtra = (movementRef.IsCrouching || movementRef.IsSliding)
             ? Mathf.Max(0f, extraCrouchCameraDrop) * (1f - ratio)
@@ -531,18 +534,21 @@ public class IronStormCamera : MonoBehaviour
             CacheBaseFovs();
             bool isSlidingNow = movementRef != null && movementRef.enabled && movementRef.IsSliding;
 
-            float desiredFov = baseFov;
-            if (affectMainCameraFovOnFlight && isJumpPackFlying)
+            float desiredFov = aimFovOverride >= 0f ? aimFovOverride : baseFov;
+            if (aimFovOverride < 0f)
             {
-                desiredFov += flightFovIncrease;
-            }
-            if (affectMainCameraFovOnSlide && isSlidingNow)
-            {
-                desiredFov += slideFovIncrease;
-            }
-            if (affectMainCameraFovOnZipLine && isZipLining)
-            {
-                desiredFov += zipLineFovIncrease;
+                if (affectMainCameraFovOnFlight && isJumpPackFlying)
+                {
+                    desiredFov += flightFovIncrease;
+                }
+                if (affectMainCameraFovOnSlide && isSlidingNow)
+                {
+                    desiredFov += slideFovIncrease;
+                }
+                if (affectMainCameraFovOnZipLine && isZipLining)
+                {
+                    desiredFov += zipLineFovIncrease;
+                }
             }
 
             targetCamera.fieldOfView = Mathf.Lerp(targetCamera.fieldOfView, desiredFov, fovTransitionSpeed * dt);
@@ -551,8 +557,21 @@ public class IronStormCamera : MonoBehaviour
         if (weaponCamera != null)
         {
             CacheBaseFovs();
-            weaponCamera.fieldOfView = Mathf.Lerp(weaponCamera.fieldOfView, baseWeaponFov, fovTransitionSpeed * dt);
+            float desiredWeaponFov = aimWeaponFovOverride >= 0f ? aimWeaponFovOverride : baseWeaponFov;
+            weaponCamera.fieldOfView = Mathf.Lerp(weaponCamera.fieldOfView, desiredWeaponFov, fovTransitionSpeed * dt);
         }
+    }
+
+    public void SetAimFovOverride(float mainFov, float weaponFov = -1f)
+    {
+        aimFovOverride = mainFov;
+        aimWeaponFovOverride = weaponFov;
+    }
+
+    public void ClearAimFovOverride()
+    {
+        aimFovOverride = -1f;
+        aimWeaponFovOverride = -1f;
     }
 
     public void SetJumpPackFlying(bool flying, bool boosting)
