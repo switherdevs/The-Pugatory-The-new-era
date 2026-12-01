@@ -25,12 +25,17 @@ public class HealingGun : MonoBehaviour
     [SerializeField] private WeaponUI weaponUI;
 
     [Header("Giu Truc Xoay Khi Nhat & Trang Thai Vut Sung")]
+    [Tooltip("Bat de khi nhat sung se ep localPosition ve (0, 0, 0).")]
+    [SerializeField] private bool forceZeroPositionOnPickup = true;
+    [Tooltip("Bat de khi nhat sung se tra localRotation ve (0, 0, 0) thay vi giu goc roi tren map (giu nguyen scale).")]
+    [SerializeField] private bool resetRotationToZeroOnPickup = true;
     [SerializeField] private bool preserveOriginalLocalRotation = true;
     [SerializeField] private Vector3 pickupEulerOffset = Vector3.zero;
     [SerializeField] private bool disableWhenDropped = true;
 
     [Header("Aim Settings (Ngam Sung)")]
     [SerializeField] private bool allowAim = true;
+    [SerializeField] private InputActionReference aimAction;
     [SerializeField] private Vector3 aimLocalPositionOffset = new Vector3(0f, 0.03f, 0.06f);
     [SerializeField] private Vector3 aimLocalEulerOffset = Vector3.zero;
     [SerializeField] private float aimTransitionSpeed = 14f;
@@ -46,16 +51,19 @@ public class HealingGun : MonoBehaviour
     [SerializeField] private float fireCooldown = 0.25f;
     [SerializeField] private string enemyTag = "Enemy";
 
-    [Header("Tu Hoi Mau & Xoay Khi Giu Action (New Input System)")]
+    [Header("Xoay Sung & Tu Hoi Mau Khi Giu Action (New Input System)")]
     [SerializeField] private InputActionReference selfHealAction;
     [SerializeField] private bool aimShotAtPlayerWhenHeld = true;
     [SerializeField] private SelfHealRotationSpace selfHealRotationSpace = SelfHealRotationSpace.AddToBaseRotation;
     [SerializeField] private Vector3 selfHealFreeRotationEuler = new Vector3(0f, 180f, 0f);
+    [Tooltip("Tat (false) de khi giu phim U khong tu hoi mau/hieu ung hoi mau truc tiep; hieu ung hoi mau chi bat khi dan hoi mau hoi that su.")]
+    [SerializeField] private bool enableDirectSelfHealWhenHoldingU = false;
     [SerializeField] private float selfHealPerSecond = 15f;
     [SerializeField] private float aimRotateSpeed = 720f;
     [SerializeField] private float returnRotateSpeed = 720f;
 
     [Header("Hieu Ung Vien Man Hinh Hoi Mau (Volume Vignette)")]
+    [Tooltip("Chi gan Volume rieng cho hieu ung hoi mau (de trong neu khong dung de tranh anh huong Volume chung).")]
     [SerializeField] private Volume healVolume;
     [SerializeField] private Color healVignetteColor = new Color(0.15f, 0.95f, 0.4f, 1f);
     [Range(0f, 1f)]
@@ -81,6 +89,7 @@ public class HealingGun : MonoBehaviour
 
     private InputAction _runtimeSelfHealAction;
     private InputAction _runtimeFireAction;
+    private InputAction _runtimeAimAction;
     private WeaponClassifier _classifier;
     private WeaponSwitcher _weaponSwitcher;
     private PlayerAimAndLean _aimAndLeanRef;
@@ -96,6 +105,9 @@ public class HealingGun : MonoBehaviour
     private InputAction ActiveFireAction =>
         fireAction != null && fireAction.action != null ? fireAction.action : _runtimeFireAction;
 
+    private InputAction ActiveAimAction =>
+        aimAction != null && aimAction.action != null ? aimAction.action : _runtimeAimAction;
+
     public bool InvertFirePointDirection
     {
         get => invertFirePointDirection;
@@ -105,13 +117,15 @@ public class HealingGun : MonoBehaviour
     public void SyncEquippedTransform(Vector3 localPos, Quaternion localRot)
     {
         EnsureReferences();
-        Quaternion finalRot = localRot;
+        Vector3 finalPos = forceZeroPositionOnPickup ? Vector3.zero : localPos;
+        Quaternion baseRot = resetRotationToZeroOnPickup ? Quaternion.identity : localRot;
+        Quaternion finalRot = baseRot;
         if (pickupEulerOffset.sqrMagnitude > 0.00001f)
         {
-            finalRot = finalRot * Quaternion.Euler(pickupEulerOffset);
+            finalRot = baseRot * Quaternion.Euler(pickupEulerOffset);
         }
 
-        _lockedHeldLocalPosition = localPos;
+        _lockedHeldLocalPosition = finalPos;
         _lockedHeldLocalRotation = finalRot;
         _hasLockedTransform = true;
         _returningFromSelfHeal = false;
@@ -123,6 +137,13 @@ public class HealingGun : MonoBehaviour
             gunTransform.localPosition = _lockedHeldLocalPosition;
             gunTransform.localRotation = _lockedHeldLocalRotation;
         }
+    }
+
+    public void NotifyProjectileHealed(GameObject target, float actualAmount)
+    {
+        if (target == null || actualAmount <= 0f) return;
+        if (!IsCurrentlyActiveWeapon()) return;
+        TriggerHealVignette(0.35f);
     }
 
     public bool IsEquippedAndHeld()
@@ -143,6 +164,24 @@ public class HealingGun : MonoBehaviour
         return GetComponentInParent<CharacterController>() != null || _weaponSwitcher != null;
     }
 
+    public bool IsCurrentlyActiveWeapon()
+    {
+        if (!IsEquippedAndHeld()) return false;
+
+        if (_weaponSwitcher == null) _weaponSwitcher = GetComponentInParent<WeaponSwitcher>();
+        if (_weaponSwitcher != null)
+        {
+            GameObject currentObj = _weaponSwitcher.CurrentWeaponObject;
+            if (currentObj == null) return false;
+            if (gameObject != currentObj && !transform.IsChildOf(currentObj.transform))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private bool ReadSelfHealPressed()
     {
         return ActiveSelfHealAction != null && ActiveSelfHealAction.IsPressed();
@@ -159,7 +198,17 @@ public class HealingGun : MonoBehaviour
 
     private bool IsCurrentlyAiming()
     {
-        if (!allowAim || !IsEquippedAndHeld()) return false;
+        if (!allowAim || !IsCurrentlyActiveWeapon() || _isHoldingSelfHeal) return false;
+
+        if (ActiveAimAction != null && ActiveAimAction.IsPressed())
+        {
+            return true;
+        }
+
+        if (Mouse.current != null && Mouse.current.rightButton.isPressed)
+        {
+            return true;
+        }
 
         if (_aimAndLeanRef == null)
         {
@@ -167,8 +216,12 @@ public class HealingGun : MonoBehaviour
             if (_aimAndLeanRef == null) _aimAndLeanRef = FindFirstObjectByType<PlayerAimAndLean>();
         }
 
-        if (_aimAndLeanRef != null && _aimAndLeanRef.enabled) return _aimAndLeanRef.IsAiming;
-        return Mouse.current != null && Mouse.current.rightButton.isPressed;
+        if (_aimAndLeanRef != null && _aimAndLeanRef.enabled && _aimAndLeanRef.IsAiming)
+        {
+            return true;
+        }
+
+        return false;
     }
 
     private Vector3 GetCurrentFirePointForward()
@@ -198,9 +251,15 @@ public class HealingGun : MonoBehaviour
             _runtimeFireAction = new InputAction("HealingGunFire", InputActionType.Button, "<Mouse>/leftButton");
         }
 
+        if (aimAction == null)
+        {
+            _runtimeAimAction = new InputAction("HealingGunAim", InputActionType.Button, "<Mouse>/rightButton");
+        }
+
         EnsureReferences();
         CacheVignetteProfile();
         FindPlayerByLayer();
+        SyncHolderParentAndCache(forceSnap: false);
     }
 
     private void OnEnable()
@@ -217,9 +276,16 @@ public class HealingGun : MonoBehaviour
         }
         _runtimeFireAction?.Enable();
 
+        if (aimAction != null && aimAction.action != null && !aimAction.action.enabled)
+        {
+            aimAction.action.Enable();
+        }
+        _runtimeAimAction?.Enable();
+
         EnsureReferences();
         CacheVignetteProfile();
         FindPlayerByLayer();
+        SyncHolderParentAndCache(forceSnap: false);
     }
 
     private void OnTransformParentChanged()
@@ -228,10 +294,14 @@ public class HealingGun : MonoBehaviour
         _isHoldingSelfHeal = false;
         _wasHoldingSelfHeal = false;
         _returningFromSelfHeal = false;
+
         if (!IsEquippedAndHeld())
         {
             _hasLockedTransform = false;
+            return;
         }
+
+        SyncHolderParentAndCache(forceSnap: true);
         FindPlayerByLayer();
     }
 
@@ -251,17 +321,10 @@ public class HealingGun : MonoBehaviour
 
     private void OnDisable()
     {
-        if (selfHealAction != null && selfHealAction.action != null)
-        {
-            selfHealAction.action.Disable();
-        }
+        // Chi tat action do chinh HealingGun tao o runtime, khong tat action dung chung cua project
         _runtimeSelfHealAction?.Disable();
-
-        if (fireAction != null && fireAction.action != null)
-        {
-            fireAction.action.Disable();
-        }
         _runtimeFireAction?.Disable();
+        _runtimeAimAction?.Disable();
 
         _isHoldingSelfHeal = false;
         _wasHoldingSelfHeal = false;
@@ -280,11 +343,77 @@ public class HealingGun : MonoBehaviour
         {
             _runtimeFireAction.Dispose();
         }
+        if (aimAction == null && _runtimeAimAction != null)
+        {
+            _runtimeAimAction.Dispose();
+        }
+    }
+
+    private void SyncHolderParentAndCache(bool forceSnap)
+    {
+        if (gunTransform == null) return;
+        if (!IsEquippedAndHeld()) return;
+
+        Transform holder = _weaponSwitcher != null ? _weaponSwitcher.HolderTransform : transform.parent;
+        if (holder != null && transform.parent != holder)
+        {
+            transform.SetParent(holder, false);
+        }
+
+        if (forceSnap)
+        {
+            if (forceZeroPositionOnPickup)
+            {
+                gunTransform.localPosition = Vector3.zero;
+            }
+            if (resetRotationToZeroOnPickup)
+            {
+                gunTransform.localRotation = Quaternion.identity;
+            }
+        }
+
+        if (!_hasLockedTransform || forceSnap)
+        {
+            Vector3 pos = forceZeroPositionOnPickup ? Vector3.zero : gunTransform.localPosition;
+            Quaternion baseRot = resetRotationToZeroOnPickup ? Quaternion.identity : gunTransform.localRotation;
+            Quaternion rot = baseRot;
+            if (pickupEulerOffset.sqrMagnitude > 0.00001f)
+            {
+                rot = baseRot * Quaternion.Euler(pickupEulerOffset);
+            }
+
+            _lockedHeldLocalPosition = pos;
+            _lockedHeldLocalRotation = rot;
+            _hasLockedTransform = true;
+
+            if (forceSnap)
+            {
+                gunTransform.localPosition = _lockedHeldLocalPosition;
+                if (preserveOriginalLocalRotation)
+                {
+                    gunTransform.localRotation = _lockedHeldLocalRotation;
+                }
+            }
+        }
     }
 
     private void Update()
     {
         EnsureReferences();
+
+        if (!IsCurrentlyActiveWeapon())
+        {
+            if (_isHoldingSelfHeal)
+            {
+                _returningFromSelfHeal = true;
+            }
+            _isHoldingSelfHeal = false;
+            _wasHoldingSelfHeal = false;
+            _selfHealFeedbackTimer = 0f;
+            RestoreVignetteImmediate();
+            return;
+        }
+
         UpdateHealVignetteEffect();
 
         if (disableWhenDropped && !IsEquippedAndHeld())
@@ -298,6 +427,7 @@ public class HealingGun : MonoBehaviour
             return;
         }
 
+        SyncHolderParentAndCache(forceSnap: false);
         FindPlayerByLayer();
 
         if (_fireTimer > 0f) _fireTimer -= Time.deltaTime;
@@ -309,6 +439,7 @@ public class HealingGun : MonoBehaviour
     private void LateUpdate()
     {
         if (gunTransform == null) return;
+        if (!IsCurrentlyActiveWeapon()) return;
         if (disableWhenDropped && !IsEquippedAndHeld()) return;
 
         if (_isHoldingSelfHeal)
@@ -316,6 +447,8 @@ public class HealingGun : MonoBehaviour
             RotateGunToCustomAxis();
             return;
         }
+
+        SyncHolderParentAndCache(forceSnap: false);
 
         if (_hasLockedTransform)
         {
@@ -330,11 +463,13 @@ public class HealingGun : MonoBehaviour
 
             if (_returningFromSelfHeal)
             {
-                float step = returnRotateSpeed * Time.deltaTime;
-                gunTransform.localPosition = Vector3.MoveTowards(gunTransform.localPosition, desiredPos, step * 0.01f);
+                float rotStep = returnRotateSpeed * Time.deltaTime;
+                float posStep = Mathf.Max(0.5f, aimTransitionSpeed * 0.5f) * Time.deltaTime;
+
+                gunTransform.localPosition = Vector3.MoveTowards(gunTransform.localPosition, desiredPos, posStep);
                 if (preserveOriginalLocalRotation)
                 {
-                    gunTransform.localRotation = Quaternion.RotateTowards(gunTransform.localRotation, desiredRot, step);
+                    gunTransform.localRotation = Quaternion.RotateTowards(gunTransform.localRotation, desiredRot, rotStep);
                 }
 
                 if (Vector3.Distance(gunTransform.localPosition, desiredPos) <= 0.0005f &&
@@ -381,7 +516,6 @@ public class HealingGun : MonoBehaviour
 
         if (crosshairUI == null) crosshairUI = FindFirstObjectByType<CrosshairController>();
         if (weaponUI == null) weaponUI = FindFirstObjectByType<WeaponUI>();
-        if (healVolume == null) healVolume = FindFirstObjectByType<Volume>();
     }
 
     private void CacheVignetteProfile()
@@ -409,6 +543,7 @@ public class HealingGun : MonoBehaviour
 
     private void UpdateHealVignetteEffect()
     {
+        if (healVolume == null) return;
         if (_vignetteOverride == null)
         {
             CacheVignetteProfile();
@@ -420,10 +555,10 @@ public class HealingGun : MonoBehaviour
             _selfHealFeedbackTimer = Mathf.Max(0f, _selfHealFeedbackTimer - Time.deltaTime);
         }
 
-        bool isHealingSelfNow = IsEquippedAndHeld() && (_isHoldingSelfHeal || _selfHealFeedbackTimer > 0f);
-        float targetIntensity = isHealingSelfNow ? healVignetteIntensity : (_hasCachedVignetteBase ? _baseVignetteIntensity : 0f);
-        Color targetColor = isHealingSelfNow ? healVignetteColor : (_hasCachedVignetteBase ? _baseVignetteColor : Color.black);
-        float targetSmoothness = isHealingSelfNow ? healVignetteSmoothness : (_hasCachedVignetteBase ? _baseVignetteSmoothness : 0.2f);
+        bool showHealVignette = IsCurrentlyActiveWeapon() && _selfHealFeedbackTimer > 0f;
+        float targetIntensity = showHealVignette ? healVignetteIntensity : (_hasCachedVignetteBase ? _baseVignetteIntensity : 0f);
+        Color targetColor = showHealVignette ? healVignetteColor : (_hasCachedVignetteBase ? _baseVignetteColor : Color.black);
+        float targetSmoothness = showHealVignette ? healVignetteSmoothness : (_hasCachedVignetteBase ? _baseVignetteSmoothness : 0.2f);
 
         float t = 1f - Mathf.Exp(-healVignetteFadeSpeed * Time.deltaTime);
         _currentVignetteIntensity = Mathf.Lerp(_currentVignetteIntensity, targetIntensity, t);
@@ -482,7 +617,7 @@ public class HealingGun : MonoBehaviour
 
     private void HandleSelfHealing()
     {
-        if (!IsEquippedAndHeld())
+        if (!IsCurrentlyActiveWeapon())
         {
             if (_isHoldingSelfHeal)
             {
@@ -506,19 +641,20 @@ public class HealingGun : MonoBehaviour
 
         _wasHoldingSelfHeal = _isHoldingSelfHeal;
 
-        if (!_isHoldingSelfHeal) return;
-
-        TriggerHealVignette(0.15f);
-
+        if (!_isHoldingSelfHeal || !enableDirectSelfHealWhenHoldingU) return;
         if (_detectedPlayer == null || selfHealPerSecond <= 0f) return;
-        ApplyHeal(_detectedPlayer.gameObject, selfHealPerSecond * Time.deltaTime);
+
+        bool actuallyHealed = ApplyHealWithResult(_detectedPlayer.gameObject, selfHealPerSecond * Time.deltaTime);
+        if (actuallyHealed)
+        {
+            TriggerHealVignette(0.18f);
+        }
     }
 
     private void ComputeShotOriginAndDirection(out Vector3 origin, out Vector3 dir)
     {
         origin = firePoint != null ? firePoint.position : transform.position;
 
-        // Khi dang giu action xoay sung: ban thang vao Player (neu co) thay vi ban phia truoc
         if (_isHoldingSelfHeal)
         {
             if (aimShotAtPlayerWhenHeld && (_detectedPlayer != null || selfAimPoint != null))
@@ -569,7 +705,7 @@ public class HealingGun : MonoBehaviour
 
     private void HandleHealingShot()
     {
-        if (!IsEquippedAndHeld()) return;
+        if (!IsCurrentlyActiveWeapon()) return;
         if (_fireTimer > 0f || !ReadFireTriggered()) return;
         if (firePoint == null) return;
 
@@ -602,9 +738,11 @@ public class HealingGun : MonoBehaviour
             }
             else if (healAmount > 0f)
             {
-                bool isSelf = IsSelfTarget(hitObj);
-                ApplyHeal(hitObj, healAmount);
-                if (isSelf) TriggerHealVignette(0.45f);
+                bool healed = ApplyHealWithResult(hitObj, healAmount);
+                if (healed && IsSelfTarget(hitObj))
+                {
+                    TriggerHealVignette(0.45f);
+                }
             }
             return;
         }
@@ -673,9 +811,15 @@ public class HealingGun : MonoBehaviour
         return false;
     }
 
-    private static void ApplyHeal(GameObject target, float amount)
+    private static bool ApplyHealWithResult(GameObject target, float amount)
     {
-        if (target == null || amount <= 0f) return;
+        if (target == null || amount <= 0f) return false;
+
+        bool hadHealthBefore = TryGetHealthSnapshot(target, out float beforeCur, out float beforeMax);
+        if (hadHealthBefore && beforeMax > 0f && beforeCur >= beforeMax - 0.0001f)
+        {
+            return false;
+        }
 
         target.SendMessage("Heal", amount, SendMessageOptions.DontRequireReceiver);
 
@@ -697,6 +841,40 @@ public class HealingGun : MonoBehaviour
             if (healMethod != null) healMethod.Invoke(mb, new object[] { amount });
             ClampMaxHealth(mb, type);
         }
+
+        if (TryGetHealthSnapshot(target, out float afterCur, out _))
+        {
+            return afterCur > beforeCur + 0.0001f;
+        }
+
+        return !hadHealthBefore;
+    }
+
+    private static bool TryGetHealthSnapshot(GameObject target, out float currentHealth, out float maxHealth)
+    {
+        currentHealth = 0f;
+        maxHealth = 0f;
+        if (target == null) return false;
+
+        MonoBehaviour[] behaviours = target.GetComponentsInChildren<MonoBehaviour>(true);
+        for (int i = 0; i < behaviours.Length; i++)
+        {
+            MonoBehaviour mb = behaviours[i];
+            if (mb == null) continue;
+
+            Type type = mb.GetType();
+            FieldInfo curField = type.GetField("currentHealth", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            FieldInfo maxField = type.GetField("maxHealth", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+
+            if (curField != null && curField.FieldType == typeof(float))
+            {
+                currentHealth = (float)curField.GetValue(mb);
+                maxHealth = (maxField != null && maxField.FieldType == typeof(float)) ? (float)maxField.GetValue(mb) : 0f;
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void ClampMaxHealth(object instance, Type type)

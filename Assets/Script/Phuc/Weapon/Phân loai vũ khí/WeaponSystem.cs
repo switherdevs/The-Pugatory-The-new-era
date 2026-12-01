@@ -79,6 +79,8 @@ public class WeaponSystem : MonoBehaviour
 
     private Quaternion originalLocalRotation;
     private float currentZOffset = 0f;
+    private WeaponType _lockedWeaponType;
+    private bool _hasLockedWeaponType = false;
 
     [Header("Input Action References")]
     [SerializeField] private InputActionReference fireAction;
@@ -87,7 +89,49 @@ public class WeaponSystem : MonoBehaviour
     public int CurrentAmmo => currentAmmo;
     public int MaxAmmo => maxAmmo;
     public int ReserveAmmo => reserveAmmo;
-    public WeaponType CurrentWeaponType => weaponType;
+    public WeaponType CurrentWeaponType => _hasLockedWeaponType ? _lockedWeaponType : weaponType;
+
+    private void Awake()
+    {
+        _lockedWeaponType = weaponType;
+        _hasLockedWeaponType = true;
+        currentAmmo = maxAmmo;
+    }
+
+    private void OnValidate()
+    {
+        if (!Application.isPlaying)
+        {
+            _lockedWeaponType = weaponType;
+            _hasLockedWeaponType = true;
+        }
+    }
+
+    private void OnEnable()
+    {
+        LockOwnWeaponType();
+        if (fireAction != null && fireAction.action != null && !fireAction.action.enabled)
+        {
+            fireAction.action.Enable();
+        }
+        if (reloadAction != null && reloadAction.action != null && !reloadAction.action.enabled)
+        {
+            reloadAction.action.Enable();
+        }
+    }
+
+    private void LockOwnWeaponType()
+    {
+        if (!_hasLockedWeaponType)
+        {
+            _lockedWeaponType = weaponType;
+            _hasLockedWeaponType = true;
+        }
+        else if (weaponType != _lockedWeaponType)
+        {
+            weaponType = _lockedWeaponType;
+        }
+    }
 
     private bool IsEquippedByPlayer()
     {
@@ -115,9 +159,34 @@ public class WeaponSystem : MonoBehaviour
         return Mouse.current != null && Mouse.current.rightButton.isPressed;
     }
 
+    private bool ReadFireInputForCurrentMode()
+    {
+        WeaponType mode = CurrentWeaponType;
+        bool actionPressed = fireAction != null && fireAction.action != null && fireAction.action.IsPressed();
+        bool actionTriggered = fireAction != null && fireAction.action != null && fireAction.action.WasPressedThisFrame();
+        bool mousePressed = Mouse.current != null && Mouse.current.leftButton.isPressed;
+        bool mouseTriggered = Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
+
+        if (mode == WeaponType.FullAuto)
+        {
+            return actionPressed || mousePressed;
+        }
+
+        return actionTriggered || mouseTriggered;
+    }
+
+    private bool ReadReloadTriggered()
+    {
+        bool actionReload = reloadAction != null && reloadAction.action != null && reloadAction.action.WasPressedThisFrame();
+        bool keyReload = Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame;
+        return actionReload || keyReload;
+    }
+
     public void ToggleWeaponMode()
     {
-        weaponType = (weaponType == WeaponType.FullAuto) ? WeaponType.SemiAuto : WeaponType.FullAuto;
+        LockOwnWeaponType();
+        _lockedWeaponType = (_lockedWeaponType == WeaponType.FullAuto) ? WeaponType.SemiAuto : WeaponType.FullAuto;
+        weaponType = _lockedWeaponType;
     }
 
     public void AddReserveAmmo(int amount)
@@ -127,7 +196,11 @@ public class WeaponSystem : MonoBehaviour
 
     private void Start()
     {
-        currentAmmo = maxAmmo;
+        LockOwnWeaponType();
+        if (currentAmmo <= 0 && maxAmmo > 0)
+        {
+            currentAmmo = maxAmmo;
+        }
         originalLocalRotation = transform.localRotation;
         audioSource = GetComponent<AudioSource>();
 
@@ -156,6 +229,8 @@ public class WeaponSystem : MonoBehaviour
 
     private void Update()
     {
+        LockOwnWeaponType();
+
         if (!IsEquippedByPlayer())
         {
             isReloading = false;
@@ -182,8 +257,7 @@ public class WeaponSystem : MonoBehaviour
 
         ApplyRotation();
 
-        if (reloadAction != null && reloadAction.action != null &&
-            reloadAction.action.triggered && !isReloading && currentAmmo < maxAmmo)
+        if (ReadReloadTriggered() && !isReloading && currentAmmo < maxAmmo)
         {
             if (!infiniteAmmo && reserveAmmo <= 0)
             {
@@ -194,9 +268,7 @@ public class WeaponSystem : MonoBehaviour
             return;
         }
 
-        bool isFiringInput = (weaponType == WeaponType.FullAuto)
-            ? (fireAction != null && fireAction.action != null && fireAction.action.IsPressed())
-            : (fireAction != null && fireAction.action != null && fireAction.action.triggered);
+        bool isFiringInput = ReadFireInputForCurrentMode();
 
         if (isFiringInput && Time.time >= nextFireTime)
         {
@@ -277,7 +349,6 @@ public class WeaponSystem : MonoBehaviour
     {
         if (isReloading) return;
 
-        // Còn đạn trong băng -> dùng reloadTime (nhanh hơn); hết sạch đạn trong băng -> dùng emptyReloadTime (lâu hơn)
         bool hasAmmoInMag = currentAmmo > 0;
         float chosenDuration = hasAmmoInMag
             ? Mathf.Max(0.05f, reloadTime)

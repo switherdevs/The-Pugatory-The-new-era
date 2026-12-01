@@ -35,7 +35,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 0.5, y: 0.5, z: 0.5}
+  m_LocalScale: {x: 0.25, y: 0.25, z: 0.25}
   m_ConstrainProportionsScale: 1
   m_Children:
   - {fileID: 2822219282009400608}
@@ -629,11 +629,14 @@ MonoBehaviour:
   invertFirePointDirection: 0
   crosshairUI: {fileID: 0}
   weaponUI: {fileID: 0}
+  forceZeroPositionOnPickup: 1
+  resetRotationToZeroOnPickup: 1
   preserveOriginalLocalRotation: 1
   pickupEulerOffset: {x: 0, y: 0, z: 0}
   disableWhenDropped: 1
   allowAim: 1
-  aimLocalPositionOffset: {x: 0, y: 0.03, z: 0.06}
+  aimAction: {fileID: 2017651107268285176, guid: 052faaac586de48259a63d0c4782560b, type: 3}
+  aimLocalPositionOffset: {x: -0.45, y: -0.025, z: 0.06}
   aimLocalEulerOffset: {x: 0, y: 0, z: 0}
   aimTransitionSpeed: 14
   crosshairSpreadForce: 5
@@ -647,6 +650,7 @@ MonoBehaviour:
   aimShotAtPlayerWhenHeld: 1
   selfHealRotationSpace: 0
   selfHealFreeRotationEuler: {x: 0, y: 180, z: 0}
+  enableDirectSelfHealWhenHoldingU: 0
   selfHealPerSecond: 15
   aimRotateSpeed: 720
   returnRotateSpeed: 720
@@ -674,7 +678,7 @@ MonoBehaviour:
   requirePickupRadius: 1
   pickupRadius: 2.5
   useHorizontalDistanceXZ: 0
-  pickupAnchorOverride: {fileID: 4633242789286994130}
+  pickupAnchorOverride: {fileID: 0}
   drawPickupGizmo: 1
   autoSwitchLayerOnEquipDrop: 1
   applyToChildren: 0
@@ -780,7 +784,7 @@ Transform:
   m_GameObject: {fileID: 9003572538944025489}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0.475, z: -1.866}
+  m_LocalPosition: {x: 0, y: 1, z: 0.379}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []

@@ -155,7 +155,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 31acfb09cb8d468408d5f48f7182af97, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Bullet
-  speed: 400
+  speed: 100
   lifeTime: 5
   damage: 20
   hitCastRadius: 0.04
