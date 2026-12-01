@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e7d3d9f68bb04b44a8840bee8232cf73, type: 3}
+  m_Name: Scope_4x
+  m_EditorClassIdentifier: Assembly-CSharp::AttachmentDefinition
+  displayName: 4x Scope
+  description: Kinh ngam x4 rifle
+  icon: {fileID: 0}
+  slotType: 0
+  compatibility: 1
+  visualPrefab: {fileID: 6790605812421256659, guid: 3d0bd62406d22dd4abc80884599bc9cf, type: 3}
+  localPositionOffset: {x: 0, y: 0, z: 0}
+  localEulerOffset: {x: 0, y: 0, z: 0}
+  localScaleOverride: {x: 1, y: 1, z: 1}
