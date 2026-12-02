@@ -1,0 +1,439 @@
+{
+    "scheme": "1.3",
+    "name": "bolt_pistol",
+    "texture": [ 64, 32 ],
+    "default": "b.a:bolt_pistol/BoltPistol_MAT_baseColor.jpeg",
+    "providesObj": true,
+    "legacyObj": false,
+    "limbs": {
+        "defaultMaterial.030": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial"
+        },
+        "defaultMaterial.015": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial"
+        },
+        "defaultMaterial.016": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial"
+        },
+        "defaultMaterial.013": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial"
+        },
+        "defaultMaterial.014": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial"
+        },
+        "defaultMaterial.011": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial"
+        },
+        "defaultMaterial.033": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial"
+        },
+        "defaultMaterial.012": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial"
+        },
+        "defaultMaterial.031": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial"
+        },
+        "defaultMaterial.010": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial"
+        },
+        "defaultMaterial.032": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial"
+        },
+        "defaultMaterial.019": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial"
+        },
+        "defaultMaterial.017": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial"
+        },
+        "defaultMaterial.018": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial"
+        },
+        "defaultMaterial": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0
+        },
+        "defaultMaterial.004": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial"
+        },
+        "defaultMaterial.026": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial"
+        },
+        "defaultMaterial.005": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial.003"
+        },
+        "defaultMaterial.027": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial"
+        },
+        "defaultMaterial.002": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial"
+        },
+        "defaultMaterial.024": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial"
+        },
+        "defaultMaterial.003": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial"
+        },
+        "defaultMaterial.025": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial"
+        },
+        "defaultMaterial.022": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial"
+        },
+        "defaultMaterial.001": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial"
+        },
+        "defaultMaterial.023": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial"
+        },
+        "defaultMaterial.020": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial"
+        },
+        "defaultMaterial.021": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial"
+        },
+        "defaultMaterial.008": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial"
+        },
+        "defaultMaterial.009": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial"
+        },
+        "defaultMaterial.006": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial"
+        },
+        "defaultMaterial.028": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial"
+        },
+        "defaultMaterial.007": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial"
+        },
+        "defaultMaterial.029": {
+            "size": [ 4, 4, 4 ],
+            "texture": [ 0, 0 ],
+            "anchor": [ 0.5, 0.5, 0.5 ],
+            "origin": [ 0.0, 0.0, 0.0 ],
+            "specular": 0,
+            "parent": "defaultMaterial"
+        }
+    },
+    "poses": {
+        "standing": {
+            "size": [ 1.0, 1.0, 1.0 ],
+            "limbs": {
+                "defaultMaterial.030": {
+                    "translate": [ 0.0, 1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, -0.0, -9.939234E-16 ]
+                },
+                "defaultMaterial.015": {
+                    "translate": [ 0.0, 1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, -0.0, -9.939234E-16 ]
+                },
+                "defaultMaterial.016": {
+                    "translate": [ 0.0, 1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, -0.0, -9.939234E-16 ]
+                },
+                "defaultMaterial.013": {
+                    "translate": [ 0.0, 1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, -0.0, -9.939234E-16 ]
+                },
+                "defaultMaterial.014": {
+                    "translate": [ 0.0, 1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, -0.0, -9.939234E-16 ]
+                },
+                "defaultMaterial.011": {
+                    "translate": [ 0.0, 1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, -0.0, -9.939234E-16 ]
+                },
+                "defaultMaterial.033": {
+                    "translate": [ 0.0, 1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, -0.0, -9.939234E-16 ]
+                },
+                "defaultMaterial.012": {
+                    "translate": [ 0.0, 1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, -0.0, -9.939234E-16 ]
+                },
+                "defaultMaterial.031": {
+                    "translate": [ 0.0, 1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, -0.0, -9.939234E-16 ]
+                },
+                "defaultMaterial.010": {
+                    "translate": [ 0.0, 1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, -0.0, -9.939234E-16 ]
+                },
+                "defaultMaterial.032": {
+                    "translate": [ 0.0, 1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, -0.0, -9.939234E-16 ]
+                },
+                "defaultMaterial.019": {
+                    "translate": [ 0.0, 1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, -0.0, -9.939234E-16 ]
+                },
+                "defaultMaterial.017": {
+                    "translate": [ 0.0, 1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, -0.0, -9.939234E-16 ]
+                },
+                "defaultMaterial.018": {
+                    "translate": [ 0.0, 1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, -0.0, -9.939234E-16 ]
+                },
+                "defaultMaterial": {
+                    "scale": [ 0.005, 0.005, 0.005 ]
+                },
+                "defaultMaterial.004": {
+                    "translate": [ 0.0, 1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, -0.0, -9.939234E-16 ]
+                },
+                "defaultMaterial.026": {
+                    "translate": [ 0.0, 1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, -0.0, -9.939234E-16 ]
+                },
+                "defaultMaterial.005": {
+                    "translate": [ 0.0, 1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, -0.0, -9.939234E-16 ]
+                },
+                "defaultMaterial.027": {
+                    "translate": [ 0.0, 1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, -0.0, -9.939234E-16 ]
+                },
+                "defaultMaterial.002": {
+                    "translate": [ -2.2737368E-13, -1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, 3.1805547E-15, -0.0 ]
+                },
+                "defaultMaterial.024": {
+                    "translate": [ 0.0, 1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, -0.0, -9.939234E-16 ]
+                },
+                "defaultMaterial.003": {
+                    "translate": [ 0.0, 1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, -0.0, -9.939234E-16 ]
+                },
+                "defaultMaterial.025": {
+                    "translate": [ 0.0, 1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, -0.0, -9.939234E-16 ]
+                },
+                "defaultMaterial.022": {
+                    "translate": [ 0.0, 1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, -0.0, -9.939234E-16 ]
+                },
+                "defaultMaterial.001": {
+                    "translate": [ -2.2737368E-13, -1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, 3.1805547E-15, -0.0 ]
+                },
+                "defaultMaterial.023": {
+                    "translate": [ 0.0, 1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, -0.0, -9.939234E-16 ]
+                },
+                "defaultMaterial.020": {
+                    "translate": [ 0.0, 1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, -0.0, -9.939234E-16 ]
+                },
+                "defaultMaterial.021": {
+                    "translate": [ 0.0, 1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, -0.0, -9.939234E-16 ]
+                },
+                "defaultMaterial.008": {
+                    "translate": [ 0.0, 1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, -0.0, -9.939234E-16 ]
+                },
+                "defaultMaterial.009": {
+                    "translate": [ 0.0, 1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, -0.0, -9.939234E-16 ]
+                },
+                "defaultMaterial.006": {
+                    "translate": [ 0.0, 1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, -0.0, -9.939234E-16 ]
+                },
+                "defaultMaterial.028": {
+                    "translate": [ 0.0, 1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, -0.0, -9.939234E-16 ]
+                },
+                "defaultMaterial.007": {
+                    "translate": [ 0.0, 1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, -0.0, -9.939234E-16 ]
+                },
+                "defaultMaterial.029": {
+                    "translate": [ 0.0, 1.1368684E-13, -0.0 ],
+                    "rotate": [ 0.0, -0.0, -9.939234E-16 ]
+                }
+            }
+        },
+        "flying": {
+            "size": [ 1.0, 1.0, 1.0 ],
+            "limbs": {}
+        },
+        "sneaking": {
+            "size": [ 1.0, 1.0, 1.0 ],
+            "limbs": {}
+        },
+        "riding": {
+            "size": [ 1.0, 1.0, 1.0 ],
+            "limbs": {}
+        },
+        "sleeping": {
+            "size": [ 1.0, 1.0, 1.0 ],
+            "limbs": {}
+        }
+    }
+}

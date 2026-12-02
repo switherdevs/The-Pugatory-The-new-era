@@ -122,6 +122,7 @@ public class WeaponUI : MonoBehaviour
 
         // Lay thong tin cac loai vu khi tu WeaponSwitcher
         WeaponSystem currentWeapon = weaponSwitcher.CurrentWeaponSystem;
+        SemiAutoWeapon currentSemi = weaponSwitcher.CurrentSemiAutoWeapon;
         SniperWeapon currentSniper = weaponSwitcher.CurrentSniperWeapon;
         MeleeWeapon currentMelee = weaponSwitcher.CurrentMeleeWeapon;
         GrenadeWeapon currentGrenade = weaponSwitcher.CurrentGrenadeWeapon;
@@ -147,6 +148,24 @@ public class WeaponUI : MonoBehaviour
             if (fireModeText != null)
             {
                 fireModeText.text = currentGrenade.ModeLabel;
+            }
+        }
+        else if (currentSemi != null && currentSemi.isActiveAndEnabled)
+        {
+            if (weaponNameText != null)
+            {
+                weaponNameText.text = weaponSwitcher.CurrentWeaponName.ToUpper();
+            }
+            if (ammoText != null)
+            {
+                string reserveLabel = currentSemi.ReserveAmmo.ToString();
+                ammoText.text = currentSemi.IsReloading
+                    ? $"RELOAD ({currentSemi.CurrentAmmo} / {reserveLabel})"
+                    : $"{currentSemi.CurrentAmmo} / {reserveLabel}";
+            }
+            if (fireModeText != null)
+            {
+                fireModeText.text = currentSemi.FireModeLabel.ToUpper();
             }
         }
         else if (currentWeapon != null)

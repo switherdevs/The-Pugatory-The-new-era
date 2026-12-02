@@ -1,40 +1,32 @@
 using UnityEngine;
 using UnityEngine.AI;
 
+[RequireComponent(typeof(NavMeshAgent))]
 public class EnemyBodyStatusEffect : MonoBehaviour
 {
     [Header("Tham Chiếu Model & Thành Phần Quái")]
-    [Tooltip("Transform phần mesh/visual của quái để nghiêng người khi choáng (nếu để trống sẽ tự tìm object con có Renderer).")]
+    [Tooltip("(Transform phần mesh/visual của quái để nghiêng người khi choáng; nếu để trống sẽ tự tìm object con có Renderer)")]
     [SerializeField] private Transform gocModelHienThi;
 
-    [Tooltip("Tốc độ nội suy nghiêng người khi vào choáng và đứng thẳng lại khi hết choáng.")]
+    [Tooltip("(Tốc độ nội suy nghiêng người khi vào choáng và đứng thẳng lại khi hết choáng)")]
     [SerializeField] private float tocDoXoayMuot = 12f;
 
-    [Tooltip("Góc nghiêng người về phía trước khi bị choáng (đơn vị độ).")]
-    [SerializeField] private float gocNghiengKhiChoang = 22f;
+    [Tooltip("(Góc nghiêng người khi bị choáng, tính bằng độ)")]
+    [SerializeField] private float gocNghiengKhiChoang = 24f;
 
     private NavMeshAgent dieuHuongNavMesh;
     private RangedEnemyAI aiDanhXa;
     private MeleeEnemyAI aiCanChien;
     private HealthSystem heThongMau;
 
-    // Lưu tốc độ di chuyển gốc ban đầu để khôi phục chính xác, tránh bị cộng dồn sai lệch
     private float tocDoNavMeshGoc;
     private bool daLuuTocDoGoc;
 
-    // Biến quản lý trạng thái làm chậm
     private float thoiGianConLaiLamCham;
     private float heSoTocDoHienTai = 1f;
 
-    // Biến quản lý trạng thái choáng
     private float thoiGianConLaiChoang;
     private bool dangBiChoang;
-
-    // Lưu trạng thái bật/tắt AI trước khi bị choáng để khôi phục đúng trạng thái cũ
-    private bool trangThaiBatAIDanhXaTruocDo;
-    private bool trangThaiBatAICanChienTruocDo;
-    private bool trangThaiDungNavMeshTruocDo;
-    private bool daLuuTrangThaiDieuKhien;
 
     public bool DangBiChoang => dangBiChoang;
     public bool DangBiLamCham => thoiGianConLaiLamCham > 0f;
@@ -47,7 +39,6 @@ public class EnemyBodyStatusEffect : MonoBehaviour
         aiCanChien = GetComponent<MeleeEnemyAI>();
         heThongMau = GetComponent<HealthSystem>();
 
-        // Tự tìm object con chứa Renderer làm model hiển thị nếu người dùng chưa gán tay
         if (gocModelHienThi == null)
         {
             for (int i = 0; i < transform.childCount; i++)
@@ -64,7 +55,6 @@ public class EnemyBodyStatusEffect : MonoBehaviour
         LuuTocDoGocNeuChuaCo();
     }
 
-    // Lưu tốc độ gốc một lần duy nhất lúc khởi tạo để đảm bảo mọi máy tính toán đồng nhất
     private void LuuTocDoGocNeuChuaCo()
     {
         if (dieuHuongNavMesh != null && !daLuuTocDoGoc)
@@ -74,28 +64,21 @@ public class EnemyBodyStatusEffect : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Áp dụng hiệu ứng làm chậm ngay lập tức (lấy mức chậm nặng hơn và thời gian dài hơn).
-    /// </summary>
     public void ApDungLamCham(float heSoTocDo, float thoiGian)
     {
         if (heThongMau != null && heThongMau.DaChet) return;
 
         LuuTocDoGocNeuChuaCo();
 
-        float heSoAnToan = Mathf.Clamp(heSoTocDo, 0.05f, 1f);
+        float heSoAnToan = Mathf.Clamp(heSoTocDo, 0.1f, 1f);
         float thoiGianAnToan = Mathf.Max(0.1f, thoiGian);
 
-        // Nếu đang bị làm chậm rồi thì giữ hệ số giảm tốc mạnh hơn (nhỏ hơn) và kéo dài thời gian nếu lâu hơn
         heSoTocDoHienTai = Mathf.Min(heSoTocDoHienTai, heSoAnToan);
         thoiGianConLaiLamCham = Mathf.Max(thoiGianConLaiLamCham, thoiGianAnToan);
 
         CapNhatTocDoDiChuyen();
     }
 
-    /// <summary>
-    /// Áp dụng hiệu ứng choáng ngay lập tức khi được gọi (không cần cộng dồn nhiều viên đạn).
-    /// </summary>
     public void ApDungChoang(float thoiGian)
     {
         if (heThongMau != null && heThongMau.DaChet) return;
@@ -103,75 +86,44 @@ public class EnemyBodyStatusEffect : MonoBehaviour
         LuuTocDoGocNeuChuaCo();
 
         float thoiGianAnToan = Mathf.Max(0.1f, thoiGian);
-
-        // Cộng dồn/làm mới thời gian choáng theo mức lớn nhất để tránh bị giật thời gian ngắn lại
         thoiGianConLaiChoang = Mathf.Max(thoiGianConLaiChoang, thoiGianAnToan);
+        dangBiChoang = true;
 
-        if (!dangBiChoang)
+        // Liên kết trực tiếp vào cơ chế choáng sẵn có của MeleeEnemyAI và RangedEnemyAI
+        if (aiCanChien != null && aiCanChien.isActiveAndEnabled)
         {
-            dangBiChoang = true;
-            LuuVaTatAIHienTai();
-
-            // Dừng hẳn quán tính và di chuyển trên NavMesh khi bị choáng
-            if (dieuHuongNavMesh != null && dieuHuongNavMesh.enabled && dieuHuongNavMesh.isOnNavMesh)
-            {
-                dieuHuongNavMesh.velocity = Vector3.zero;
-                dieuHuongNavMesh.isStopped = true;
-            }
-
-            CapNhatTocDoDiChuyen();
-        }
-    }
-
-    // Lưu trạng thái cũ rồi tạm tắt AI để quái không tấn công/điều khiển NavMesh khi đang choáng
-    private void LuuVaTatAIHienTai()
-    {
-        if (daLuuTrangThaiDieuKhien) return;
-        daLuuTrangThaiDieuKhien = true;
-
-        if (dieuHuongNavMesh != null)
-        {
-            trangThaiDungNavMeshTruocDo = dieuHuongNavMesh.isStopped;
+            aiCanChien.ApplyStun(thoiGianAnToan);
         }
 
-        if (aiDanhXa != null)
+        if (aiDanhXa != null && aiDanhXa.isActiveAndEnabled)
         {
-            trangThaiBatAIDanhXaTruocDo = aiDanhXa.enabled;
-            aiDanhXa.enabled = false;
-        }
-
-        if (aiCanChien != null)
-        {
-            trangThaiBatAICanChienTruocDo = aiCanChien.enabled;
-            aiCanChien.enabled = false;
-        }
-    }
-
-    // Khôi phục lại trạng thái bật/tắt AI và NavMesh khi hết choáng
-    private void KhoiPhucAIHienTai()
-    {
-        if (!daLuuTrangThaiDieuKhien) return;
-        daLuuTrangThaiDieuKhien = false;
-
-        if (aiDanhXa != null)
-        {
-            aiDanhXa.enabled = trangThaiBatAIDanhXaTruocDo;
-        }
-
-        if (aiCanChien != null)
-        {
-            aiCanChien.enabled = trangThaiBatAICanChienTruocDo;
+            aiDanhXa.ApplyStun(thoiGianAnToan);
         }
 
         if (dieuHuongNavMesh != null && dieuHuongNavMesh.enabled && dieuHuongNavMesh.isOnNavMesh)
         {
-            dieuHuongNavMesh.isStopped = trangThaiDungNavMeshTruocDo;
+            dieuHuongNavMesh.velocity = Vector3.zero;
+            dieuHuongNavMesh.isStopped = true;
         }
 
         CapNhatTocDoDiChuyen();
     }
 
-    // Cập nhật tốc độ NavMesh theo trạng thái choáng hoặc làm chậm dựa trên tốc độ gốc đã lưu
+    public void ThongBaoAIKhiBiDanh(float satThuongThucTe, Transform keTanCong = null)
+    {
+        if (satThuongThucTe <= 0f) return;
+
+        if (aiCanChien != null && aiCanChien.isActiveAndEnabled)
+        {
+            aiCanChien.OnHitByDamage(satThuongThucTe, keTanCong);
+        }
+
+        if (aiDanhXa != null && aiDanhXa.isActiveAndEnabled)
+        {
+            aiDanhXa.OnHitByDamage(satThuongThucTe, keTanCong);
+        }
+    }
+
     private void CapNhatTocDoDiChuyen()
     {
         if (dieuHuongNavMesh == null || !dieuHuongNavMesh.enabled) return;
@@ -181,32 +133,39 @@ public class EnemyBodyStatusEffect : MonoBehaviour
         if (dangBiChoang)
         {
             dieuHuongNavMesh.speed = 0f;
+            return;
         }
-        else
+
+        if (thoiGianConLaiLamCham > 0f)
         {
-            dieuHuongNavMesh.speed = tocDoNavMeshGoc * heSoTocDoHienTai;
+            float tocDoCoSo = tocDoNavMeshGoc > 0.01f ? tocDoNavMeshGoc : dieuHuongNavMesh.speed;
+            dieuHuongNavMesh.speed = tocDoCoSo * heSoTocDoHienTai;
+        }
+        else if (tocDoNavMeshGoc > 0.01f && !dieuHuongNavMesh.isStopped)
+        {
+            // Trả về tốc độ chuẩn khi hết làm chậm nếu AI không tự ép tốc độ khác
+            if (Mathf.Abs(dieuHuongNavMesh.speed - (tocDoNavMeshGoc * heSoTocDoHienTai)) < 0.05f)
+            {
+                dieuHuongNavMesh.speed = tocDoNavMeshGoc;
+            }
         }
     }
 
     private void Update()
     {
-        // Giới hạn deltaTime tối đa 0.05s để khi tụt FPS mạnh hoặc chuyển cửa sổ không bị nhảy trạng thái quá đà
         float deltaThoiGian = Mathf.Min(Time.deltaTime, 0.05f);
         if (deltaThoiGian <= 0f) return;
 
-        // Nếu quái chết thì xóa trạng thái hiệu ứng và trả lại góc xoay bình thường
         if (heThongMau != null && heThongMau.DaChet)
         {
             dangBiChoang = false;
             thoiGianConLaiChoang = 0f;
             thoiGianConLaiLamCham = 0f;
             heSoTocDoHienTai = 1f;
-            daLuuTrangThaiDieuKhien = false;
             CapNhatGocNghiengKhiChoang(deltaThoiGian);
             return;
         }
 
-        // Đếm ngược thời gian làm chậm
         if (thoiGianConLaiLamCham > 0f)
         {
             thoiGianConLaiLamCham = Mathf.Max(0f, thoiGianConLaiLamCham - deltaThoiGian);
@@ -216,22 +175,12 @@ public class EnemyBodyStatusEffect : MonoBehaviour
             }
         }
 
-        // Đếm ngược thời gian choáng
         if (dangBiChoang)
         {
-            thoiGianConLaiChoang -= deltaThoiGian;
-
-            if (dieuHuongNavMesh != null && dieuHuongNavMesh.enabled && dieuHuongNavMesh.isOnNavMesh)
-            {
-                dieuHuongNavMesh.velocity = Vector3.zero;
-                dieuHuongNavMesh.isStopped = true;
-            }
-
+            thoiGianConLaiChoang = Mathf.Max(0f, thoiGianConLaiChoang - deltaThoiGian);
             if (thoiGianConLaiChoang <= 0f)
             {
-                thoiGianConLaiChoang = 0f;
                 dangBiChoang = false;
-                KhoiPhucAIHienTai();
             }
         }
 
@@ -239,7 +188,6 @@ public class EnemyBodyStatusEffect : MonoBehaviour
         CapNhatGocNghiengKhiChoang(deltaThoiGian);
     }
 
-    // Nội suy góc nghiêng model mượt mà theo thời gian thực để đảm bảo đồng nhất giữa máy mạnh và máy yếu
     private void CapNhatGocNghiengKhiChoang(float deltaThoiGian)
     {
         if (gocModelHienThi == null) return;

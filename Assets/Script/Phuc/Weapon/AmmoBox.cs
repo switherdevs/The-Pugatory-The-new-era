@@ -6,7 +6,8 @@ public enum LoaiDanHopDan
 {
     DanVuKhiThuong = 0,       // Cong dan du phong cho WeaponSystem
     DanSungTia = 1,            // Cong dan du phong cho SniperWeapon
-    TuDongTheoVuKhiDangCam = 2 // Tu cong theo vu khi dang cam tren tay (khong ap dung cho luu dan)
+    TuDongTheoVuKhiDangCam = 2, // Tu cong theo vu khi dang cam tren tay (khong ap dung cho luu dan)
+    DanSungSemi = 3            // Cong dan du phong cho SemiAutoWeapon
 }
 
 [RequireComponent(typeof(Collider))]
@@ -159,6 +160,7 @@ public class AmmoBox : MonoBehaviour
         if (vaCham.GetComponentInParent<CharacterController>() != null ||
             vaCham.GetComponentInChildren<CharacterController>(true) != null ||
             vaCham.GetComponentInParent<WeaponSystem>() != null ||
+            vaCham.GetComponentInParent<SemiAutoWeapon>() != null ||
             vaCham.GetComponentInParent<SniperWeapon>() != null)
         {
             return vaCham.transform.root;
@@ -183,10 +185,31 @@ public class AmmoBox : MonoBehaviour
             case LoaiDanHopDan.DanSungTia:
                 return CongDanSungTia(gocNguoiChoi, boChuyen);
 
+            case LoaiDanHopDan.DanSungSemi:
+                return CongDanSungSemi(gocNguoiChoi, boChuyen);
+
             case LoaiDanHopDan.TuDongTheoVuKhiDangCam:
             default:
                 return CongDanTuDongTheoVuKhiDangCam(gocNguoiChoi, boChuyen);
         }
+    }
+
+    private bool CongDanSungSemi(Transform gocNguoiChoi, WeaponSwitcher boChuyen)
+    {
+        if (boChuyen != null && boChuyen.CurrentSemiAutoWeapon != null)
+        {
+            boChuyen.CurrentSemiAutoWeapon.AddReserveAmmo(soLuongDanCongThem);
+            return true;
+        }
+
+        SemiAutoWeapon sungSemi = gocNguoiChoi != null ? gocNguoiChoi.GetComponentInChildren<SemiAutoWeapon>(true) : null;
+        if (sungSemi != null)
+        {
+            sungSemi.AddReserveAmmo(soLuongDanCongThem);
+            return true;
+        }
+
+        return false;
     }
 
     private bool CongDanVuKhiThuong(Transform gocNguoiChoi, WeaponSwitcher boChuyen)
@@ -229,6 +252,12 @@ public class AmmoBox : MonoBehaviour
     {
         if (boChuyen != null)
         {
+            if (boChuyen.CurrentSemiAutoWeapon != null)
+            {
+                boChuyen.CurrentSemiAutoWeapon.AddReserveAmmo(soLuongDanCongThem);
+                return true;
+            }
+
             if (boChuyen.CurrentSniperWeapon != null)
             {
                 boChuyen.CurrentSniperWeapon.AddReserveAmmo(soLuongDanCongThem);
@@ -240,6 +269,13 @@ public class AmmoBox : MonoBehaviour
                 boChuyen.CurrentWeaponSystem.AddReserveAmmo(soLuongDanCongThem);
                 return true;
             }
+        }
+
+        SemiAutoWeapon sungSemi = gocNguoiChoi != null ? gocNguoiChoi.GetComponentInChildren<SemiAutoWeapon>(true) : null;
+        if (sungSemi != null)
+        {
+            sungSemi.AddReserveAmmo(soLuongDanCongThem);
+            return true;
         }
 
         SniperWeapon sungTia = gocNguoiChoi != null ? gocNguoiChoi.GetComponentInChildren<SniperWeapon>(true) : null;

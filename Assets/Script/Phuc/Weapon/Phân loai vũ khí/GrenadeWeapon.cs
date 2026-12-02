@@ -655,12 +655,16 @@ public class GrenadeWeapon : MonoBehaviour
         Rigidbody[] rbs = GetComponentsInChildren<Rigidbody>(true);
         for (int i = 0; i < rbs.Length; i++)
         {
-            if (rbs[i] == null) continue;
-            rbs[i].linearVelocity = Vector3.zero;
-            rbs[i].angularVelocity = Vector3.zero;
-            rbs[i].isKinematic = true;
-            rbs[i].useGravity = false;
-            rbs[i].interpolation = RigidbodyInterpolation.None;
+            Rigidbody rb = rbs[i];
+            if (rb == null) continue;
+            if (!rb.isKinematic)
+            {
+                rb.linearVelocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+            }
+            rb.isKinematic = true;
+            rb.useGravity = false;
+            rb.interpolation = RigidbodyInterpolation.None;
         }
 
         Collider[] cols = GetComponentsInChildren<Collider>(true);

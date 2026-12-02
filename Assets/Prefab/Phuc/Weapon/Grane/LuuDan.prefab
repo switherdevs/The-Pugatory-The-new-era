@@ -11,7 +11,7 @@ GameObject:
   - component: {fileID: 763250331333241104}
   - component: {fileID: 4388699283753358173}
   - component: {fileID: 4350952969350973337}
-  m_Layer: 0
+  m_Layer: 1
   m_Name: Cube
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -107,7 +107,8 @@ GameObject:
   - component: {fileID: 3280511039651694542}
   - component: {fileID: 7722003036208009698}
   - component: {fileID: 1098707249461413463}
-  m_Layer: 0
+  - component: {fileID: 2681993671654661690}
+  m_Layer: 1
   m_Name: LuuDan
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -347,7 +348,12 @@ MonoBehaviour:
   autoSwitchLayerOnEquipDrop: 1
   applyToChildren: 1
   weaponLayerIndex: 8
-  unheldLayerIndex: 0
+  unheldLayerIndex: 1
+  autoToggleOutlineOnDropPickup: 1
+  outlineMaterial: {fileID: 0}
+  targetMeshRenderers: []
+  autoDetectOutlineMaterial: 0
+  keepOutlineWhenHeld: 0
 --- !u!82 &7722003036208009698
 AudioSource:
   m_ObjectHideFlags: 0
@@ -466,6 +472,27 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.75, y: 0.1, z: 0.75}
   m_Center: {x: 0, y: -0.45, z: 0}
+--- !u!135 &2681993671654661690
+SphereCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7684493970595270934}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Radius: 0.5
+  m_Center: {x: 0, y: 0, z: 0}
 --- !u!1 &8018157806332599860
 GameObject:
   m_ObjectHideFlags: 0
@@ -477,7 +504,7 @@ GameObject:
   - component: {fileID: 7577509130659704014}
   - component: {fileID: 8185511418963049533}
   - component: {fileID: 8968115652879270071}
-  m_Layer: 0
+  m_Layer: 1
   m_Name: Sphere
   m_TagString: Untagged
   m_Icon: {fileID: 0}

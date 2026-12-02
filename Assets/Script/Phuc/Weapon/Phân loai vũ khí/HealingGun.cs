@@ -76,6 +76,10 @@ public class HealingGun : MonoBehaviour
     [SerializeField] private GameObject healingProjectilePrefab;
     [SerializeField] private float projectileSpeed = 30f;
 
+    private static readonly string[] HealMethodNames = { "HoiMau", "Heal", "RestoreHealth", "AddHealth", "ApplyHeal" };
+    private static readonly string[] CurrentHealthNames = { "mauHienTai", "currentHealth", "CurrentHealth", "health", "Health" };
+    private static readonly string[] MaxHealthNames = { "mauToiDa", "maxHealth", "MaxHealth", "maximumHealth", "MaximumHealth" };
+
     private Transform _detectedPlayer;
     private Vector3 _lockedHeldLocalPosition;
     private Quaternion _lockedHeldLocalRotation;
@@ -321,7 +325,6 @@ public class HealingGun : MonoBehaviour
 
     private void OnDisable()
     {
-        // Chi tat action do chinh HealingGun tao o runtime, khong tat action dung chung cua project
         _runtimeSelfHealAction?.Disable();
         _runtimeFireAction?.Disable();
         _runtimeAimAction?.Disable();
@@ -644,8 +647,7 @@ public class HealingGun : MonoBehaviour
         if (!_isHoldingSelfHeal || !enableDirectSelfHealWhenHoldingU) return;
         if (_detectedPlayer == null || selfHealPerSecond <= 0f) return;
 
-        bool actuallyHealed = ApplyHealWithResult(_detectedPlayer.gameObject, selfHealPerSecond * Time.deltaTime);
-        if (actuallyHealed)
+        if (ApplyHealWithResult(_detectedPlayer.gameObject, selfHealPerSecond * Time.deltaTime, out _))
         {
             TriggerHealVignette(0.18f);
         }
@@ -738,8 +740,7 @@ public class HealingGun : MonoBehaviour
             }
             else if (healAmount > 0f)
             {
-                bool healed = ApplyHealWithResult(hitObj, healAmount);
-                if (healed && IsSelfTarget(hitObj))
+                if (ApplyHealWithResult(hitObj, healAmount, out _) && IsSelfTarget(hitObj))
                 {
                     TriggerHealVignette(0.45f);
                 }
@@ -770,7 +771,7 @@ public class HealingGun : MonoBehaviour
         if (proj.TryGetComponent<HealingProjectile>(out HealingProjectile hp))
         {
             GameObject ownerObj = _detectedPlayer != null ? _detectedPlayer.gameObject : transform.root.gameObject;
-            hp.Initialize(healAmount, projectileSpeed, maxHealRange, ownerObj);
+            hp.Initialize(healAmount, projectileSpeed, maxHealRange, ownerObj, hitVfx: null, sourceGun: this);
         }
     }
 
@@ -811,9 +812,21 @@ public class HealingGun : MonoBehaviour
         return false;
     }
 
-    private static bool ApplyHealWithResult(GameObject target, float amount)
+    public static bool ApplyHealWithResult(GameObject target, float amount, out float actualHealed)
     {
+        actualHealed = 0f;
         if (target == null || amount <= 0f) return false;
+
+        HealthSystem hs = target.GetComponentInParent<HealthSystem>();
+        if (hs == null) hs = target.GetComponentInChildren<HealthSystem>(true);
+        if (hs != null)
+        {
+            if (hs.DaChet || hs.MauHienTai >= hs.MauToiDa - 0.0001f) return false;
+            float before = hs.MauHienTai;
+            hs.HoiMau(amount);
+            actualHealed = Mathf.Max(0f, hs.MauHienTai - before);
+            return actualHealed > 0.0001f;
+        }
 
         bool hadHealthBefore = TryGetHealthSnapshot(target, out float beforeCur, out float beforeMax);
         if (hadHealthBefore && beforeMax > 0f && beforeCur >= beforeMax - 0.0001f)
@@ -821,8 +834,7 @@ public class HealingGun : MonoBehaviour
             return false;
         }
 
-        target.SendMessage("Heal", amount, SendMessageOptions.DontRequireReceiver);
-
+        bool invokedMethod = false;
         MonoBehaviour[] behaviours = target.GetComponentsInChildren<MonoBehaviour>(true);
         for (int i = 0; i < behaviours.Length; i++)
         {
@@ -830,24 +842,45 @@ public class HealingGun : MonoBehaviour
             if (mb == null) continue;
 
             Type type = mb.GetType();
-            MethodInfo healMethod = type.GetMethod(
-                "Heal",
-                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
-                null,
-                new[] { typeof(float) },
-                null
-            );
+            for (int m = 0; m < HealMethodNames.Length; m++)
+            {
+                MethodInfo healMethod = type.GetMethod(
+                    HealMethodNames[m],
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                    null,
+                    new[] { typeof(float) },
+                    null
+                );
 
-            if (healMethod != null) healMethod.Invoke(mb, new object[] { amount });
+                if (healMethod != null)
+                {
+                    healMethod.Invoke(mb, new object[] { amount });
+                    invokedMethod = true;
+                    break;
+                }
+            }
             ClampMaxHealth(mb, type);
+        }
+
+        if (!invokedMethod)
+        {
+            target.SendMessage("HoiMau", amount, SendMessageOptions.DontRequireReceiver);
+            target.SendMessage("Heal", amount, SendMessageOptions.DontRequireReceiver);
         }
 
         if (TryGetHealthSnapshot(target, out float afterCur, out _))
         {
-            return afterCur > beforeCur + 0.0001f;
+            actualHealed = Mathf.Max(0f, afterCur - beforeCur);
+            return actualHealed > 0.0001f;
         }
 
-        return !hadHealthBefore;
+        if (invokedMethod)
+        {
+            actualHealed = amount;
+            return true;
+        }
+
+        return false;
     }
 
     private static bool TryGetHealthSnapshot(GameObject target, out float currentHealth, out float maxHealth)
@@ -863,13 +896,9 @@ public class HealingGun : MonoBehaviour
             if (mb == null) continue;
 
             Type type = mb.GetType();
-            FieldInfo curField = type.GetField("currentHealth", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-            FieldInfo maxField = type.GetField("maxHealth", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-
-            if (curField != null && curField.FieldType == typeof(float))
+            if (TryGetFloatField(mb, type, CurrentHealthNames, out currentHealth))
             {
-                currentHealth = (float)curField.GetValue(mb);
-                maxHealth = (maxField != null && maxField.FieldType == typeof(float)) ? (float)maxField.GetValue(mb) : 0f;
+                TryGetFloatField(mb, type, MaxHealthNames, out maxHealth);
                 return true;
             }
         }
@@ -877,16 +906,35 @@ public class HealingGun : MonoBehaviour
         return false;
     }
 
+    private static bool TryGetFloatField(object instance, Type type, string[] names, out float val)
+    {
+        for (int i = 0; i < names.Length; i++)
+        {
+            FieldInfo f = type.GetField(names[i], BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            if (f != null && f.FieldType == typeof(float))
+            {
+                val = (float)f.GetValue(instance);
+                return true;
+            }
+        }
+        val = 0f;
+        return false;
+    }
+
     private static void ClampMaxHealth(object instance, Type type)
     {
-        FieldInfo maxField = type.GetField("maxHealth", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-        FieldInfo curField = type.GetField("currentHealth", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-
-        if (maxField != null && curField != null && maxField.FieldType == typeof(float) && curField.FieldType == typeof(float))
+        if (TryGetFloatField(instance, type, MaxHealthNames, out float maxVal))
         {
-            float maxVal = (float)maxField.GetValue(instance);
-            float curVal = (float)curField.GetValue(instance);
-            if (curVal > maxVal) curField.SetValue(instance, maxVal);
+            for (int i = 0; i < CurrentHealthNames.Length; i++)
+            {
+                FieldInfo curField = type.GetField(CurrentHealthNames[i], BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                if (curField != null && curField.FieldType == typeof(float))
+                {
+                    float curVal = (float)curField.GetValue(instance);
+                    if (curVal > maxVal) curField.SetValue(instance, maxVal);
+                    break;
+                }
+            }
         }
     }
 }

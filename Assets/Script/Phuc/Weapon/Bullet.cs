@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.AI;
 
 public class TagSelectorAttribute : PropertyAttribute { }
 
@@ -19,7 +20,7 @@ public class Bullet : MonoBehaviour
     [SerializeField] private bool gayChoangKhiTrungThan = false;
 
     [Header("Physics Impact Settings")]
-    [Tooltip("Lực đẩy tác động lên vật thể có Rigidbody khi trúng đạn.")]
+    [Tooltip("Lực đẩy tác động lên vật thể có Rigidbody khi trúng đạn (không áp dụng cho NavMeshAgent).")]
     [SerializeField] private float hitForce = 15f;
 
     [Header("Collision Targets (Dropdown)")]
@@ -56,8 +57,8 @@ public class Bullet : MonoBehaviour
     private Collider bulletCollider;
     private Transform ownerRoot;
     private Vector3 moveDirection = Vector3.forward;
-    private bool hasCollided = false;
-    private bool hasDamaged = false;
+    private bool hasCollided;
+    private bool hasDamaged;
     private Vector3 lastPosition;
 
     private void Awake()
@@ -84,7 +85,6 @@ public class Bullet : MonoBehaviour
 
     private void Start()
     {
-        // Tắt DamageDealer nếu gắn kèm trên đạn để tránh xung đột hủy đạn hoặc trừ máu/popup 2 lần
         DamageDealer dealer = GetComponent<DamageDealer>();
         if (dealer != null)
         {
@@ -324,7 +324,6 @@ public class Bullet : MonoBehaviour
                     heThongMau.NhanSatThuong(damage);
                 }
 
-                // Hiện Damage Popup ngay khi trúng đạn (nếu mục tiêu có HealthSystem và hợp lệ phe)
                 if (heThongMau != null)
                 {
                     SpawnDamagePopup(heThongMau, hitCollider, contactPoint, satThuongPopup, trungDau);
@@ -332,13 +331,17 @@ public class Bullet : MonoBehaviour
             }
         }
 
-        if (hitTransform != null)
+        if (hitTransform != null && hitForce > 0f)
         {
-            Rigidbody hitRb = hitTransform.GetComponentInParent<Rigidbody>();
-            if (hitRb != null && !hitRb.isKinematic)
+            NavMeshAgent agent = hitTransform.GetComponentInParent<NavMeshAgent>();
+            if (agent == null)
             {
-                Vector3 forceDir = (moveDirection + Vector3.up * 0.2f).normalized;
-                hitRb.AddForce(forceDir * hitForce, ForceMode.Impulse);
+                Rigidbody hitRb = hitTransform.GetComponentInParent<Rigidbody>();
+                if (hitRb != null && !hitRb.isKinematic)
+                {
+                    Vector3 forceDir = (moveDirection + Vector3.up * 0.2f).normalized;
+                    hitRb.AddForce(forceDir * hitForce, ForceMode.Impulse);
+                }
             }
         }
 
@@ -371,7 +374,6 @@ public class Bullet : MonoBehaviour
 
         Vector3 viTriSpawn = gocViTri + popupOffset + jitter;
 
-        // Nằm độc lập ở root Scene, không là con của quái hay bất kỳ object nào
         DamagePopup3D popup = Instantiate(damagePopupPrefab, viTriSpawn, Quaternion.identity);
         if (popup != null)
         {

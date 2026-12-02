@@ -9,7 +9,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 7225779209488307697}
-  m_Layer: 8
+  m_Layer: 1
   m_Name: Fire_point
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -47,7 +47,8 @@ GameObject:
   - component: {fileID: 4969037042936004350}
   - component: {fileID: 872610851391155236}
   - component: {fileID: 4819176842124443724}
-  m_Layer: 8
+  - component: {fileID: 3937915521816964436}
+  m_Layer: 1
   m_Name: Weapon_auto
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -330,9 +331,30 @@ MonoBehaviour:
   autoSwitchLayerOnEquipDrop: 1
   applyToChildren: 1
   weaponLayerIndex: 8
-  unheldLayerIndex: 0
+  unheldLayerIndex: 1
   autoToggleOutlineOnDropPickup: 1
   outlineMaterial: {fileID: 2100000, guid: ed2abb77dbf433d4b8949980d36fb330, type: 2}
   targetMeshRenderers: []
   autoDetectOutlineMaterial: 0
   keepOutlineWhenHeld: 0
+--- !u!65 &3937915521816964436
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7115428854485712169}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 1.0000002, y: 1, z: 1.0000002}
+  m_Center: {x: 0, y: 0, z: 0}

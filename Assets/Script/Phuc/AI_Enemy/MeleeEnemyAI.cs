@@ -13,74 +13,142 @@ public class MeleeEnemyAI : MonoBehaviour
     private static readonly HashSet<string> InvalidTagsCache = new HashSet<string>();
 
     [Header("Canh Gác, Tuần Tra & Lang Thang")]
+    [Tooltip("(Bật để quái đứng canh tại chỗ, không tuần tra hay lang thang khi chưa có mục tiêu)")]
     [SerializeField] private bool isSentinel = false;
-    [Tooltip("Danh sách điểm tuần tra. Nếu có phần tử, quái sẽ tuần tra theo các điểm này thay vì lang thang ngẫu nhiên.")]
+    [Tooltip("(Danh sách các điểm mốc để quái đi tuần tra theo thứ tự)")]
     [SerializeField] private Transform[] patrolPoints;
+    [Tooltip("(Bật để tuần tra lặp vòng liên tục; tắt để đi qua lại hai đầu danh sách)")]
     [SerializeField] private bool patrolLoop = true;
+    [Tooltip("(Thời gian quái đứng nghỉ tại mỗi điểm tuần tra trước khi đi tiếp, tính bằng giây)")]
     [SerializeField] private float patrolWaitTime = 0.6f;
+    [Tooltip("(Bán kính tối đa để quái chọn điểm đi lang thang ngẫu nhiên khi không có điểm tuần tra)")]
     [SerializeField] private float wanderRadius = 8f;
+    [Tooltip("(Thời gian nghỉ tối thiểu giữa các lần đi lang thang, tính bằng giây)")]
     [SerializeField] private float wanderMinWaitTime = 0.4f;
+    [Tooltip("(Thời gian nghỉ tối đa giữa các lần đi lang thang, tính bằng giây)")]
     [SerializeField] private float wanderMaxWaitTime = 1.2f;
+    [Tooltip("(Khoảng cách coi như đã tới điểm tuần tra hoặc điểm lang thang)")]
     [SerializeField] private float wanderArriveThreshold = 1.2f;
 
     [Header("Bán Kính Tầm Nhìn & Chiều Cao (Trên / Dưới)")]
+    [Tooltip("(Layer của Player để quái nhận diện mục tiêu)")]
     [SerializeField] private LayerMask playerLayer;
+    [Tooltip("(Bán kính phát hiện Player cơ bản ở trạng thái bình thường)")]
     [SerializeField] private float visionRadius = 12f;
+    [Tooltip("(Góc quét tầm nhìn theo phương ngang của quái, tính bằng độ)")]
     [Range(15f, 360f)]
     [SerializeField] private float visionAngle = 110f;
+    [Tooltip("(Chiều cao tầm nhìn phía trên mắt quái để phát hiện mục tiêu ở tầng cao hơn)")]
     [SerializeField] private float visionUpperHeight = 2.5f;
+    [Tooltip("(Chiều cao tầm nhìn phía dưới mắt quái để phát hiện mục tiêu ở tầng thấp hơn)")]
     [SerializeField] private float visionLowerHeight = 2.0f;
 
     [Header("Mở Rộng Bán Kính Nhìn Khi Rượt Player")]
+    [Tooltip("(Hệ số nhân bán kính tầm nhìn khi quái đang rượt hoặc giao chiến với Player)")]
     [SerializeField] private float chaseVisionRadiusMultiplier = 1.4f;
+    [Tooltip("(Hệ số nhân giới hạn tầm nhìn trên/dưới khi đang rượt hoặc giao chiến)")]
     [SerializeField] private float chaseVerticalVisionMultiplier = 1.6f;
+    [Tooltip("(Thời gian quái nhớ vị trí và tiếp tục rượt sau khi mất dấu hoặc bị che khuất)")]
     [SerializeField] private float loseTargetGraceTime = 2.5f;
+    [Tooltip("(Chu kỳ quét môi trường và tìm mục tiêu, tính bằng giây)")]
     [SerializeField] private float scanInterval = 0.1f;
+    [Tooltip("(Khoảng cách cận chiến để quái dừng lại tung đòn đánh)")]
     [SerializeField] private float attackRangeRadius = 2.2f;
 
     [Header("Núp Tường & Bụi Cây (Hỗ trợ cả Trigger)")]
+    [Tooltip("(Danh sách Tag vật che khuất như tường hoặc bụi cây cản tầm nhìn của quái)")]
     [SerializeField] private string[] coverTags = { "Wall", "Bush" };
 
     [Header("Báo Động Layer Enemy")]
+    [Tooltip("(Layer các quái đồng minh sẽ nhận tín hiệu báo động khi quái này phát hiện hoặc bị trúng đòn từ Player)")]
     [SerializeField] private LayerMask enemyLayer;
+    [Tooltip("(Thời gian giãn cách giữa hai lần phát báo động cho đồng minh, tính bằng giây)")]
     [SerializeField] private float alarmCooldown = 0.75f;
 
     [Header("Ưu Tiên Tuyệt Đối Né Lựu Đạn")]
+    [Tooltip("(Tag nhận diện lựu đạn để quái ưu tiên bỏ chạy khỏi vùng nguy hiểm)")]
     [SerializeField] private string grenadeTag = "Grenade";
+    [Tooltip("(Bán kính nguy hiểm quanh lựu đạn kích hoạt trạng thái bỏ chạy)")]
     [SerializeField] private float grenadeDangerRadius = 8f;
-    [Tooltip("Khoảng cách an toàn cộng thêm để quái thoát hẳn vùng nổ trước khi quay lại truy sát.")]
+    [Tooltip("(Vùng đệm thoát hiểm cộng thêm vào bán kính nguy hiểm để quái không chui lại vùng nổ ngay)")]
     [SerializeField] private float grenadeSafeExitBuffer = 2.0f;
-    [SerializeField] private float grenadeFleeDistance = 11f;
+    [Tooltip("(Quãng đường quái tìm điểm chạy trốn ra xa khỏi quả lựu đạn)")]
+    [SerializeField] private float grenadeFleeDistance = 11.5f;
+    [Tooltip("(Tốc độ di chuyển khi quái đang chạy trốn lựu đạn)")]
     [SerializeField] private float grenadeFleeSpeed = 6.8f;
-    [SerializeField] private float grenadeRepathThreshold = 2.5f;
+    [Tooltip("(Ngưỡng dịch chuyển của lựu đạn để quái tính toán lại điểm chạy trốn)")]
+    [SerializeField] private float grenadeRepathThreshold = 3.0f;
 
     [Header("Choáng Flash & Animation Xoay (Prototype)")]
+    [Tooltip("(Tag vật thể lựu đạn flash gây choáng cho quái khi va chạm hoặc kích hoạt)")]
     [SerializeField] private string flashTag = "Flash";
+    [Tooltip("(Thời gian quái bị choáng khi trúng flash, tính bằng giây)")]
     [SerializeField] private float stunDuration = 3f;
+    [Tooltip("(Biên độ nghiêng/lắc người tối đa khi quái đang bị choáng)")]
     [SerializeField] private float stunTiltAngle = 28f;
+    [Tooltip("(Tốc độ lắc qua lại của hiệu ứng choáng)")]
     [SerializeField] private float stunShakeSpeed = 28f;
 
-    [Header("Di Chuyển Mượt (Chống Trượt/Giật) & Địa Hình Gồ Ghề")]
+    [Header("Di Chuyển Mượt, Nhảy Bậc Cao & Địa Hình")]
+    [Tooltip("(Tốc độ di chuyển khi rượt đuổi hoặc né tránh trong chiến đấu)")]
     [SerializeField] private float moveSpeed = 4.5f;
+    [Tooltip("(Tốc độ di chuyển khi tuần tra hoặc đi lang thang)")]
     [SerializeField] private float wanderSpeed = 2.8f;
-    [SerializeField] private float agentAcceleration = 25f;
-    [SerializeField] private float speedSmoothTime = 0.12f;
-    [SerializeField] private float rotationSpeed = 12f;
+    [Tooltip("(Gia tốc của NavMeshAgent giúp tăng/giảm tốc mượt mà và bám đường)")]
+    [SerializeField] private float agentAcceleration = 28f;
+    [Tooltip("(Thời gian làm mượt tốc độ di chuyển để tránh giật cục)")]
+    [SerializeField] private float speedSmoothTime = 0.08f;
+    [Tooltip("(Tốc độ xoay hướng mặt của quái về phía hướng di chuyển hoặc mục tiêu)")]
+    [SerializeField] private float rotationSpeed = 14f;
+    [Tooltip("(Ngưỡng khoảng cách coi như đã tới điểm điều hướng hoặc điểm tránh vật cản)")]
     [SerializeField] private float arriveThreshold = 0.9f;
+    [Tooltip("(Bán kính dò tìm điểm hợp lệ gần nhất trên NavMesh)")]
     [SerializeField] private float navSampleRadius = 4f;
+    [Tooltip("(Chiều cao bậc thềm thấp mà NavMeshAgent tự bước qua được mà không cần nhảy)")]
     [SerializeField] private float maxStepHeight = 0.55f;
+    [Tooltip("(Độ dốc tối đa có thể đi bộ; dốc hơn sẽ tính là tường/chướng ngại)")]
     [SerializeField] private float maxWalkableSlopeAngle = 48f;
+    [Tooltip("(Chênh lệch độ cao tối đa giữa quái và Player để đòn cận chiến có hiệu lực)")]
     [SerializeField] private float attackVerticalTolerance = 1.6f;
+    [Tooltip("(Tag tường/vật cản phía trước để quái chủ động đánh lái tránh)")]
     [SerializeField] private string wallTag = "Wall";
+    [Tooltip("(Khoảng cách tia dò tường phía trước quái)")]
     [SerializeField] private float wallCheckDistance = 2.2f;
+    [Tooltip("(Độ cao tâm mắt / tâm thân tính từ chân quái để raycast và kiểm tra tầm nhìn)")]
     [SerializeField] private float heightOffset = 1f;
+    [Tooltip("(Góc lệch sang trái/phải khi tìm hướng vòng tránh tường)")]
     [SerializeField] private float avoidAngle = 55f;
+    [Tooltip("(Quãng đường mỗi bước vòng tránh khi gặp tường)")]
     [SerializeField] private float avoidStepDistance = 4f;
 
+    [Header("Nhảy Qua Bậc Thềm Cao")]
+    [Tooltip("(Bật/tắt khả năng tự bật nhảy khi gặp bậc cao vượt quá ngưỡng bước thường)")]
+    [SerializeField] private bool enableStepJump = true;
+    [Tooltip("(Khoảng cách dò phía trước để phát hiện bậc cao cần nhảy lên)")]
+    [SerializeField] private float stepJumpProbeDistance = 1.35f;
+    [Tooltip("(Chiều cao bậc tối thiểu để kích hoạt cú nhảy)")]
+    [SerializeField] private float minJumpStepHeight = 0.6f;
+    [Tooltip("(Chiều cao bậc tối đa mà quái có thể nhảy lên)")]
+    [SerializeField] private float maxJumpStepHeight = 2.4f;
+    [Tooltip("(Vận tốc bật thẳng đứng tối thiểu khi bắt đầu nhảy)")]
+    [SerializeField] private float jumpUpSpeed = 7.2f;
+    [Tooltip("(Vận tốc lao tới phía trước tối thiểu khi đang nhảy qua bậc)")]
+    [SerializeField] private float jumpForwardSpeed = 5.4f;
+    [Tooltip("(Trọng lực riêng áp dụng cho quái trong lúc nhảy qua bậc)")]
+    [SerializeField] private float jumpGravity = 20f;
+    [Tooltip("(Thời gian hồi giữa hai lần nhảy bậc liên tiếp, tính bằng giây)")]
+    [SerializeField] private float jumpCooldown = 0.85f;
+    [Tooltip("(Layer các bề mặt/vật cản dùng để dò bậc nhảy và mặt đất tiếp đất)")]
+    [SerializeField] private LayerMask jumpObstacleMask = ~0;
+
     [Header("Cận Chiến")]
+    [Tooltip("(Thời gian hồi giữa các đòn đánh cận chiến, tính bằng giây)")]
     [SerializeField] private float attackCooldown = 1.5f;
+    [Tooltip("(Bán kính vùng gây sát thương của đòn đánh cận chiến)")]
     [SerializeField] private float hitCheckRadius = 1.3f;
+    [Tooltip("(Khoảng cách đẩy tâm vùng đánh ra phía trước mặt quái)")]
     [SerializeField] private float hitForwardOffset = 1.4f;
+    [Tooltip("(Lượng sát thương gây ra cho Player khi trúng đòn cận chiến)")]
     [SerializeField] private float attackDamage = 15f;
 
     private NavMeshAgent agent;
@@ -104,6 +172,11 @@ public class MeleeEnemyAI : MonoBehaviour
     private int patrolDir = 1;
     private bool isChasingOrEngaged;
     private bool hasWanderDest;
+
+    private bool isJumpingStep;
+    private float verticalJumpVelocity;
+    private Vector3 jumpHorizontalVelocity;
+    private float jumpCooldownTimer;
 
     private Quaternion stunBaseRotation;
     private float stunAnimElapsed;
@@ -147,11 +220,11 @@ public class MeleeEnemyAI : MonoBehaviour
         if (agent == null) return;
         currentSmoothedSpeed = wanderSpeed;
         agent.speed = wanderSpeed;
-        agent.acceleration = Mathf.Max(10f, agentAcceleration);
-        agent.angularSpeed = 540f;
+        agent.acceleration = Mathf.Max(12f, agentAcceleration);
+        agent.angularSpeed = 720f;
         agent.updateRotation = false;
         agent.autoBraking = true;
-        agent.stoppingDistance = 0.35f;
+        agent.stoppingDistance = 0.25f;
         agent.autoTraverseOffMeshLink = true;
         agent.autoRepath = true;
     }
@@ -203,18 +276,26 @@ public class MeleeEnemyAI : MonoBehaviour
 
     private void Update()
     {
-        if (alarmTimer > 0f) alarmTimer -= Time.deltaTime;
-        if (cooldownTimer > 0f) cooldownTimer -= Time.deltaTime;
-        if (avoidCooldownTimer > 0f) avoidCooldownTimer -= Time.deltaTime;
+        float dt = Mathf.Min(Time.deltaTime, 0.05f);
+        if (alarmTimer > 0f) alarmTimer -= dt;
+        if (cooldownTimer > 0f) cooldownTimer -= dt;
+        if (avoidCooldownTimer > 0f) avoidCooldownTimer -= dt;
+        if (jumpCooldownTimer > 0f) jumpCooldownTimer -= dt;
+
+        if (isJumpingStep)
+        {
+            UpdateStepJump(dt);
+            return;
+        }
 
         bool navReady = EnsureAgentReady();
 
         if (stunTimer > 0f)
         {
-            stunTimer -= Time.deltaTime;
+            stunTimer -= dt;
             state = AIState.Stunned;
             if (navReady) StopAgentSmooth();
-            UpdateStunRotation();
+            UpdateStunRotation(dt);
             if (stunTimer <= 0f)
             {
                 transform.rotation = stunBaseRotation;
@@ -223,13 +304,16 @@ public class MeleeEnemyAI : MonoBehaviour
             return;
         }
 
-        // Quét lựu đạn mỗi frame để ưu tiên bỏ chạy tuyệt đối
         ScanGrenadesImmediate();
 
         if (activeGrenade != null)
         {
             state = AIState.FleeGrenade;
-            if (navReady) FleeFromLockedDirection(activeGrenade);
+            if (navReady)
+            {
+                FleeFromLockedDirection(activeGrenade);
+                TryTriggerStepJumpIfNeeded(GetMoveDir(), grenadeFleeSpeed);
+            }
             return;
         }
         else if (hasLockedFleeDest)
@@ -238,7 +322,7 @@ public class MeleeEnemyAI : MonoBehaviour
             hasCommittedDest = false;
         }
 
-        scanTimer -= Time.deltaTime;
+        scanTimer -= dt;
         if (scanTimer <= 0f)
         {
             scanTimer = scanInterval;
@@ -271,6 +355,108 @@ public class MeleeEnemyAI : MonoBehaviour
         bool wallAhead = avoidCooldownTimer <= 0f && CheckWallAhead(out wallHit);
         UpdateCombatState(flatDist, heightDiff, wallAhead, wallHit);
         ExecuteCombatState(flatDist, heightDiff, navReady);
+    }
+
+    private bool TryTriggerStepJumpIfNeeded(Vector3 moveDir, float desiredSpeed)
+    {
+        if (!enableStepJump || isJumpingStep || jumpCooldownTimer > 0f) return false;
+        if (agent == null || !agent.isOnNavMesh) return false;
+
+        Vector3 dir = new Vector3(moveDir.x, 0f, moveDir.z);
+        if (dir.sqrMagnitude < 0.01f) dir = new Vector3(transform.forward.x, 0f, transform.forward.z);
+        if (dir.sqrMagnitude < 0.001f) return false;
+        dir.Normalize();
+
+        Vector3 probeOrigin = transform.position + dir * stepJumpProbeDistance + Vector3.up * (maxJumpStepHeight + 0.35f);
+        if (!Physics.Raycast(probeOrigin, Vector3.down, out RaycastHit downHit, maxJumpStepHeight + 0.6f, jumpObstacleMask, QueryTriggerInteraction.Ignore))
+            return false;
+
+        if (downHit.collider != null && (downHit.transform == transform || downHit.transform.IsChildOf(transform)))
+            return false;
+
+        float stepHeight = downHit.point.y - transform.position.y;
+        if (stepHeight < minJumpStepHeight || stepHeight > maxJumpStepHeight)
+            return false;
+
+        Vector3 horizontalProbeStart = transform.position + Vector3.up * Mathf.Max(0.25f, maxStepHeight);
+        if (Physics.Raycast(horizontalProbeStart, dir, out RaycastHit wallBlock, stepJumpProbeDistance + 0.2f, jumpObstacleMask, QueryTriggerInteraction.Ignore))
+        {
+            if (wallBlock.collider != null && wallBlock.transform != transform && !wallBlock.transform.IsChildOf(transform))
+            {
+                if (wallBlock.point.y > downHit.point.y + 0.25f && Vector3.Angle(wallBlock.normal, Vector3.up) > maxWalkableSlopeAngle)
+                    return false;
+            }
+        }
+
+        isJumpingStep = true;
+        jumpCooldownTimer = jumpCooldown;
+        float neededUpVel = Mathf.Sqrt(Mathf.Max(0.5f, stepHeight + 0.35f) * 2f * Mathf.Max(5f, jumpGravity));
+        verticalJumpVelocity = Mathf.Max(jumpUpSpeed, neededUpVel);
+        float fwdSpeed = Mathf.Max(desiredSpeed, jumpForwardSpeed);
+        jumpHorizontalVelocity = dir * fwdSpeed;
+
+        hasCommittedDest = false;
+        agent.updatePosition = false;
+        agent.isStopped = true;
+        FaceDir(dir);
+        return true;
+    }
+
+    private void UpdateStepJump(float dt)
+    {
+        verticalJumpVelocity -= Mathf.Max(5f, jumpGravity) * dt;
+        Vector3 delta = jumpHorizontalVelocity * dt + Vector3.up * (verticalJumpVelocity * dt);
+        transform.position += delta;
+
+        if (verticalJumpVelocity <= 0f)
+        {
+            if (NavMesh.SamplePosition(transform.position + Vector3.down * 0.2f, out NavMeshHit navHit, 1.35f, NavMesh.AllAreas))
+            {
+                if (Mathf.Abs(transform.position.y - navHit.position.y) <= 0.45f)
+                {
+                    FinishStepJump(navHit.position);
+                    return;
+                }
+            }
+
+            if (Physics.Raycast(transform.position + Vector3.up * 0.2f, Vector3.down, out RaycastHit groundHit, 0.55f, jumpObstacleMask, QueryTriggerInteraction.Ignore))
+            {
+                if (groundHit.collider != null && groundHit.transform != transform && !groundHit.transform.IsChildOf(transform))
+                {
+                    Vector3 landPos = NavMesh.SamplePosition(groundHit.point, out NavMeshHit hit, navSampleRadius, NavMesh.AllAreas)
+                        ? hit.position
+                        : groundHit.point;
+                    FinishStepJump(landPos);
+                }
+            }
+        }
+    }
+
+    private void FinishStepJump(Vector3 landPosition)
+    {
+        isJumpingStep = false;
+        verticalJumpVelocity = 0f;
+        jumpHorizontalVelocity = Vector3.zero;
+        transform.position = landPosition;
+
+        if (agent != null)
+        {
+            if (!agent.enabled) agent.enabled = true;
+            agent.updatePosition = true;
+            if (agent.isOnNavMesh)
+            {
+                agent.Warp(landPosition);
+                agent.isStopped = false;
+            }
+            else if (NavMesh.SamplePosition(landPosition, out NavMeshHit hit, navSampleRadius, NavMesh.AllAreas))
+            {
+                agent.Warp(hit.position);
+                transform.position = hit.position;
+                agent.isStopped = false;
+            }
+        }
+
+        hasCommittedDest = false;
     }
 
     private void ScanGrenadesImmediate()
@@ -389,12 +575,12 @@ public class MeleeEnemyAI : MonoBehaviour
         ResetGrenadeFleeLock();
         state = AIState.Stunned;
         if (EnsureAgentReady()) StopAgentSmooth();
-        UpdateStunRotation();
+        UpdateStunRotation(0f);
     }
 
-    private void UpdateStunRotation()
+    private void UpdateStunRotation(float dt)
     {
-        stunAnimElapsed += Time.deltaTime;
+        stunAnimElapsed += dt;
         float angle = Mathf.Sin(stunAnimElapsed * stunShakeSpeed) * stunTiltAngle;
         transform.rotation = stunBaseRotation * Quaternion.Euler(0f, angle, angle * 0.5f);
     }
@@ -552,8 +738,8 @@ public class MeleeEnemyAI : MonoBehaviour
 
         if (hasLockedFleeDest)
         {
-            bool reachedFleeSpot = Vector3.Distance(transform.position, lockedFleeDest) <= arriveThreshold;
-            bool outsideDanger = Vector3.Distance(transform.position, threat.position) >= safeExitRadius;
+            bool reachedFleeSpot = FlatDist(transform.position, lockedFleeDest) <= arriveThreshold;
+            bool outsideDanger = FlatDist(transform.position, threat.position) >= safeExitRadius;
 
             if (reachedFleeSpot && outsideDanger)
             {
@@ -601,7 +787,7 @@ public class MeleeEnemyAI : MonoBehaviour
                     ? reusablePath.corners[reusablePath.corners.Length - 1]
                     : hit.position;
 
-                float distFromThreat = Vector3.Distance(actualEnd, threatPos);
+                float distFromThreat = FlatDist(actualEnd, threatPos);
                 float alignmentBonus = Vector3.Dot(candidateDir, awayDir) * 2.5f;
                 float partialPenalty = reusablePath.status == NavMeshPathStatus.PathPartial ? -4f : 0f;
 
@@ -682,8 +868,10 @@ public class MeleeEnemyAI : MonoBehaviour
 
     private bool EnsureAgentReady()
     {
+        if (isJumpingStep) return false;
         if (agent == null) return false;
         if (!agent.enabled) agent.enabled = true;
+        if (!agent.updatePosition) agent.updatePosition = true;
         if (!agent.isOnNavMesh && NavMesh.SamplePosition(transform.position, out NavMeshHit hit, navSampleRadius, NavMesh.AllAreas))
             agent.Warp(hit.position);
         return agent.isOnNavMesh;
@@ -719,6 +907,7 @@ public class MeleeEnemyAI : MonoBehaviour
         state = AIState.Patrol;
         MoveTo(wp.position, wanderSpeed);
         FaceDir(GetMoveDir());
+        TryTriggerStepJumpIfNeeded(GetMoveDir(), wanderSpeed);
 
         bool arrived = FlatDist(transform.position, wp.position) <= wanderArriveThreshold &&
                        Mathf.Abs(transform.position.y - wp.position.y) <= attackVerticalTolerance;
@@ -798,10 +987,11 @@ public class MeleeEnemyAI : MonoBehaviour
         {
             MoveTo(wanderDest, wanderSpeed);
             FaceDir(GetMoveDir());
+            TryTriggerStepJumpIfNeeded(GetMoveDir(), wanderSpeed);
 
             bool reached = (FlatDist(transform.position, wanderDest) <= wanderArriveThreshold &&
                             Mathf.Abs(transform.position.y - wanderDest.y) <= attackVerticalTolerance) ||
-                           (agent != null && agent.isOnNavMesh && !agent.pathPending && agent.remainingDistance <= wanderArriveThreshold && agent.velocity.sqrMagnitude < 0.15f);
+                           (agent != null && agent.isOnNavMesh && !agent.pathPending && agent.remainingDistance <= wanderArriveThreshold && agent.velocity.sqrMagnitude < 0.12f);
             if (reached)
             {
                 hasWanderDest = false;
@@ -911,11 +1101,23 @@ public class MeleeEnemyAI : MonoBehaviour
                 if (isSentinel) FaceDir(targetPos - transform.position);
                 break;
             case AIState.Chase:
-                if (navReady) { MoveTo(targetPos, moveSpeed); FaceDir(GetMoveDir()); }
+                if (navReady)
+                {
+                    MoveTo(targetPos, moveSpeed);
+                    Vector3 dir = GetMoveDir();
+                    FaceDir(dir);
+                    TryTriggerStepJumpIfNeeded(dir, moveSpeed);
+                }
                 else FaceDir(targetPos - transform.position);
                 break;
             case AIState.AvoidWall:
-                if (navReady) { MoveTo(avoidDest, moveSpeed); FaceDir(GetMoveDir()); }
+                if (navReady)
+                {
+                    MoveTo(avoidDest, moveSpeed);
+                    Vector3 dir = GetMoveDir();
+                    FaceDir(dir);
+                    TryTriggerStepJumpIfNeeded(dir, moveSpeed);
+                }
                 break;
             case AIState.Attack:
                 if (navReady) StopAgentSmooth();
@@ -926,7 +1128,13 @@ public class MeleeEnemyAI : MonoBehaviour
                 break;
             case AIState.Cooldown:
                 bool outOfReach = flatDist > attackRangeRadius || heightDiff > attackVerticalTolerance;
-                if (!isSentinel && outOfReach && navReady) { MoveTo(targetPos, moveSpeed); FaceDir(GetMoveDir()); }
+                if (!isSentinel && outOfReach && navReady)
+                {
+                    MoveTo(targetPos, moveSpeed);
+                    Vector3 dir = GetMoveDir();
+                    FaceDir(dir);
+                    TryTriggerStepJumpIfNeeded(dir, moveSpeed);
+                }
                 else { if (navReady) StopAgentSmooth(); FaceDir(targetPos - transform.position); }
                 break;
         }
@@ -934,13 +1142,14 @@ public class MeleeEnemyAI : MonoBehaviour
 
     private Vector3 GetMoveDir()
     {
+        if (isJumpingStep) return jumpHorizontalVelocity;
         if (agent == null || !agent.isOnNavMesh) return transform.forward;
-        if (agent.velocity.sqrMagnitude > 0.12f) return agent.velocity;
-        if (agent.hasPath && agent.remainingDistance > agent.stoppingDistance + 0.15f)
+        if (agent.velocity.sqrMagnitude > 0.16f) return agent.velocity;
+        if (agent.hasPath && agent.remainingDistance > agent.stoppingDistance + 0.2f)
         {
             Vector3 toSteer = agent.steeringTarget - transform.position;
             toSteer.y = 0f;
-            if (toSteer.sqrMagnitude > 0.04f) return toSteer;
+            if (toSteer.sqrMagnitude > 0.06f) return toSteer;
         }
         return transform.forward;
     }
@@ -1003,20 +1212,21 @@ public class MeleeEnemyAI : MonoBehaviour
 
     private void MoveTo(Vector3 dest, float targetSpeed)
     {
-        if (agent == null || !agent.isOnNavMesh) return;
+        if (isJumpingStep || agent == null || !agent.isOnNavMesh) return;
         agent.isStopped = false;
 
-        currentSmoothedSpeed = Mathf.SmoothDamp(currentSmoothedSpeed, targetSpeed, ref speedSmoothVelocity, Mathf.Max(0.01f, speedSmoothTime));
+        float dt = Mathf.Min(Time.deltaTime, 0.05f);
+        currentSmoothedSpeed = Mathf.SmoothDamp(currentSmoothedSpeed, targetSpeed, ref speedSmoothVelocity, Mathf.Max(0.02f, speedSmoothTime), Mathf.Infinity, dt);
         agent.speed = currentSmoothedSpeed;
-        agent.acceleration = Mathf.Max(10f, agentAcceleration);
+        agent.acceleration = Mathf.Max(12f, agentAcceleration);
 
-        if (!hasCommittedDest || !agent.hasPath || (lastCommittedDest - dest).sqrMagnitude > 0.25f)
+        if (!hasCommittedDest || !agent.hasPath || (lastCommittedDest - dest).sqrMagnitude > 0.36f)
         {
             Vector3 resolvedDest = dest;
             if (NavMesh.SamplePosition(dest, out NavMeshHit hit, navSampleRadius, NavMesh.AllAreas))
                 resolvedDest = hit.position;
 
-            if (!hasCommittedDest || !agent.hasPath || (agent.destination - resolvedDest).sqrMagnitude > 0.2f)
+            if (!hasCommittedDest || !agent.hasPath || (agent.destination - resolvedDest).sqrMagnitude > 0.25f)
             {
                 agent.SetDestination(resolvedDest);
                 lastCommittedDest = resolvedDest;
@@ -1027,21 +1237,23 @@ public class MeleeEnemyAI : MonoBehaviour
 
     private void StopAgentSmooth()
     {
-        if (agent == null || !agent.isOnNavMesh) return;
+        if (isJumpingStep || agent == null || !agent.isOnNavMesh) return;
         hasCommittedDest = false;
-        currentSmoothedSpeed = 0f;
+        currentSmoothedSpeed = Mathf.MoveTowards(currentSmoothedSpeed, 0f, agent.acceleration * Time.deltaTime);
         speedSmoothVelocity = 0f;
+        agent.speed = currentSmoothedSpeed;
         agent.isStopped = true;
-        agent.velocity = Vector3.Lerp(agent.velocity, Vector3.zero, Time.deltaTime * 18f);
+        agent.velocity = Vector3.Lerp(agent.velocity, Vector3.zero, Mathf.Min(1f, Time.deltaTime * 14f));
     }
 
     private void FaceDir(Vector3 dir)
     {
         dir.y = 0f;
-        if (dir.sqrMagnitude >= 0.0025f)
+        if (dir.sqrMagnitude >= 0.004f)
         {
             Quaternion targetRot = Quaternion.LookRotation(dir.normalized);
-            transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, rotationSpeed * Time.deltaTime);
+            if (Quaternion.Angle(transform.rotation, targetRot) < 1.2f) return;
+            transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, Mathf.Min(1f, rotationSpeed * Time.deltaTime));
         }
     }
 

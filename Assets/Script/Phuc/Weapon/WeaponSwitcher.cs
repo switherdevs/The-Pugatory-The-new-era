@@ -62,6 +62,7 @@ public class WeaponSwitcher : MonoBehaviour
     private int currentWeaponIndex = 0;
 
     private WeaponSystem[] weaponSystems;
+    private SemiAutoWeapon[] semiAutoWeapons;
     private SniperWeapon[] sniperWeapons;
     private MeleeWeapon[] meleeWeapons;
     private GrenadeWeapon[] grenadeWeapons;
@@ -92,6 +93,7 @@ public class WeaponSwitcher : MonoBehaviour
     public bool IsCurrentWeaponDropped => IsWeaponDropped(CurrentWeaponObject);
 
     public WeaponSystem CurrentWeaponSystem => (weaponSystems != null && currentWeaponIndex >= 0 && currentWeaponIndex < weaponSystems.Length) ? weaponSystems[currentWeaponIndex] : null;
+    public SemiAutoWeapon CurrentSemiAutoWeapon => (semiAutoWeapons != null && currentWeaponIndex >= 0 && currentWeaponIndex < semiAutoWeapons.Length) ? semiAutoWeapons[currentWeaponIndex] : null;
     public SniperWeapon CurrentSniperWeapon => (sniperWeapons != null && currentWeaponIndex >= 0 && currentWeaponIndex < sniperWeapons.Length) ? sniperWeapons[currentWeaponIndex] : null;
     public MeleeWeapon CurrentMeleeWeapon => (meleeWeapons != null && currentWeaponIndex >= 0 && currentWeaponIndex < meleeWeapons.Length) ? meleeWeapons[currentWeaponIndex] : null;
     public GrenadeWeapon CurrentGrenadeWeapon => (grenadeWeapons != null && currentWeaponIndex >= 0 && currentWeaponIndex < grenadeWeapons.Length) ? grenadeWeapons[currentWeaponIndex] : null;
@@ -112,11 +114,41 @@ public class WeaponSwitcher : MonoBehaviour
         }
     }
 
+    private static void SetKinematicSafe(Rigidbody rb, bool kinematic, bool useGravity = false, RigidbodyInterpolation interp = RigidbodyInterpolation.None)
+    {
+        if (rb == null) return;
+
+        if (!rb.isKinematic)
+        {
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+        }
+
+        rb.isKinematic = kinematic;
+        rb.useGravity = useGravity;
+        rb.interpolation = interp;
+    }
+
+    private static void SanitizeKinematicRigidbodies(GameObject rootObj)
+    {
+        if (rootObj == null) return;
+
+        Rigidbody[] rbs = rootObj.GetComponentsInChildren<Rigidbody>(true);
+        for (int i = 0; i < rbs.Length; i++)
+        {
+            SetKinematicSafe(rbs[i], kinematic: true, useGravity: false, interp: RigidbodyInterpolation.None);
+        }
+    }
+
     private static void SetWeaponComponentsActive(GameObject weaponObj, bool active)
     {
         if (weaponObj == null) return;
 
         foreach (WeaponSystem comp in weaponObj.GetComponentsInChildren<WeaponSystem>(true))
+        {
+            if (comp != null) comp.enabled = active;
+        }
+        foreach (SemiAutoWeapon comp in weaponObj.GetComponentsInChildren<SemiAutoWeapon>(true))
         {
             if (comp != null) comp.enabled = active;
         }
@@ -232,7 +264,9 @@ public class WeaponSwitcher : MonoBehaviour
     {
         if (grenadeWeapons != null && index >= 0 && index < grenadeWeapons.Length && grenadeWeapons[index] != null)
         {
+            SanitizeKinematicRigidbodies(grenadeWeapons[index].gameObject);
             grenadeWeapons[index].DongBoKhiKichHoatCamTrenTay();
+            SanitizeKinematicRigidbodies(grenadeWeapons[index].gameObject);
         }
     }
 
@@ -371,10 +405,13 @@ public class WeaponSwitcher : MonoBehaviour
                 w.transform.localRotation = Quaternion.Euler(defaultEquippedLocalEuler);
             }
 
+            SanitizeKinematicRigidbodies(w);
+
             GrenadeWeapon grenadeComp = w.GetComponentInChildren<GrenadeWeapon>(true);
             if (grenadeComp != null)
             {
                 grenadeComp.DongBoTrangThaiSauKhiGanHolder(defaultEquippedLocalPosition, Quaternion.Euler(defaultEquippedLocalEuler));
+                SanitizeKinematicRigidbodies(w);
             }
 
             WeaponClassifier.RefreshWeaponVisualState(w, forceHeldState: true);
@@ -382,6 +419,7 @@ public class WeaponSwitcher : MonoBehaviour
             if (grenadeComp != null)
             {
                 grenadeComp.ApDungLayerKhiDaNhat();
+                SanitizeKinematicRigidbodies(w);
             }
         }
     }
@@ -635,17 +673,7 @@ public class WeaponSwitcher : MonoBehaviour
         Vector3 savedScale = pickedWeapon.transform.localScale;
 
         SetWeaponComponentsActive(pickedWeapon, false);
-
-        Rigidbody[] rbs = pickedWeapon.GetComponentsInChildren<Rigidbody>(true);
-        for (int i = 0; i < rbs.Length; i++)
-        {
-            if (rbs[i] == null) continue;
-            rbs[i].linearVelocity = Vector3.zero;
-            rbs[i].angularVelocity = Vector3.zero;
-            rbs[i].isKinematic = true;
-            rbs[i].useGravity = false;
-            rbs[i].interpolation = RigidbodyInterpolation.None;
-        }
+        SanitizeKinematicRigidbodies(pickedWeapon);
 
         Collider[] cols = pickedWeapon.GetComponentsInChildren<Collider>(true);
         for (int i = 0; i < cols.Length; i++)
@@ -666,8 +694,11 @@ public class WeaponSwitcher : MonoBehaviour
         GrenadeWeapon grenadeComp = pickedWeapon.GetComponentInChildren<GrenadeWeapon>(true);
         if (grenadeComp != null)
         {
+            SanitizeKinematicRigidbodies(pickedWeapon);
             grenadeComp.DongBoTrangThaiSauKhiGanHolder(originalLocalPositions[targetIndex], originalLocalRotations[targetIndex]);
+            SanitizeKinematicRigidbodies(pickedWeapon);
             grenadeComp.ApDungLayerKhiDaNhat();
+            SanitizeKinematicRigidbodies(pickedWeapon);
         }
 
         if (category == WeaponCategory.Grenade && currentWeaponIndex != targetIndex && !autoEquipIfGrenade)
@@ -857,7 +888,7 @@ public class WeaponSwitcher : MonoBehaviour
             WeaponClassifier.RefreshWeaponVisualState(physicalDrop, forceHeldState: false);
 
             Rigidbody rb = physicalDrop.GetComponent<Rigidbody>();
-            if (rb != null)
+            if (rb != null && !rb.isKinematic)
                 rb.AddForce(dropDir, ForceMode.Impulse);
 
             if (khoaTamThoiChoNhatLaiSauKhiBo && khoaTamThoiChoVatMoi != null && thoiGianChoNhatLaiSauKhiBo > 0f)
@@ -893,6 +924,7 @@ public class WeaponSwitcher : MonoBehaviour
         {
             if (current.GetComponent<WeaponClassifier>() != null ||
                 current.GetComponent<WeaponSystem>() != null ||
+                current.GetComponent<SemiAutoWeapon>() != null ||
                 current.GetComponent<SniperWeapon>() != null ||
                 current.GetComponent<MeleeWeapon>() != null ||
                 current.GetComponent<GrenadeWeapon>() != null ||
@@ -919,6 +951,7 @@ public class WeaponSwitcher : MonoBehaviour
     private void RebuildWeaponCaches(bool initialSetup)
     {
         weaponSystems = new WeaponSystem[MaxWeaponSlots];
+        semiAutoWeapons = new SemiAutoWeapon[MaxWeaponSlots];
         sniperWeapons = new SniperWeapon[MaxWeaponSlots];
         meleeWeapons = new MeleeWeapon[MaxWeaponSlots];
         grenadeWeapons = new GrenadeWeapon[MaxWeaponSlots];
@@ -947,6 +980,7 @@ public class WeaponSwitcher : MonoBehaviour
                 originalLocalScales[i] = weapons[i].transform.localScale;
 
                 weaponSystems[i] = weapons[i].GetComponent<WeaponSystem>();
+                semiAutoWeapons[i] = weapons[i].GetComponentInChildren<SemiAutoWeapon>(true);
                 sniperWeapons[i] = weapons[i].GetComponent<SniperWeapon>();
                 meleeWeapons[i] = weapons[i].GetComponent<MeleeWeapon>();
                 grenadeWeapons[i] = weapons[i].GetComponentInChildren<GrenadeWeapon>(true);

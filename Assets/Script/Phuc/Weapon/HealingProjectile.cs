@@ -31,10 +31,15 @@ public class HealingProjectile : MonoBehaviour
     [Tooltip("Optional particle/effect prefab spawned on valid heal hit.")]
     [SerializeField] private GameObject hitEffectPrefab;
 
+    private static readonly string[] HealMethodNames = { "HoiMau", "Heal", "RestoreHealth", "AddHealth", "ApplyHeal" };
+    private static readonly string[] CurrentHealthNames = { "mauHienTai", "currentHealth", "CurrentHealth", "health", "Health" };
+    private static readonly string[] MaxHealthNames = { "mauToiDa", "maxHealth", "MaxHealth", "maximumHealth", "MaximumHealth" };
+
     private Rigidbody _rb;
     private bool _hasRigidbody;
     private GameObject _ownerRoot;
     private GameObject _intendedTarget;
+    private HealingGun _sourceGun;
     private Vector3 _startPos;
     private float _lifeTimer;
     private bool _consumed;
@@ -53,13 +58,15 @@ public class HealingProjectile : MonoBehaviour
         float maxRange,
         GameObject ownerRoot = null,
         GameObject intendedTarget = null,
-        GameObject hitVfx = null)
+        GameObject hitVfx = null,
+        HealingGun sourceGun = null)
     {
         healAmount = Mathf.Max(0f, amount);
         speed = Mathf.Max(0.1f, moveSpeed);
         maxDistance = Mathf.Max(0.1f, maxRange);
         _ownerRoot = ownerRoot;
         _intendedTarget = intendedTarget;
+        _sourceGun = sourceGun;
 
         if (hitVfx != null)
         {
@@ -133,7 +140,6 @@ public class HealingProjectile : MonoBehaviour
             return;
         }
 
-        // Ignore shooter/owner itself so projectile does not hit right at the muzzle
         if (_ownerRoot != null &&
             (candidate == _ownerRoot || candidate.transform.IsChildOf(_ownerRoot.transform) || _ownerRoot.transform.IsChildOf(candidate.transform)))
         {
@@ -152,11 +158,17 @@ public class HealingProjectile : MonoBehaviour
 
         if (IsValidTeammate(candidate) && healAmount > 0f)
         {
-            ApplyHealToTarget(candidate, healAmount);
-
-            if (hitEffectPrefab != null)
+            if (ApplyHealToTarget(candidate, healAmount, out float actualHealed))
             {
-                Instantiate(hitEffectPrefab, hitPoint, Quaternion.identity);
+                if (_sourceGun != null)
+                {
+                    _sourceGun.NotifyProjectileHealed(candidate, actualHealed);
+                }
+
+                if (hitEffectPrefab != null)
+                {
+                    Instantiate(hitEffectPrefab, hitPoint, Quaternion.identity);
+                }
             }
         }
 
@@ -168,6 +180,12 @@ public class HealingProjectile : MonoBehaviour
         if (hitObj == null)
         {
             return null;
+        }
+
+        HealthSystem hs = hitObj.GetComponentInParent<HealthSystem>();
+        if (hs != null)
+        {
+            return hs.gameObject;
         }
 
         Rigidbody rb = hitObj.GetComponentInParent<Rigidbody>();
@@ -184,6 +202,19 @@ public class HealingProjectile : MonoBehaviour
         if (target == null)
         {
             return false;
+        }
+
+        HealthSystem hs = target.GetComponentInParent<HealthSystem>();
+        if (hs != null)
+        {
+            if (hs.DaChet || hs.Phe == HealthSystem.LoaiDoiTuong.QuaiVat)
+            {
+                return false;
+            }
+            if (hs.Phe == HealthSystem.LoaiDoiTuong.NguoiChoi)
+            {
+                return true;
+            }
         }
 
         if (HasMatchingTag(target, enemyTags) || HasEnemyAIComponent(target))
@@ -257,16 +288,33 @@ public class HealingProjectile : MonoBehaviour
         return false;
     }
 
-    private static void ApplyHealToTarget(GameObject target, float amount)
+    private static bool ApplyHealToTarget(GameObject target, float amount, out float actualHealed)
     {
+        actualHealed = 0f;
         if (target == null || amount <= 0f)
         {
-            return;
+            return false;
+        }
+
+        HealthSystem hs = target.GetComponentInParent<HealthSystem>();
+        if (hs == null) hs = target.GetComponentInChildren<HealthSystem>(true);
+        if (hs != null)
+        {
+            if (hs.DaChet || hs.MauHienTai >= hs.MauToiDa - 0.0001f) return false;
+            float before = hs.MauHienTai;
+            hs.HoiMau(amount);
+            actualHealed = Mathf.Max(0f, hs.MauHienTai - before);
+            return actualHealed > 0.0001f;
+        }
+
+        bool hasSnapshot = TryGetNumericMemberSnapshot(target, out float beforeCur, out float beforeMax);
+        if (hasSnapshot && beforeMax > 0f && beforeCur >= beforeMax - 0.0001f)
+        {
+            return false;
         }
 
         MonoBehaviour[] behaviours = target.GetComponentsInChildren<MonoBehaviour>(true);
         bool invokedHealMethod = false;
-        string[] healMethodNames = { "Heal", "RestoreHealth", "AddHealth", "ApplyHeal" };
 
         for (int i = 0; i < behaviours.Length; i++)
         {
@@ -277,10 +325,10 @@ public class HealingProjectile : MonoBehaviour
             }
 
             Type type = mb.GetType();
-            for (int m = 0; m < healMethodNames.Length; m++)
+            for (int m = 0; m < HealMethodNames.Length; m++)
             {
                 MethodInfo method = type.GetMethod(
-                    healMethodNames[m],
+                    HealMethodNames[m],
                     BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
                     null,
                     new[] { typeof(float) },
@@ -291,6 +339,7 @@ public class HealingProjectile : MonoBehaviour
                 {
                     method.Invoke(mb, new object[] { amount });
                     invokedHealMethod = true;
+                    break;
                 }
             }
         }
@@ -299,16 +348,52 @@ public class HealingProjectile : MonoBehaviour
 
         if (!invokedHealMethod)
         {
+            target.SendMessage("HoiMau", amount, SendMessageOptions.DontRequireReceiver);
             target.SendMessage("Heal", amount, SendMessageOptions.DontRequireReceiver);
             ClampHealthToMax(target);
         }
+
+        if (TryGetNumericMemberSnapshot(target, out float afterCur, out _))
+        {
+            actualHealed = Mathf.Max(0f, afterCur - beforeCur);
+            return actualHealed > 0.0001f;
+        }
+
+        if (invokedHealMethod)
+        {
+            actualHealed = amount;
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool TryGetNumericMemberSnapshot(GameObject target, out float current, out float max)
+    {
+        current = 0f;
+        max = 0f;
+        if (target == null) return false;
+
+        MonoBehaviour[] behaviours = target.GetComponentsInChildren<MonoBehaviour>(true);
+        for (int i = 0; i < behaviours.Length; i++)
+        {
+            MonoBehaviour mb = behaviours[i];
+            if (mb == null) continue;
+
+            Type type = mb.GetType();
+            if (TryGetNumericMember(mb, type, CurrentHealthNames, out current))
+            {
+                TryGetNumericMember(mb, type, MaxHealthNames, out max);
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void ClampHealthToMax(GameObject target)
     {
         MonoBehaviour[] behaviours = target.GetComponentsInChildren<MonoBehaviour>(true);
-        string[] currentNames = { "currentHealth", "CurrentHealth", "health", "Health" };
-        string[] maxNames = { "maxHealth", "MaxHealth", "maximumHealth", "MaximumHealth" };
 
         for (int i = 0; i < behaviours.Length; i++)
         {
@@ -319,16 +404,16 @@ public class HealingProjectile : MonoBehaviour
             }
 
             Type type = mb.GetType();
-            if (!TryGetNumericMember(mb, type, maxNames, out float maxVal))
+            if (!TryGetNumericMember(mb, type, MaxHealthNames, out float maxVal))
             {
                 continue;
             }
 
-            for (int c = 0; c < currentNames.Length; c++)
+            for (int c = 0; c < CurrentHealthNames.Length; c++)
             {
-                if (TryGetNumericMember(mb, type, currentNames[c], out float curVal) && curVal > maxVal)
+                if (TryGetNumericMember(mb, type, CurrentHealthNames[c], out float curVal) && curVal > maxVal)
                 {
-                    TrySetNumericMember(mb, type, currentNames[c], maxVal);
+                    TrySetNumericMember(mb, type, CurrentHealthNames[c], maxVal);
                 }
             }
         }

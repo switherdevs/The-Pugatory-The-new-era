@@ -16,7 +16,7 @@ GameObject:
   - component: {fileID: 5682720811887061699}
   - component: {fileID: 1841896778939611540}
   - component: {fileID: 8189154375941648235}
-  m_Layer: 8
+  m_Layer: 1
   m_Name: Melete
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -305,7 +305,7 @@ MonoBehaviour:
   autoSwitchLayerOnEquipDrop: 1
   applyToChildren: 1
   weaponLayerIndex: 8
-  unheldLayerIndex: 0
+  unheldLayerIndex: 1
   autoToggleOutlineOnDropPickup: 1
   outlineMaterial: {fileID: 2100000, guid: ed2abb77dbf433d4b8949980d36fb330, type: 2}
   targetMeshRenderers: []
@@ -320,7 +320,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 4910508645759685229}
-  m_Layer: 8
+  m_Layer: 1
   m_Name: B
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -351,7 +351,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 4542310328675516472}
-  m_Layer: 8
+  m_Layer: 1
   m_Name: A
   m_TagString: Untagged
   m_Icon: {fileID: 0}

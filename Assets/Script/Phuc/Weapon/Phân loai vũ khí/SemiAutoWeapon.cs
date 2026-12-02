@@ -22,8 +22,11 @@ public class SemiAutoWeapon : MonoBehaviour
     private bool wasFireHeldLastFrame = false;
 
     [Header("Pickup & Aim Settings (Hold to Aim)")]
+    [Tooltip("Bat de khi nhat sung se ve vi tri (0, 0, 0).")]
     [SerializeField] private bool forceZeroPositionOnPickup = true;
     [SerializeField] private bool resetRotationToZeroOnPickup = false;
+    [Tooltip("Neu bat, khi vut hay nhat sung script se giu nguyen localScale setup san va khong thay doi.")]
+    [SerializeField] private bool keepSetupScale = false;
     [SerializeField] private bool allowAim = true;
     [SerializeField] private Transform gunTransform;
     [SerializeField] private InputActionReference aimAction;
@@ -32,11 +35,18 @@ public class SemiAutoWeapon : MonoBehaviour
     [SerializeField] private float aimTransitionSpeed = 14f;
     [SerializeField] private float aimMainCameraFov = 45f;
     [SerializeField] private float aimWeaponCameraFov = -1f;
-    [SerializeField] private bool cancelAimOnReload = true;
+    [SerializeField] private bool cancelAimOnReload = false;
 
     [Header("Recoil Settings")]
     [SerializeField] private float recoilUp = 2.0f;
     [SerializeField] private float recoilSide = 0.6f;
+    [Tooltip("Do sung hat len theo truc Y khi ban.")]
+    [SerializeField] private float gunLiftY = 0.015f;
+    [Tooltip("Do sung giat lui theo truc Z khi ban.")]
+    [SerializeField] private float gunKickbackZ = -0.04f;
+    [Tooltip("Goc ngoc nong sung len (truc X) khi ban.")]
+    [SerializeField] private float gunPitchUpAngle = -4.5f;
+    [SerializeField] private float gunRecoilReturnSpeed = 18f;
     [Range(0f, 1f)]
     [SerializeField] private float aimRecoilMultiplier = 0.55f;
 
@@ -57,8 +67,9 @@ public class SemiAutoWeapon : MonoBehaviour
     [Range(0f, 1f)]
     [SerializeField] private float reloadVolume = 1.0f;
 
-    [Header("Reload Animation")]
-    [SerializeField] private float reloadTiltZAngle = 30f;
+    [Header("Reload Animation (Xoay Truc X)")]
+    [Tooltip("Goc xoay truc X khi dang hoi dan va giu nguyen goc nay den khi hoi dan xong.")]
+    [SerializeField] private float reloadTiltXAngle = 30f;
     [SerializeField] private float reloadTransitionSpeed = 10f;
 
     [Header("Input Action References")]
@@ -73,22 +84,66 @@ public class SemiAutoWeapon : MonoBehaviour
 
     private Vector3 baseHeldLocalPosition;
     private Quaternion baseHeldLocalRotation;
+    private Vector3 _setupLocalScale = Vector3.one;
+    private bool _hasCachedSetupScale = false;
     private bool hasCachedBaseTransform = false;
-    private float currentZOffset = 0f;
+    private float currentXOffset = 0f;
+    private Vector3 _currentRecoilPosOffset = Vector3.zero;
+    private Vector3 _currentRecoilEulerOffset = Vector3.zero;
     private bool isAiming = false;
 
     public int CurrentAmmo => currentAmmo;
     public int MaxAmmo => maxAmmo;
     public int ReserveAmmo => reserveAmmo;
+    public bool IsReloading => isReloading;
     public bool IsAiming => isAiming;
+    public bool KeepSetupScale
+    {
+        get => keepSetupScale;
+        set
+        {
+            keepSetupScale = value;
+            if (keepSetupScale)
+            {
+                CacheSetupScaleIfNeeded(force: false);
+                ApplySetupScaleIfNeeded();
+            }
+        }
+    }
     public string FireModeLabel => "SEMI";
 
     private Transform ActiveGunTransform => gunTransform != null ? gunTransform : transform;
+
+    private void CacheSetupScaleIfNeeded(bool force)
+    {
+        Transform target = ActiveGunTransform;
+        if (target == null) return;
+
+        if (!_hasCachedSetupScale || force)
+        {
+            _setupLocalScale = target.localScale;
+            _hasCachedSetupScale = true;
+        }
+    }
+
+    private void ApplySetupScaleIfNeeded()
+    {
+        if (!keepSetupScale) return;
+        CacheSetupScaleIfNeeded(force: false);
+
+        Transform target = ActiveGunTransform;
+        if (target != null && _hasCachedSetupScale && target.localScale != _setupLocalScale)
+        {
+            target.localScale = _setupLocalScale;
+        }
+    }
 
     private void Awake()
     {
         currentAmmo = maxAmmo;
         EnsureReferences();
+        CacheSetupScaleIfNeeded(force: true);
+        ApplySetupScaleIfNeeded();
         CacheBaseHeldTransform(force: true, snapToZeroIfEquipped: true);
     }
 
@@ -98,23 +153,32 @@ public class SemiAutoWeapon : MonoBehaviour
         isReloading = false;
         wasFireHeldLastFrame = false;
         isAiming = false;
+        currentXOffset = 0f;
+        _currentRecoilPosOffset = Vector3.zero;
+        _currentRecoilEulerOffset = Vector3.zero;
 
         EnableAction(fireAction);
         EnableAction(reloadAction);
         EnableAction(aimAction);
 
         EnsureReferences();
+        CacheSetupScaleIfNeeded(force: false);
+        ApplySetupScaleIfNeeded();
         CacheBaseHeldTransform(force: false, snapToZeroIfEquipped: true);
     }
 
     private void OnDisable()
     {
-        ClearAimState(snapToBase: true);
+        currentXOffset = 0f;
+        ApplySetupScaleIfNeeded();
+        ClearAimState(snapToBase: false);
     }
 
     private void OnTransformParentChanged()
     {
         EnsureReferences();
+        ApplySetupScaleIfNeeded();
+
         if (!IsEquippedByPlayer())
         {
             hasCachedBaseTransform = false;
@@ -140,6 +204,8 @@ public class SemiAutoWeapon : MonoBehaviour
         }
 
         EnsureReferences();
+        CacheSetupScaleIfNeeded(force: false);
+        ApplySetupScaleIfNeeded();
         CacheBaseHeldTransform(force: false, snapToZeroIfEquipped: true);
 
         audioSource = GetComponent<AudioSource>();
@@ -173,6 +239,8 @@ public class SemiAutoWeapon : MonoBehaviour
         Transform target = ActiveGunTransform;
         if (target == null) return;
 
+        CacheSetupScaleIfNeeded(force: false);
+
         if (snapToZeroIfEquipped && IsEquippedByPlayer())
         {
             if (forceZeroPositionOnPickup)
@@ -191,21 +259,29 @@ public class SemiAutoWeapon : MonoBehaviour
             baseHeldLocalRotation = target.localRotation;
             hasCachedBaseTransform = true;
         }
+
+        ApplySetupScaleIfNeeded();
     }
 
     public void SyncEquippedTransform(Vector3 equippedLocalPos, Quaternion equippedLocalRot)
     {
         EnsureReferences();
+        CacheSetupScaleIfNeeded(force: false);
+
         Transform target = ActiveGunTransform;
         Vector3 finalPos = forceZeroPositionOnPickup ? Vector3.zero : equippedLocalPos;
         Quaternion finalRot = resetRotationToZeroOnPickup ? Quaternion.identity : equippedLocalRot;
 
         target.localPosition = finalPos;
         target.localRotation = finalRot;
+        ApplySetupScaleIfNeeded();
+
         baseHeldLocalPosition = finalPos;
         baseHeldLocalRotation = finalRot;
         hasCachedBaseTransform = true;
-        currentZOffset = 0f;
+        currentXOffset = 0f;
+        _currentRecoilPosOffset = Vector3.zero;
+        _currentRecoilEulerOffset = Vector3.zero;
         isAiming = false;
     }
 
@@ -290,17 +366,20 @@ public class SemiAutoWeapon : MonoBehaviour
             Transform target = ActiveGunTransform;
             target.localPosition = baseHeldLocalPosition;
             target.localRotation = baseHeldLocalRotation;
+            ApplySetupScaleIfNeeded();
         }
     }
 
     private void Update()
     {
         EnsureReferences();
+        ApplySetupScaleIfNeeded();
 
         if (!IsEquippedByPlayer())
         {
             isReloading = false;
             wasFireHeldLastFrame = false;
+            currentXOffset = 0f;
             ClearAimState(snapToBase: false);
             return;
         }
@@ -334,7 +413,7 @@ public class SemiAutoWeapon : MonoBehaviour
         if (isReloading)
         {
             reloadTimer -= dt;
-            currentZOffset = Mathf.Lerp(currentZOffset, reloadTiltZAngle, reloadTransitionSpeed * dt);
+            currentXOffset = Mathf.Lerp(currentXOffset, reloadTiltXAngle, reloadTransitionSpeed * dt);
 
             if (reloadTimer <= 0f)
             {
@@ -343,15 +422,17 @@ public class SemiAutoWeapon : MonoBehaviour
             return;
         }
 
-        currentZOffset = Mathf.Lerp(currentZOffset, 0f, reloadTransitionSpeed * dt);
+        currentXOffset = Mathf.Lerp(currentXOffset, 0f, reloadTransitionSpeed * dt);
 
-        if (ReadReloadTriggered() && currentAmmo < maxAmmo)
+        if (ReadReloadTriggered() && !isReloading && currentAmmo < maxAmmo)
         {
-            if (infiniteAmmo || reserveAmmo > 0)
+            if (!infiniteAmmo && reserveAmmo <= 0)
             {
-                StartReload();
                 return;
             }
+
+            StartReload();
+            return;
         }
 
         if (ReadSemiFireTriggered() && Time.time >= nextFireTime)
@@ -361,34 +442,54 @@ public class SemiAutoWeapon : MonoBehaviour
                 Shoot();
                 nextFireTime = Time.time + (60f / Mathf.Max(1f, fireRate));
             }
-            else if (infiniteAmmo || reserveAmmo > 0)
+            else
             {
-                StartReload();
+                if (infiniteAmmo || reserveAmmo > 0)
+                {
+                    StartReload();
+                }
             }
         }
     }
 
     private void LateUpdate()
     {
-        if (!IsEquippedByPlayer() || !hasCachedBaseTransform) return;
-
-        float dt = Time.deltaTime;
-        float aimLerp = 1f - Mathf.Exp(-aimTransitionSpeed * dt);
-
-        Vector3 desiredPos = baseHeldLocalPosition;
-        Quaternion desiredRot = baseHeldLocalRotation;
-
-        if (isAiming)
+        if (!IsEquippedByPlayer() || !hasCachedBaseTransform)
         {
-            desiredPos += aimLocalPositionOffset;
-            desiredRot = desiredRot * Quaternion.Euler(aimLocalEulerOffset);
+            ApplySetupScaleIfNeeded();
+            return;
         }
 
         Transform target = ActiveGunTransform;
-        target.localPosition = Vector3.Lerp(target.localPosition, desiredPos, aimLerp);
+        float dt = Time.deltaTime;
 
-        Quaternion blendedRot = Quaternion.Slerp(target.localRotation, desiredRot, aimLerp);
-        target.localRotation = blendedRot * Quaternion.Euler(0f, 0f, currentZOffset);
+        float returnLerp = 1f - Mathf.Exp(-Mathf.Max(1f, gunRecoilReturnSpeed) * dt);
+        _currentRecoilPosOffset = Vector3.Lerp(_currentRecoilPosOffset, Vector3.zero, returnLerp);
+        _currentRecoilEulerOffset = Vector3.Lerp(_currentRecoilEulerOffset, Vector3.zero, returnLerp);
+
+        if (!isReloading)
+        {
+            float aimLerp = 1f - Mathf.Exp(-aimTransitionSpeed * dt);
+            Vector3 desiredPos = baseHeldLocalPosition + _currentRecoilPosOffset;
+            Quaternion desiredRot = baseHeldLocalRotation;
+
+            if (isAiming)
+            {
+                desiredPos += aimLocalPositionOffset;
+                desiredRot = desiredRot * Quaternion.Euler(aimLocalEulerOffset);
+            }
+
+            target.localPosition = Vector3.Lerp(target.localPosition, desiredPos, aimLerp);
+            Quaternion blendedRot = Quaternion.Slerp(target.localRotation, desiredRot, aimLerp);
+            target.localRotation = blendedRot * Quaternion.Euler(currentXOffset + _currentRecoilEulerOffset.x, _currentRecoilEulerOffset.y, 0f);
+        }
+        else
+        {
+            Quaternion blendedRot = Quaternion.Slerp(target.localRotation, baseHeldLocalRotation, 1f - Mathf.Exp(-reloadTransitionSpeed * dt));
+            target.localRotation = blendedRot * Quaternion.Euler(currentXOffset, 0f, 0f);
+        }
+
+        ApplySetupScaleIfNeeded();
     }
 
     private Vector2 GetCrosshairScreenPoint()
@@ -420,6 +521,10 @@ public class SemiAutoWeapon : MonoBehaviour
         {
             cameraRecoilRef.AddRecoil(recoilUp * recoilMultiplier, recoilSide * recoilMultiplier);
         }
+
+        float sideKick = UnityEngine.Random.Range(-1f, 1f) * (recoilSide * 0.015f) * recoilMultiplier;
+        _currentRecoilPosOffset += new Vector3(sideKick, gunLiftY * recoilMultiplier, gunKickbackZ * recoilMultiplier);
+        _currentRecoilEulerOffset += new Vector3(gunPitchUpAngle * recoilMultiplier, sideKick * 25f, 0f);
 
         if (crosshairUI != null)
         {

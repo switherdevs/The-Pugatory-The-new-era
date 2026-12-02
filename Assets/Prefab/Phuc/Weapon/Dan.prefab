@@ -214,7 +214,7 @@ MonoBehaviour:
   tagNguoiChoi: Player
   nhatBangPhimE: 1
   khoangCachNhatPhimE: 3.5
-  hanhDongNhatPhimE: {fileID: 0}
+  hanhDongNhatPhimE: {fileID: 1781555164194001046, guid: 052faaac586de48259a63d0c4782560b, type: 3}
 --- !u!1 &5855754322033802370
 GameObject:
   m_ObjectHideFlags: 0

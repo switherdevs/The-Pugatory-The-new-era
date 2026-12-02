@@ -514,13 +514,17 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnemyBodyPartHitbox
   vungCoThe: 2
-  heSoSatThuongChan: 1
   heSoSatThuongThan: 1
   heSoSatThuongDau: 2
+  heSoSatThuongChan: 1
+  cuaSoThoiGianTrungDanThan: 0.35
+  soVienToiThieuGayChoangThan: 3
+  tiLeChoangKhiTrungNhieuDanThan: 35
+  congThemTiLeMoiVienThan: 15
+  tiLeChoangKhiTrungDau: 75
+  tiLeLamChamKhiTrungChan: 60
   heSoTocDoKhiTrungChan: 0.45
   thoiGianLamCham: 2.5
-  choPhepDanChoangKhiTrungThan: 1
-  choPhepChoangKhiTrungDau: 1
   thoiGianChoang: 1.5
   prefabHieuUngTrungVung: {fileID: 0}
 --- !u!1 &4577862786097533891
@@ -592,13 +596,17 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnemyBodyPartHitbox
   vungCoThe: 0
-  heSoSatThuongChan: 1
   heSoSatThuongThan: 1
   heSoSatThuongDau: 2
+  heSoSatThuongChan: 1
+  cuaSoThoiGianTrungDanThan: 0.35
+  soVienToiThieuGayChoangThan: 3
+  tiLeChoangKhiTrungNhieuDanThan: 35
+  congThemTiLeMoiVienThan: 15
+  tiLeChoangKhiTrungDau: 75
+  tiLeLamChamKhiTrungChan: 60
   heSoTocDoKhiTrungChan: 0.45
   thoiGianLamCham: 2.5
-  choPhepDanChoangKhiTrungThan: 1
-  choPhepChoangKhiTrungDau: 1
   thoiGianChoang: 1.5
   prefabHieuUngTrungVung: {fileID: 0}
 --- !u!1 &5385758869426860017
@@ -862,9 +870,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::HealthSystem
   loaiDoiTuong: 1
   mauToiDa: 100
+  mauHienTai: 100
   giapPhongThu: 0
   dungGiapNangLuong: 1
   giapToiDa: 100
+  giapHienTai: 100
   giapKhoiDau: -1
   tiLeMauMatToiDaKhiCoGiap: 0.1
   nguongDamageDatTranGiap: 50
@@ -874,10 +884,13 @@ MonoBehaviour:
   thoiGianChoHoiMau: 5
   tocDoHoiMau: 10
   batRagdollKhiChet: 1
+  playerChimXuongDatVaHuy: 0
   thoiGianChoTruocKhiChim: 15
   doSauChimXuongDat: 2.5
   thoiGianChimXuongDat: 2.5
   tuDongKichHoatKhungXuongRagdoll: 1
+  thoiGianChoHienManThua: 1.2
+  gameOverController: {fileID: 0}
   thanhMauSlider: {fileID: 6044433449260448870}
   thanhGiapSlider: {fileID: 0}
   anThanhMauKhiDay: 1
@@ -945,13 +958,13 @@ MonoBehaviour:
   playerLayer:
     serializedVersion: 2
     m_Bits: 1024
-  visionRadius: 50
-  visionAngle: 110
-  visionUpperHeight: 5
-  visionLowerHeight: 2
+  visionRadius: 75
+  visionAngle: 116
+  visionUpperHeight: 10
+  visionLowerHeight: 10
   chaseVisionRadiusMultiplier: 1.4
-  chaseVerticalVisionMultiplier: 1.6
-  loseTargetGraceTime: 2
+  chaseVerticalVisionMultiplier: 2.2
+  loseTargetGraceTime: 5
   scanInterval: 0.15
   attackRangeRadius: 2.2
   coverTags:
@@ -986,6 +999,17 @@ MonoBehaviour:
   heightOffset: 1
   avoidAngle: 55
   avoidStepDistance: 4
+  enableStepJump: 1
+  stepJumpProbeDistance: 1.35
+  minJumpStepHeight: 0.6
+  maxJumpStepHeight: 2.4
+  jumpUpSpeed: 7.2
+  jumpForwardSpeed: 5.4
+  jumpGravity: 20
+  jumpCooldown: 0.85
+  jumpObstacleMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
   attackCooldown: 1.5
   hitCheckRadius: 1.3
   hitForwardOffset: 1.4
@@ -1285,13 +1309,17 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnemyBodyPartHitbox
   vungCoThe: 1
-  heSoSatThuongChan: 1
   heSoSatThuongThan: 1
   heSoSatThuongDau: 2
+  heSoSatThuongChan: 1
+  cuaSoThoiGianTrungDanThan: 0.35
+  soVienToiThieuGayChoangThan: 3
+  tiLeChoangKhiTrungNhieuDanThan: 35
+  congThemTiLeMoiVienThan: 15
+  tiLeChoangKhiTrungDau: 75
+  tiLeLamChamKhiTrungChan: 60
   heSoTocDoKhiTrungChan: 0.45
   thoiGianLamCham: 2.5
-  choPhepDanChoangKhiTrungThan: 1
-  choPhepChoangKhiTrungDau: 1
   thoiGianChoang: 1.5
   prefabHieuUngTrungVung: {fileID: 0}
 --- !u!1 &9212641753494150025

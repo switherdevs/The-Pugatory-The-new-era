@@ -11,7 +11,7 @@ GameObject:
   - component: {fileID: 1700912469055112837}
   - component: {fileID: 280810571626863050}
   - component: {fileID: 7202041607551372410}
-  m_Layer: 0
+  m_Layer: 1
   m_Name: Cube (1)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -102,7 +102,7 @@ GameObject:
   - component: {fileID: 6214575685712033424}
   - component: {fileID: 9009404325537068016}
   - component: {fileID: 3404732536587856125}
-  m_Layer: 0
+  m_Layer: 1
   m_Name: Cylinder
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -215,7 +215,7 @@ GameObject:
   - component: {fileID: 763250331333241104}
   - component: {fileID: 4388699283753358173}
   - component: {fileID: 4350952969350973337}
-  m_Layer: 0
+  m_Layer: 1
   m_Name: Cube
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -305,7 +305,7 @@ GameObject:
   - component: {fileID: 8020244965864070896}
   - component: {fileID: 137014843594616362}
   - component: {fileID: 4266101267884008392}
-  m_Layer: 0
+  m_Layer: 1
   m_Name: CheMat
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -385,7 +385,7 @@ GameObject:
   - component: {fileID: 7722003036208009698}
   - component: {fileID: 3783720873670445563}
   - component: {fileID: 7164498961366520785}
-  m_Layer: 0
+  m_Layer: 1
   m_Name: FlashBang
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -579,7 +579,12 @@ MonoBehaviour:
   autoSwitchLayerOnEquipDrop: 0
   applyToChildren: 1
   weaponLayerIndex: 8
-  unheldLayerIndex: 0
+  unheldLayerIndex: 1
+  autoToggleOutlineOnDropPickup: 1
+  outlineMaterial: {fileID: 0}
+  targetMeshRenderers: []
+  autoDetectOutlineMaterial: 0
+  keepOutlineWhenHeld: 0
 --- !u!82 &7722003036208009698
 AudioSource:
   m_ObjectHideFlags: 0
