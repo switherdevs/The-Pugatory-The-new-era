@@ -144,7 +144,7 @@ MonoBehaviour:
   enemyTag: Enemy
   groundLayer:
     serializedVersion: 2
-    m_Bits: 0
+    m_Bits: 4294967295
   slashMarkPrefab: {fileID: 6139214236255451873, guid: 42c059a315fc53e449ab324d8359d6e3, type: 3}
   offsetDistance: 0.05
   slashMarkLifetime: 30

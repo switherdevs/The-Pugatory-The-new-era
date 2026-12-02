@@ -234,7 +234,7 @@ MonoBehaviour:
   spreadForce: 8
   bulletPrefab: {fileID: 1788540390887508892, guid: c2d574f4417a1f2408b0e1175842d027, type: 3}
   firePoint: {fileID: 9161775999745283094}
-  muzzleFlashPrefab: {fileID: 7141661092968700615, guid: d996f556081b61142a89af1cf817a3f6, type: 3}
+  muzzleFlashPrefab: {fileID: 100006, guid: 5317fde2cd7d75a4d8888fd00df21599, type: 3}
   shootAudioClip: {fileID: 8300000, guid: 9b512379136949f4f8c72e864f42681e, type: 3}
   shootVolume: 1
   reloadAudioClip: {fileID: 8300000, guid: 0f03864d8c0dc0841a327d71d76d09d6, type: 3}

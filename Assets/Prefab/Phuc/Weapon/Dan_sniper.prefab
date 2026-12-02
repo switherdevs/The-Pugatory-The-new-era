@@ -187,7 +187,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DamageDealer
   pheGaySatThuong: 0
-  satThuong: 200
+  satThuong: 500
   huySauKhiVaCham: 1
   thoiGianTonTaiToiDa: 5
   thoiGianHoiSatThuongLienTuc: 0.5
