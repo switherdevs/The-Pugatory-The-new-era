@@ -989,6 +989,8 @@ GameObject:
   - component: {fileID: 5698659331178520103}
   - component: {fileID: 1887188124963360663}
   - component: {fileID: 6171056827735602901}
+  - component: {fileID: 9070434560874372612}
+  - component: {fileID: -1871713656209542924}
   m_Layer: 11
   m_Name: Enemy_TamXa
   m_TagString: Enemy
@@ -1015,6 +1017,7 @@ Transform:
   - {fileID: 255309652028663356}
   - {fileID: 967345106296840424}
   - {fileID: 4741615223794993982}
+  - {fileID: 7633901411026836339}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!33 &4067716845042459852
@@ -1312,97 +1315,103 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d2b184926c3b1524087154d69abf19e0, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::RangedEnemyAI
-  isSentinel: 0
-  patrolPoints: []
-  patrolLoop: 1
-  patrolWaitTime: 1.2
   wanderRadius: 8
-  wanderMinWaitTime: 1.5
-  wanderMaxWaitTime: 3.5
-  wanderArriveThreshold: 1
+  wanderSpeed: 5
+  visionSensor: {fileID: -1871713656209542924}
   playerLayer:
     serializedVersion: 2
     m_Bits: 1024
-  visionRadius: 75
-  visionAngle: 110
-  visionUpperHeight: 10
-  visionLowerHeight: 10
-  chaseVisionRadiusMultiplier: 1.35
-  chaseVerticalVisionMultiplier: 2.2
-  loseTargetGraceTime: 5
-  scanInterval: 0.15
   preferredAttackRadius: 20
-  chaseResumeBuffer: 10
   minSafeRadius: 10
-  retreatBuffer: 1.2
-  lowHpThreshold: 0.25
-  healTargetThreshold: 0.75
-  minAlliesForSupport: 2
-  allySupportCheckRadius: 16
-  requireHealthyAlliesForShield: 1
-  lowHpSupportSpeedMultiplier: 0.5
-  behindAllyDistance: 3.2
-  behindAllySideJitter: 1.4
-  healCoverSearchRadius: 20
-  healDurationToTarget: 5
-  retreatToHealSpeed: 4.8
-  preferCoverInCombat: 1
-  shootFromBlindspotWhenClear: 1
-  blindspotSideOffset: 1.15
-  coverSearchRadius: 9
-  peekBeforeFireDuration: 0.2
   coverTags:
   - Wall
   - Bush
   enemyLayer:
     serializedVersion: 2
-    m_Bits: 2048
-  alarmCooldown: 0.75
-  grenadeTag: Grenade
-  grenadeDangerRadius: 15
-  grenadeSafeExitBuffer: 2
-  grenadeFleeDistance: 25
-  grenadeFleeSpeed: 15
-  grenadeRepathThreshold: 2.5
+    m_Bits: 8192
   flashTag: Flash
   stunDuration: 3
-  stunTiltAngle: 28
-  stunShakeSpeed: 28
-  moveSpeed: 15
-  wanderSpeed: 7
-  agentAcceleration: 35
-  speedSmoothTime: 0.12
-  rotationSpeed: 20
+  moveSpeed: 10
+  rotationSpeed: 14
   arriveThreshold: 0.8
-  navSampleRadius: 2
-  maxStepHeight: 0.55
-  maxWalkableSlopeAngle: 48
-  combatVerticalTolerance: 2.2
-  wallTag: Wall
-  wallCheckDistance: 3
+  navSampleRadius: 3
   heightOffset: 1
-  avoidAngle: 60
-  avoidStepDistance: 4.5
-  enableStepJump: 1
-  stepJumpProbeDistance: 1.35
-  minJumpStepHeight: 0.6
-  maxJumpStepHeight: 2.4
-  jumpUpSpeed: 7.2
-  jumpForwardSpeed: 5.4
-  jumpGravity: 20
-  jumpCooldown: 0.85
-  jumpObstacleMask:
-    serializedVersion: 2
-    m_Bits: 4294967295
   firePoints:
   - {fileID: 1636860712242782183}
   - {fileID: 1083784036295114054}
   projectilePrefab: {fileID: 1788540390887508892, guid: 813b087e44860dd40842bc726684752e, type: 3}
-  fireMode: 0
   projectileSpeed: 20
   projectileDamage: 10
   fireCooldown: 2
   checkLineOfSightBeforeShoot: 1
+--- !u!114 &9070434560874372612
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7970778191977250164}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 88d1141683aa52c4e9c0814711b0d0a4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemySurvivalTactics
+  lowHpThreshold: 0.25
+  healTargetThreshold: 0.75
+  healDurationToTarget: 5
+  retreatMoveSpeed: 4.8
+  minAlliesCount: 2
+  allySearchRadius: 30
+  nearCoverMaxDistance: 20
+  maxMoveTimeToCover: 5
+  coverSearchRadius: 40
+  behindAllyDistance: 3.2
+  behindAllySideOffset: 1.4
+  coverTags:
+  - Wall
+  - Bush
+  tiltVisualTarget: {fileID: 4409008722451064046}
+  helplessTiltAngle: 45
+  helplessDuration: 1.1
+  grenadeTag: Grenade
+  grenadeAlertRadius: 9
+  hieuUngCuongNo: {fileID: 6795250013687249511}
+  meleeFrenzySpeedMultiplier: 1.45
+  rangedFrenzyFireCooldownMultiplier: 0.45
+  rangedFrenzySpreadAngle: 14
+  showAllOnlyWhenSelected: 1
+  debugHeightOffset: 1
+  showAllySearchRadius: 1
+  showNearCoverRadius: 1
+  showCoverSearchRadius: 1
+  showGrenadeAlertRadius: 1
+--- !u!114 &-1871713656209542924
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7970778191977250164}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2ca5e3df91e800047a47ca9d8f0253b4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyVisionSensor
+  playerLayer:
+    serializedVersion: 2
+    m_Bits: 1024
+  visionRadius: 100
+  visionAngle: 110
+  loseTargetGraceTime: 2.5
+  scanInterval: 0.1
+  heightOffset: 1
+  bushTag: Bush
+  hideTargetInsideBush: 1
+  closeDetectRadius: 2
+  grenadeTag: Grenade
+  grenadeDangerRadius: 8.5
+  grenadeFleeDistance: 11
+  showGizmos: 1
 --- !u!1 &8434614588089063268
 GameObject:
   m_ObjectHideFlags: 0
@@ -1485,3 +1494,74 @@ MonoBehaviour:
   thoiGianLamCham: 2.5
   thoiGianChoang: 1.5
   prefabHieuUngTrungVung: {fileID: 0}
+--- !u!1001 &13796039501292281
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 4409008722451064046}
+    m_Modifications:
+    - target: {fileID: 6808475679324362910, guid: 58b57fe6ca1880e4ba6c5572b14253d4, type: 3}
+      propertyPath: m_Name
+      value: CuongNo_HU
+      objectReference: {fileID: 0}
+    - target: {fileID: 7620112078158936458, guid: 58b57fe6ca1880e4ba6c5572b14253d4, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 0.83333325
+      objectReference: {fileID: 0}
+    - target: {fileID: 7620112078158936458, guid: 58b57fe6ca1880e4ba6c5572b14253d4, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7620112078158936458, guid: 58b57fe6ca1880e4ba6c5572b14253d4, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -0.84
+      objectReference: {fileID: 0}
+    - target: {fileID: 7620112078158936458, guid: 58b57fe6ca1880e4ba6c5572b14253d4, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -0.26
+      objectReference: {fileID: 0}
+    - target: {fileID: 7620112078158936458, guid: 58b57fe6ca1880e4ba6c5572b14253d4, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.7071068
+      objectReference: {fileID: 0}
+    - target: {fileID: 7620112078158936458, guid: 58b57fe6ca1880e4ba6c5572b14253d4, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: -0.7071068
+      objectReference: {fileID: 0}
+    - target: {fileID: 7620112078158936458, guid: 58b57fe6ca1880e4ba6c5572b14253d4, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7620112078158936458, guid: 58b57fe6ca1880e4ba6c5572b14253d4, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7620112078158936458, guid: 58b57fe6ca1880e4ba6c5572b14253d4, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: -90
+      objectReference: {fileID: 0}
+    - target: {fileID: 7620112078158936458, guid: 58b57fe6ca1880e4ba6c5572b14253d4, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7620112078158936458, guid: 58b57fe6ca1880e4ba6c5572b14253d4, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 58b57fe6ca1880e4ba6c5572b14253d4, type: 3}
+--- !u!1 &6795250013687249511 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 6808475679324362910, guid: 58b57fe6ca1880e4ba6c5572b14253d4, type: 3}
+  m_PrefabInstance: {fileID: 13796039501292281}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &7633901411026836339 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 7620112078158936458, guid: 58b57fe6ca1880e4ba6c5572b14253d4, type: 3}
+  m_PrefabInstance: {fileID: 13796039501292281}
+  m_PrefabAsset: {fileID: 0}

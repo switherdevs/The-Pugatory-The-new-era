@@ -626,6 +626,8 @@ GameObject:
   - component: {fileID: 6027578476270795473}
   - component: {fileID: 7626741480733374642}
   - component: {fileID: 7510530182432896660}
+  - component: {fileID: 7692676757271382917}
+  - component: {fileID: 1083605795567046400}
   m_Layer: 11
   m_Name: Enemy_Melete
   m_TagString: Enemy
@@ -650,6 +652,7 @@ Transform:
   - {fileID: 7537687112345173390}
   - {fileID: 6886118508658761213}
   - {fileID: 3210549699346154192}
+  - {fileID: 2988329846955209933}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!33 &6729333586138332676
@@ -947,73 +950,95 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 15d7d7a2e0dfdb5498e37fd2dcb23b7d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MeleeEnemyAI
-  isSentinel: 0
-  patrolPoints: []
-  patrolLoop: 1
-  patrolWaitTime: 0.6
   wanderRadius: 8
-  wanderMinWaitTime: 1.5
-  wanderMaxWaitTime: 3.5
-  wanderArriveThreshold: 1
+  wanderSpeed: 5
+  visionSensor: {fileID: 1083605795567046400}
   playerLayer:
     serializedVersion: 2
     m_Bits: 1024
-  visionRadius: 75
-  visionAngle: 116
-  visionUpperHeight: 10
-  visionLowerHeight: 10
-  chaseVisionRadiusMultiplier: 1.4
-  chaseVerticalVisionMultiplier: 2.2
-  loseTargetGraceTime: 5
-  scanInterval: 0.15
   attackRangeRadius: 2.2
-  coverTags:
-  - Wall
-  - Bush
-  enemyLayer:
-    serializedVersion: 2
-    m_Bits: 2048
-  alarmCooldown: 0.75
-  grenadeTag: Grenade
-  grenadeDangerRadius: 15
-  grenadeSafeExitBuffer: 2
-  grenadeFleeDistance: 25
-  grenadeFleeSpeed: 15
-  grenadeRepathThreshold: 2.5
-  flashTag: Flash
-  stunDuration: 3
-  stunTiltAngle: 28
-  stunShakeSpeed: 28
-  moveSpeed: 10
-  wanderSpeed: 5
-  agentAcceleration: 40
-  speedSmoothTime: 0.12
-  rotationSpeed: 30
-  arriveThreshold: 0.8
-  navSampleRadius: 2
-  maxStepHeight: 0.55
-  maxWalkableSlopeAngle: 48
-  attackVerticalTolerance: 1.6
-  wallTag: Wall
-  wallCheckDistance: 3
-  heightOffset: 1
-  avoidAngle: 55
-  avoidStepDistance: 4
-  enableStepJump: 1
-  stepJumpProbeDistance: 1.35
-  minJumpStepHeight: 0.6
-  maxJumpStepHeight: 2.4
-  jumpUpSpeed: 7.2
-  jumpForwardSpeed: 5.4
-  jumpGravity: 20
-  jumpCooldown: 0.85
-  jumpObstacleMask:
-    serializedVersion: 2
-    m_Bits: 4294967295
   attackCooldown: 1.5
   hitCheckRadius: 1.3
   hitForwardOffset: 1.4
   attackDamage: 15
+  enemyLayer:
+    serializedVersion: 2
+    m_Bits: 8192
+  flashTag: Flash
+  stunDuration: 3
+  moveSpeed: 10
+  rotationSpeed: 14
+  arriveThreshold: 0.8
+  navSampleRadius: 2
+  heightOffset: 1
+--- !u!114 &7692676757271382917
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5385758869426860017}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 88d1141683aa52c4e9c0814711b0d0a4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemySurvivalTactics
+  lowHpThreshold: 0.25
+  healTargetThreshold: 0.75
+  healDurationToTarget: 5
+  retreatMoveSpeed: 4.8
+  minAlliesCount: 2
+  allySearchRadius: 30
+  nearCoverMaxDistance: 20
+  maxMoveTimeToCover: 5
+  coverSearchRadius: 40
+  behindAllyDistance: 3.2
+  behindAllySideOffset: 1.4
+  coverTags:
+  - Wall
+  - Bush
+  tiltVisualTarget: {fileID: 3993516737363370426}
+  helplessTiltAngle: 45
+  helplessDuration: 1.1
+  grenadeTag: Grenade
+  grenadeAlertRadius: 9
+  hieuUngCuongNo: {fileID: 2216946569887225305}
+  meleeFrenzySpeedMultiplier: 1.45
+  rangedFrenzyFireCooldownMultiplier: 0.45
+  rangedFrenzySpreadAngle: 14
+  showAllOnlyWhenSelected: 1
+  debugHeightOffset: 1
+  showAllySearchRadius: 1
+  showNearCoverRadius: 1
+  showCoverSearchRadius: 1
+  showGrenadeAlertRadius: 1
+--- !u!114 &1083605795567046400
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5385758869426860017}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2ca5e3df91e800047a47ca9d8f0253b4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyVisionSensor
+  playerLayer:
+    serializedVersion: 2
+    m_Bits: 1024
+  visionRadius: 125
+  visionAngle: 110
+  loseTargetGraceTime: 2.5
+  scanInterval: 0.1
+  heightOffset: 1
+  bushTag: Bush
+  hideTargetInsideBush: 1
+  closeDetectRadius: 2
+  grenadeTag: Grenade
+  grenadeDangerRadius: 8.5
+  grenadeFleeDistance: 11
+  showGizmos: 1
 --- !u!1 &6738373730334223480
 GameObject:
   m_ObjectHideFlags: 0
@@ -1397,3 +1422,74 @@ MonoBehaviour:
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
   m_PixelsPerUnitMultiplier: 1
+--- !u!1001 &4663685936551677255
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 3993516737363370426}
+    m_Modifications:
+    - target: {fileID: 6808475679324362910, guid: 58b57fe6ca1880e4ba6c5572b14253d4, type: 3}
+      propertyPath: m_Name
+      value: CuongNo_HU
+      objectReference: {fileID: 0}
+    - target: {fileID: 7620112078158936458, guid: 58b57fe6ca1880e4ba6c5572b14253d4, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 0.83333325
+      objectReference: {fileID: 0}
+    - target: {fileID: 7620112078158936458, guid: 58b57fe6ca1880e4ba6c5572b14253d4, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7620112078158936458, guid: 58b57fe6ca1880e4ba6c5572b14253d4, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -0.82
+      objectReference: {fileID: 0}
+    - target: {fileID: 7620112078158936458, guid: 58b57fe6ca1880e4ba6c5572b14253d4, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7620112078158936458, guid: 58b57fe6ca1880e4ba6c5572b14253d4, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.7071068
+      objectReference: {fileID: 0}
+    - target: {fileID: 7620112078158936458, guid: 58b57fe6ca1880e4ba6c5572b14253d4, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: -0.7071068
+      objectReference: {fileID: 0}
+    - target: {fileID: 7620112078158936458, guid: 58b57fe6ca1880e4ba6c5572b14253d4, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7620112078158936458, guid: 58b57fe6ca1880e4ba6c5572b14253d4, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7620112078158936458, guid: 58b57fe6ca1880e4ba6c5572b14253d4, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: -90
+      objectReference: {fileID: 0}
+    - target: {fileID: 7620112078158936458, guid: 58b57fe6ca1880e4ba6c5572b14253d4, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7620112078158936458, guid: 58b57fe6ca1880e4ba6c5572b14253d4, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 58b57fe6ca1880e4ba6c5572b14253d4, type: 3}
+--- !u!1 &2216946569887225305 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 6808475679324362910, guid: 58b57fe6ca1880e4ba6c5572b14253d4, type: 3}
+  m_PrefabInstance: {fileID: 4663685936551677255}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &2988329846955209933 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 7620112078158936458, guid: 58b57fe6ca1880e4ba6c5572b14253d4, type: 3}
+  m_PrefabInstance: {fileID: 4663685936551677255}
+  m_PrefabAsset: {fileID: 0}

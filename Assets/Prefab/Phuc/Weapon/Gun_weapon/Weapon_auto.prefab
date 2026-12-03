@@ -25,7 +25,7 @@ Transform:
   m_GameObject: {fileID: 3057600912297522689}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0.7071068, z: 0, w: 0.7071068}
-  m_LocalPosition: {x: 0.53401405, y: 0, z: -0.00008046626}
+  m_LocalPosition: {x: 0.53401405, y: 1.25, z: -0.00008046626}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -178,8 +178,13 @@ MonoBehaviour:
   muzzleFlashPrefab: {fileID: 100006, guid: c888f0c922d622147bbdbe2ca794142b, type: 3}
   shootAudioClip: {fileID: 8300000, guid: 9b512379136949f4f8c72e864f42681e, type: 3}
   shootVolume: 1
+  banKinhTiengSung: 10
   reloadAudioClip: {fileID: 8300000, guid: 0f03864d8c0dc0841a327d71d76d09d6, type: 3}
   reloadVolume: 1
+  heThongBaoDong: {fileID: 0}
+  hienThiVongTronAmThanh: 1
+  mauVongTronTiengSung: {r: 1, g: 0.55, b: 0.1, a: 0.9}
+  soDoanVongTron: 48
   reloadTiltZAngle: 30
   reloadTransitionSpeed: 10
   fireAction: {fileID: -4838871591265778658, guid: 052faaac586de48259a63d0c4782560b, type: 3}

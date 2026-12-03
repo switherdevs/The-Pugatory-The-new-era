@@ -44,11 +44,20 @@ public class Bullet : MonoBehaviour
     [Tooltip("Độ lệch ngẫu nhiên nhẹ để các số sát thương không đè khít nhau.")]
     [SerializeField] private float popupJitter = 0.15f;
 
-    [Header("Effects & Offset")]
+    [Header("Effects, Impact Audio & Alarm Link")]
     [SerializeField] private GameObject bulletHolePrefab;
     [SerializeField] private GameObject dustEffectPrefab;
     [Tooltip("Khoảng cách bù trừ đẩy lỗ đạn lùi ra xa bề mặt để không bị chìm lấp.")]
     [SerializeField] private float offsetDistance = 0.005f;
+
+    [SerializeField] private AudioClip impactAudioClip;
+    [Range(0f, 1f)]
+    [SerializeField] private float impactVolume = 0.45f;
+    [SerializeField] private float banKinhTiengVaCham = 7f;
+    [SerializeField] private EnemyAlarmSystem heThongBaoDong;
+    [SerializeField] private bool hienThiVongTronAmThanh = true;
+    [SerializeField] private Color mauVongTronVaCham = new Color(0.2f, 0.85f, 1f, 0.9f);
+    [SerializeField][Range(16, 128)] private int soDoanVongTron = 48;
 
     private static readonly List<GameObject> activeBulletHoles = new List<GameObject>();
     private const int maxBulletHoles = 30;
@@ -79,6 +88,11 @@ public class Bullet : MonoBehaviour
             bulletCollider.isTrigger = true;
         }
 
+        if (heThongBaoDong == null)
+        {
+            heThongBaoDong = FindFirstObjectByType<EnemyAlarmSystem>();
+        }
+
         moveDirection = transform.forward.sqrMagnitude > 0.0001f ? transform.forward.normalized : Vector3.forward;
         lastPosition = transform.position;
     }
@@ -89,6 +103,11 @@ public class Bullet : MonoBehaviour
         if (dealer != null)
         {
             dealer.enabled = false;
+        }
+
+        if (heThongBaoDong == null)
+        {
+            heThongBaoDong = FindFirstObjectByType<EnemyAlarmSystem>();
         }
 
         if (transform.forward.sqrMagnitude > 0.0001f)
@@ -167,12 +186,7 @@ public class Bullet : MonoBehaviour
         if (ownerRoot != null && obj.transform.root == ownerRoot) return true;
 
         HealthSystem hp = obj.GetComponentInParent<HealthSystem>();
-        if (hp != null && hp.Phe != pheMucTieu)
-        {
-            return true;
-        }
-
-        return false;
+        return hp != null && hp.Phe != pheMucTieu;
     }
 
     private void Update()
@@ -217,16 +231,21 @@ public class Bullet : MonoBehaviour
     {
         if (col == null) return true;
         if (col == bulletCollider) return true;
-        if (ownerRoot != null && col.transform.root == ownerRoot) return true;
-        return false;
+        return ownerRoot != null && col.transform.root == ownerRoot;
+    }
+
+    private EnemyBodyPartHitbox FindBodyPartHitbox(GameObject obj)
+    {
+        if (obj == null) return null;
+        EnemyBodyPartHitbox hitbox = obj.GetComponent<EnemyBodyPartHitbox>();
+        return hitbox != null ? hitbox : obj.GetComponentInParent<EnemyBodyPartHitbox>();
     }
 
     private bool IsValidTarget(GameObject obj)
     {
         if (obj == null || IsFriendlyTarget(obj)) return false;
 
-        EnemyBodyPartHitbox hitbox = obj.GetComponent<EnemyBodyPartHitbox>();
-        if (hitbox == null) hitbox = obj.GetComponentInParent<EnemyBodyPartHitbox>();
+        EnemyBodyPartHitbox hitbox = FindBodyPartHitbox(obj);
         if (hitbox != null)
         {
             HealthSystem hitboxHp = hitbox.GetComponentInParent<HealthSystem>();
@@ -254,12 +273,32 @@ public class Bullet : MonoBehaviour
                 current = current.parent;
             }
         }
+
         return false;
     }
 
     private bool IsInGroundLayer(GameObject obj)
     {
         return ((1 << obj.layer) & groundLayer.value) != 0;
+    }
+
+    private static Vector3 GetSafeContactPoint(Collider col, Vector3 fallbackPoint)
+    {
+        if (col == null) return fallbackPoint;
+
+        bool supportsClosestPoint =
+            col is BoxCollider ||
+            col is SphereCollider ||
+            col is CapsuleCollider ||
+            (col is MeshCollider meshCol && meshCol.convex);
+
+        if (supportsClosestPoint)
+        {
+            return col.ClosestPoint(fallbackPoint);
+        }
+
+        Vector3 closestOnBounds = col.ClosestPointOnBounds(fallbackPoint);
+        return closestOnBounds.sqrMagnitude > 0.0001f ? closestOnBounds : col.bounds.center;
     }
 
     private void OnTriggerEnter(Collider other)
@@ -282,7 +321,7 @@ public class Bullet : MonoBehaviour
             }
             else
             {
-                contactPoint = other.ClosestPoint(transform.position);
+                contactPoint = GetSafeContactPoint(other, transform.position);
             }
 
             ProcessImpact(other, contactPoint, contactNormal, other.transform);
@@ -299,12 +338,7 @@ public class Bullet : MonoBehaviour
 
         if (!hasDamaged)
         {
-            EnemyBodyPartHitbox bodyPart = hitCollider.GetComponent<EnemyBodyPartHitbox>();
-            if (bodyPart == null)
-            {
-                bodyPart = hitCollider.GetComponentInParent<EnemyBodyPartHitbox>();
-            }
-
+            EnemyBodyPartHitbox bodyPart = FindBodyPartHitbox(hitCollider.gameObject);
             HealthSystem heThongMau = hitCollider.GetComponentInParent<HealthSystem>();
             bool hopLePhe = heThongMau == null || (!heThongMau.DaChet && heThongMau.Phe == pheMucTieu);
 
@@ -313,7 +347,6 @@ public class Bullet : MonoBehaviour
                 hasDamaged = true;
 
                 bool trungDau = bodyPart != null && bodyPart.VungCoThe == EnemyBodyPartHitbox.LoaiVungCoThe.Dau;
-                float satThuongPopup = damage;
 
                 if (bodyPart != null)
                 {
@@ -326,7 +359,7 @@ public class Bullet : MonoBehaviour
 
                 if (heThongMau != null)
                 {
-                    SpawnDamagePopup(heThongMau, hitCollider, contactPoint, satThuongPopup, trungDau);
+                    SpawnDamagePopup(heThongMau, hitCollider, contactPoint, damage, trungDau);
                 }
             }
         }
@@ -343,6 +376,20 @@ public class Bullet : MonoBehaviour
                     hitRb.AddForce(forceDir * hitForce, ForceMode.Impulse);
                 }
             }
+        }
+
+        if (impactAudioClip != null)
+        {
+            AudioSource.PlayClipAtPoint(impactAudioClip, contactPoint, Mathf.Clamp01(impactVolume));
+        }
+
+        if (heThongBaoDong == null)
+        {
+            heThongBaoDong = FindFirstObjectByType<EnemyAlarmSystem>();
+        }
+        if (heThongBaoDong != null && banKinhTiengVaCham > 0f)
+        {
+            heThongBaoDong.PhatBaoDongAmThanh(contactPoint, banKinhTiengVaCham, EnemyAlarmSystem.LoaiAmThanhBaoDong.Khac, ownerRoot);
         }
 
         bool isGround = IsInGroundLayer(hitCollider.gameObject);
@@ -386,16 +433,9 @@ public class Bullet : MonoBehaviour
     {
         if (bulletHolePrefab != null)
         {
-            Quaternion rot;
-
-            if (isGround && Mathf.Abs(normal.y) > 0.95f)
-            {
-                rot = Quaternion.Euler(90f, transform.eulerAngles.y, 0f);
-            }
-            else
-            {
-                rot = Quaternion.LookRotation(-normal, Vector3.up);
-            }
+            Quaternion rot = (isGround && Mathf.Abs(normal.y) > 0.95f)
+                ? Quaternion.Euler(90f, transform.eulerAngles.y, 0f)
+                : Quaternion.LookRotation(-normal, Vector3.up);
 
             Vector3 pos = point + (normal * offsetDistance);
             GameObject hole = Instantiate(bulletHolePrefab, pos, rot);
@@ -442,6 +482,22 @@ public class Bullet : MonoBehaviour
             {
                 Destroy(dust, 3f);
             }
+        }
+    }
+
+    private void OnDrawGizmosSelected()
+    {
+        if (!hienThiVongTronAmThanh || banKinhTiengVaCham <= 0f) return;
+        int segs = Mathf.Max(16, soDoanVongTron);
+        Gizmos.color = mauVongTronVaCham;
+        float buocGoc = (Mathf.PI * 2f) / segs;
+        Vector3 diemTruoc = transform.position + new Vector3(banKinhTiengVaCham, 0f, 0f);
+        for (int i = 1; i <= segs; i++)
+        {
+            float goc = buocGoc * i;
+            Vector3 diemTiep = transform.position + new Vector3(Mathf.Cos(goc) * banKinhTiengVaCham, 0f, Mathf.Sin(goc) * banKinhTiengVaCham);
+            Gizmos.DrawLine(diemTruoc, diemTiep);
+            diemTruoc = diemTiep;
         }
     }
 }

@@ -237,8 +237,13 @@ MonoBehaviour:
   muzzleFlashPrefab: {fileID: 100006, guid: 5317fde2cd7d75a4d8888fd00df21599, type: 3}
   shootAudioClip: {fileID: 8300000, guid: 9b512379136949f4f8c72e864f42681e, type: 3}
   shootVolume: 1
+  banKinhTiengSung: 5
   reloadAudioClip: {fileID: 8300000, guid: 0f03864d8c0dc0841a327d71d76d09d6, type: 3}
   reloadVolume: 1
+  heThongBaoDong: {fileID: 0}
+  hienThiVongTronAmThanh: 1
+  mauVongTronTiengSung: {r: 1, g: 0.65, b: 0.15, a: 0.9}
+  soDoanVongTron: 48
   reloadTiltXAngle: 30
   reloadTransitionSpeed: 5
   fireAction: {fileID: -4838871591265778658, guid: 052faaac586de48259a63d0c4782560b, type: 3}

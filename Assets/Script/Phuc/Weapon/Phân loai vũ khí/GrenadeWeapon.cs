@@ -7,7 +7,6 @@ using UnityEngine.UI;
 using UnityEditor;
 #endif
 
-// Thuoc tinh hien thi Dropdown chon Layer chuan cua Unity ngay tren Inspector
 public sealed class LayerDropdownAttribute : PropertyAttribute { }
 
 #if UNITY_EDITOR
@@ -31,7 +30,6 @@ public sealed class LayerDropdownPropertyDrawer : PropertyDrawer
 }
 #endif
 
-// Component luu dan: vua la vu khi nem, vua la vat pham nhat tiep dan (neu da co san se cong don)
 public class GrenadeWeapon : MonoBehaviour
 {
     public enum LoaiLuuDan
@@ -144,7 +142,7 @@ public class GrenadeWeapon : MonoBehaviour
     [Tooltip("Script nham mat cua Player (neu de trong se tu tim tren Player/Scene).")]
     [SerializeField] private PlayerFlashlightAndEyelids nhamMatRef;
 
-    [Header("7. Lien Ket Camera, Hieu Ung & Am Thanh")]
+    [Header("7. Lien Ket Camera, Hieu Ung, Am Thanh & Bao Dong")]
     [SerializeField] private IronStormCamera scriptCamera;
     [SerializeField] private float cuongDoRungCamera = 1.2f;
     [SerializeField] private GameObject prefabHieuUngNo;
@@ -157,7 +155,12 @@ public class GrenadeWeapon : MonoBehaviour
     [SerializeField] private AudioClip amThanhNo;
 
     [Range(0f, 1f)]
-    [SerializeField] private float amLuong = 0.9f;
+    [SerializeField] private float amLuong = 0.95f;
+    [SerializeField] private float banKinhTiengNo = 32f;
+    [SerializeField] private EnemyAlarmSystem heThongBaoDong;
+    [SerializeField] private bool hienThiVongTronAmThanh = true;
+    [SerializeField] private Color mauVongTronTiengNo = new Color(1f, 0.25f, 0.05f, 0.9f);
+    [SerializeField][Range(16, 128)] private int soDoanVongTron = 48;
 
     private int soLuongLuuDanHienTai;
     private float thoiDiemNemGanNhat = -999f;
@@ -234,6 +237,14 @@ public class GrenadeWeapon : MonoBehaviour
     private InputAction HanhDongHuyDangDung =>
         hanhDongHuyNem != null && hanhDongHuyNem.action != null ? hanhDongHuyNem.action : hanhDongHuyTamThoi;
 
+    private void DamBaoGanHeThongBaoDong()
+    {
+        if (heThongBaoDong == null)
+        {
+            heThongBaoDong = FindFirstObjectByType<EnemyAlarmSystem>();
+        }
+    }
+
     private void KhoiTaoInputActionsNeuChuaCo()
     {
         if (hanhDongNemTamThoi == null)
@@ -277,9 +288,6 @@ public class GrenadeWeapon : MonoBehaviour
         KichHoatInputActions();
     }
 
-    /// <summary>
-    /// Doi Layer cho luu dan khi da duoc nhat len tay (goi sau RefreshWeaponLayer de khong bi ghi de).
-    /// </summary>
     public void ApDungLayerKhiDaNhat()
     {
         int targetLayer = Mathf.Clamp(layerKhiDaNhat, 0, 31);
@@ -432,7 +440,6 @@ public class GrenadeWeapon : MonoBehaviour
             }
         }
 
-        // Reset ve layer Default (0) truoc khi RefreshWeaponLayer de khong con mang layer khi cam tren tay
         DatLayerVeDefault(dropObj);
         WeaponClassifier.RefreshWeaponLayer(dropObj);
     }
@@ -473,6 +480,7 @@ public class GrenadeWeapon : MonoBehaviour
     private void Start()
     {
         TuDongGanFlashTheoLayer();
+        DamBaoGanHeThongBaoDong();
 
         if (flashCanvasObject != null)
         {
@@ -495,6 +503,8 @@ public class GrenadeWeapon : MonoBehaviour
                 boChuyenVuKhi = FindFirstObjectByType<WeaponSwitcher>();
             }
         }
+
+        DamBaoGanHeThongBaoDong();
 
         if (doiTuongNghienLuDan == null)
         {
@@ -777,7 +787,7 @@ public class GrenadeWeapon : MonoBehaviour
         {
             dangRutChotDonLuc = true;
             thoiGianDaDonLuc = 0f;
-            PhatAmThanh(amThanhRutChot);
+            PhatAmThanh(amThanhRutChot, amLuong * 0.45f);
         }
         else if (dangRutChotDonLuc)
         {
@@ -864,7 +874,7 @@ public class GrenadeWeapon : MonoBehaviour
     {
         dangRutChotDonLuc = false;
         thoiGianDaDonLuc = 0f;
-        PhatAmThanh(amThanhHuy);
+        PhatAmThanh(amThanhHuy, amLuong * 0.4f);
     }
 
     private void ThucHienChoiLuuDan(float thoiGianGiu)
@@ -874,7 +884,7 @@ public class GrenadeWeapon : MonoBehaviour
         daTungCoLuuDan = true;
         soLuongLuuDanHienTai = Mathf.Max(0, soLuongLuuDanHienTai - 1);
         thoiDiemNemGanNhat = Time.time;
-        PhatAmThanh(amThanhNem);
+        PhatAmThanh(amThanhNem, amLuong * 0.65f);
 
         Transform diemGoc = diemXuatPhatNem != null ? diemXuatPhatNem : transform;
         Vector3 viTriSinh = diemGoc.position + diemGoc.forward * 0.35f;
@@ -904,6 +914,8 @@ public class GrenadeWeapon : MonoBehaviour
             vienLuuDan = quaLuuDanObj.AddComponent<ThrownGrenadeProjectile>();
         }
 
+        DamBaoGanHeThongBaoDong();
+
         vienLuuDan.CauHinhBanDau(
             transform.root,
             loaiLuuDan,
@@ -921,7 +933,9 @@ public class GrenadeWeapon : MonoBehaviour
             thoiGianHuyHieuUngNo,
             amThanhNo,
             amLuong,
-            this
+            this,
+            heThongBaoDong,
+            banKinhTiengNo
         );
 
         if (soLuongLuuDanHienTai <= 0)
@@ -1178,11 +1192,11 @@ public class GrenadeWeapon : MonoBehaviour
         return soLuongDaCong;
     }
 
-    private void PhatAmThanh(AudioClip clip)
+    private void PhatAmThanh(AudioClip clip, float volume)
     {
         if (clip != null && nguonAmThanh != null)
         {
-            nguonAmThanh.PlayOneShot(clip, amLuong);
+            nguonAmThanh.PlayOneShot(clip, Mathf.Clamp01(volume));
         }
     }
 
@@ -1191,6 +1205,21 @@ public class GrenadeWeapon : MonoBehaviour
         Vector3 tam = diemXuatPhatNem != null ? diemXuatPhatNem.position : transform.position;
         Gizmos.color = new Color(1f, 0.35f, 0.05f, 0.25f);
         Gizmos.DrawWireSphere(tam, banKinhVungNo);
+
+        if (hienThiVongTronAmThanh && banKinhTiengNo > 0f)
+        {
+            int segs = Mathf.Max(16, soDoanVongTron);
+            Gizmos.color = mauVongTronTiengNo;
+            float buocGoc = (Mathf.PI * 2f) / segs;
+            Vector3 diemTruoc = tam + new Vector3(banKinhTiengNo, 0f, 0f);
+            for (int i = 1; i <= segs; i++)
+            {
+                float goc = buocGoc * i;
+                Vector3 diemTiep = tam + new Vector3(Mathf.Cos(goc) * banKinhTiengNo, 0f, Mathf.Sin(goc) * banKinhTiengNo);
+                Gizmos.DrawLine(diemTruoc, diemTiep);
+                diemTruoc = diemTiep;
+            }
+        }
     }
 }
 
@@ -1217,13 +1246,31 @@ public class ThrownGrenadeProjectile : MonoBehaviour
     [SerializeField] private float thoiGianHuyHieuUng = 3f;
     [SerializeField] private AudioClip amThanhNo;
     [Range(0f, 1f)]
-    [SerializeField] private float amLuong = 0.9f;
+    [SerializeField] private float amLuong = 0.95f;
+    [SerializeField] private float banKinhTiengNo = 32f;
+    [SerializeField] private EnemyAlarmSystem heThongBaoDong;
+    [SerializeField] private bool hienThiVongTronAmThanh = true;
+    [SerializeField] private Color mauVongTronTiengNo = new Color(1f, 0.25f, 0.05f, 0.9f);
+    [SerializeField][Range(16, 128)] private int soDoanVongTron = 48;
 
     private Transform gocChuSoHuu;
     private float boDemNgoiNo;
     private GrenadeWeapon grenadeSource;
     private bool daKhoiTao;
     private bool daNo;
+
+    private void DamBaoGanHeThongBaoDong()
+    {
+        if (heThongBaoDong == null)
+        {
+            heThongBaoDong = FindFirstObjectByType<EnemyAlarmSystem>();
+        }
+    }
+
+    private void Awake()
+    {
+        DamBaoGanHeThongBaoDong();
+    }
 
     public void CauHinhBanDau(
         Transform chuSoHuu,
@@ -1242,7 +1289,9 @@ public class ThrownGrenadeProjectile : MonoBehaviour
         float thoiGianSongHieuUng,
         AudioClip clipNo,
         float amLuongClip,
-        GrenadeWeapon nguonLuuDan)
+        GrenadeWeapon nguonLuuDan,
+        EnemyAlarmSystem baoDong = null,
+        float banKinhNgheNo = -1f)
     {
         gocChuSoHuu = chuSoHuu;
         loaiLuuDan = loaiDan;
@@ -1264,6 +1313,8 @@ public class ThrownGrenadeProjectile : MonoBehaviour
         amLuong = Mathf.Clamp01(amLuongClip);
 
         grenadeSource = nguonLuuDan;
+        heThongBaoDong = baoDong != null ? baoDong : FindFirstObjectByType<EnemyAlarmSystem>();
+        if (banKinhNgheNo > 0f) banKinhTiengNo = banKinhNgheNo;
         daNo = false;
         daKhoiTao = true;
     }
@@ -1271,6 +1322,7 @@ public class ThrownGrenadeProjectile : MonoBehaviour
     private void OnEnable()
     {
         daNo = false;
+        DamBaoGanHeThongBaoDong();
         if (!daKhoiTao)
         {
             boDemNgoiNo = Mathf.Max(0.05f, thoiGianNgoiNoMacDinh);
@@ -1311,6 +1363,12 @@ public class ThrownGrenadeProjectile : MonoBehaviour
         if (amThanhNo != null)
         {
             AudioSource.PlayClipAtPoint(amThanhNo, viTriNo, Mathf.Clamp01(amLuong));
+        }
+
+        DamBaoGanHeThongBaoDong();
+        if (heThongBaoDong != null && banKinhTiengNo > 0f)
+        {
+            heThongBaoDong.PhatBaoDongAmThanh(viTriNo, banKinhTiengNo, EnemyAlarmSystem.LoaiAmThanhBaoDong.TiengLuuDan, gocChuSoHuu);
         }
 
         if (scriptCamera != null && cuongDoRung > 0f)
@@ -1377,5 +1435,21 @@ public class ThrownGrenadeProjectile : MonoBehaviour
         }
 
         Destroy(gameObject);
+    }
+
+    private void OnDrawGizmosSelected()
+    {
+        if (!hienThiVongTronAmThanh || banKinhTiengNo <= 0f) return;
+        int segs = Mathf.Max(16, soDoanVongTron);
+        Gizmos.color = mauVongTronTiengNo;
+        float buocGoc = (Mathf.PI * 2f) / segs;
+        Vector3 diemTruoc = transform.position + new Vector3(banKinhTiengNo, 0f, 0f);
+        for (int i = 1; i <= segs; i++)
+        {
+            float goc = buocGoc * i;
+            Vector3 diemTiep = transform.position + new Vector3(Mathf.Cos(goc) * banKinhTiengNo, 0f, Mathf.Sin(goc) * banKinhTiengNo);
+            Gizmos.DrawLine(diemTruoc, diemTiep);
+            diemTruoc = diemTiep;
+        }
     }
 }

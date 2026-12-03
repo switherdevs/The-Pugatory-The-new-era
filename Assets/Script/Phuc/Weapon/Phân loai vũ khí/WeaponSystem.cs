@@ -63,14 +63,20 @@ public class WeaponSystem : MonoBehaviour
     [Tooltip("Hiệu ứng lóe lửa khi bắn.")]
     [SerializeField] private GameObject muzzleFlashPrefab;
 
-    [Header("Audio Settings")]
+    [Header("Audio Settings & Alarm Link")]
     [SerializeField] private AudioClip shootAudioClip;
     [Range(0f, 1f)]
-    [SerializeField] private float shootVolume = 1.0f;
+    [SerializeField] private float shootVolume = 0.85f;
+    [SerializeField] private float banKinhTiengSung = 24f;
 
     [SerializeField] private AudioClip reloadAudioClip;
     [Range(0f, 1f)]
-    [SerializeField] private float reloadVolume = 1.0f;
+    [SerializeField] private float reloadVolume = 0.45f;
+
+    [SerializeField] private EnemyAlarmSystem heThongBaoDong;
+    [SerializeField] private bool hienThiVongTronAmThanh = true;
+    [SerializeField] private Color mauVongTronTiengSung = new Color(1f, 0.55f, 0.1f, 0.9f);
+    [SerializeField][Range(16, 128)] private int soDoanVongTron = 48;
 
     private AudioSource audioSource;
     private IronStormCamera cameraRecoilRef;
@@ -94,16 +100,26 @@ public class WeaponSystem : MonoBehaviour
     public WeaponType CurrentWeaponType => weaponType;
     public bool CanSwitchWeaponMode => canSwitchWeaponMode;
 
+    private void DamBaoGanHeThongBaoDong()
+    {
+        if (heThongBaoDong == null)
+        {
+            heThongBaoDong = FindFirstObjectByType<EnemyAlarmSystem>();
+        }
+    }
+
     private void Awake()
     {
         currentAmmo = maxAmmo;
         originalLocalRotation = transform.localRotation;
+        DamBaoGanHeThongBaoDong();
     }
 
     private void OnEnable()
     {
         nextFireTime = 0f;
         isReloading = false;
+        DamBaoGanHeThongBaoDong();
 
         EnableAction(fireAction);
         EnableAction(reloadAction);
@@ -217,6 +233,7 @@ public class WeaponSystem : MonoBehaviour
         }
         originalLocalRotation = transform.localRotation;
         audioSource = GetComponent<AudioSource>();
+        DamBaoGanHeThongBaoDong();
 
         if (Camera.main != null)
         {
@@ -355,6 +372,13 @@ public class WeaponSystem : MonoBehaviour
         {
             audioSource.PlayOneShot(shootAudioClip, shootVolume);
         }
+
+        DamBaoGanHeThongBaoDong();
+        if (heThongBaoDong != null && banKinhTiengSung > 0f)
+        {
+            Vector3 viTriAmThanh = firePoint != null ? firePoint.position : transform.position;
+            heThongBaoDong.PhatBaoDongAmThanh(viTriAmThanh, banKinhTiengSung, EnemyAlarmSystem.LoaiAmThanhBaoDong.TiengSung, transform.root);
+        }
     }
 
     private void StartReload()
@@ -399,5 +423,27 @@ public class WeaponSystem : MonoBehaviour
         }
 
         isReloading = false;
+    }
+
+    private void OnDrawGizmosSelected()
+    {
+        if (!hienThiVongTronAmThanh || banKinhTiengSung <= 0f) return;
+        Vector3 tam = firePoint != null ? firePoint.position : transform.position;
+        VeVongTron(tam, banKinhTiengSung, mauVongTronTiengSung);
+    }
+
+    private void VeVongTron(Vector3 tam, float banKinh, Color mau)
+    {
+        int segs = Mathf.Max(16, soDoanVongTron);
+        Gizmos.color = mau;
+        float buocGoc = (Mathf.PI * 2f) / segs;
+        Vector3 diemTruoc = tam + new Vector3(banKinh, 0f, 0f);
+        for (int i = 1; i <= segs; i++)
+        {
+            float goc = buocGoc * i;
+            Vector3 diemTiep = tam + new Vector3(Mathf.Cos(goc) * banKinh, 0f, Mathf.Sin(goc) * banKinh);
+            Gizmos.DrawLine(diemTruoc, diemTiep);
+            diemTruoc = diemTiep;
+        }
     }
 }

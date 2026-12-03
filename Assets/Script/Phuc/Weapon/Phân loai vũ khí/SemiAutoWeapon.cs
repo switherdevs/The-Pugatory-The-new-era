@@ -58,14 +58,20 @@ public class SemiAutoWeapon : MonoBehaviour
     [SerializeField] private Transform firePoint;
     [SerializeField] private GameObject muzzleFlashPrefab;
 
-    [Header("Audio Settings")]
+    [Header("Audio Settings & Alarm Link")]
     [SerializeField] private AudioClip shootAudioClip;
     [Range(0f, 1f)]
-    [SerializeField] private float shootVolume = 1.0f;
+    [SerializeField] private float shootVolume = 0.75f;
+    [SerializeField] private float banKinhTiengSung = 19f;
 
     [SerializeField] private AudioClip reloadAudioClip;
     [Range(0f, 1f)]
-    [SerializeField] private float reloadVolume = 1.0f;
+    [SerializeField] private float reloadVolume = 0.4f;
+
+    [SerializeField] private EnemyAlarmSystem heThongBaoDong;
+    [SerializeField] private bool hienThiVongTronAmThanh = true;
+    [SerializeField] private Color mauVongTronTiengSung = new Color(1f, 0.65f, 0.15f, 0.9f);
+    [SerializeField][Range(16, 128)] private int soDoanVongTron = 48;
 
     [Header("Reload Animation (Xoay Truc X)")]
     [Tooltip("Goc xoay truc X khi dang hoi dan va giu nguyen goc nay den khi hoi dan xong.")]
@@ -95,6 +101,18 @@ public class SemiAutoWeapon : MonoBehaviour
     public int CurrentAmmo => currentAmmo;
     public int MaxAmmo => maxAmmo;
     public int ReserveAmmo => reserveAmmo;
+    public bool InfiniteAmmo
+    {
+        get => infiniteAmmo;
+        set
+        {
+            infiniteAmmo = value;
+            if (infiniteAmmo && maxAmmo > 0 && currentAmmo < maxAmmo)
+            {
+                currentAmmo = maxAmmo;
+            }
+        }
+    }
     public bool IsReloading => isReloading;
     public bool IsAiming => isAiming;
     public bool KeepSetupScale
@@ -113,6 +131,14 @@ public class SemiAutoWeapon : MonoBehaviour
     public string FireModeLabel => "SEMI";
 
     private Transform ActiveGunTransform => gunTransform != null ? gunTransform : transform;
+
+    private void DamBaoGanHeThongBaoDong()
+    {
+        if (heThongBaoDong == null)
+        {
+            heThongBaoDong = FindFirstObjectByType<EnemyAlarmSystem>();
+        }
+    }
 
     private void CacheSetupScaleIfNeeded(bool force)
     {
@@ -224,6 +250,7 @@ public class SemiAutoWeapon : MonoBehaviour
         if (gunTransform == null) gunTransform = transform;
         if (firePoint == null) firePoint = ActiveGunTransform;
         if (weaponSwitcherRef == null) weaponSwitcherRef = GetComponentInParent<WeaponSwitcher>();
+        DamBaoGanHeThongBaoDong();
         if (aimAndLeanRef == null)
         {
             aimAndLeanRef = GetComponentInParent<PlayerAimAndLean>() ?? FindFirstObjectByType<PlayerAimAndLean>();
@@ -557,6 +584,13 @@ public class SemiAutoWeapon : MonoBehaviour
         {
             audioSource.PlayOneShot(shootAudioClip, shootVolume);
         }
+
+        DamBaoGanHeThongBaoDong();
+        if (heThongBaoDong != null && banKinhTiengSung > 0f)
+        {
+            Vector3 viTriAmThanh = firePoint != null ? firePoint.position : transform.position;
+            heThongBaoDong.PhatBaoDongAmThanh(viTriAmThanh, banKinhTiengSung, EnemyAlarmSystem.LoaiAmThanhBaoDong.TiengSung, transform.root);
+        }
     }
 
     private void StartReload()
@@ -604,5 +638,27 @@ public class SemiAutoWeapon : MonoBehaviour
         }
 
         isReloading = false;
+    }
+
+    private void OnDrawGizmosSelected()
+    {
+        if (!hienThiVongTronAmThanh || banKinhTiengSung <= 0f) return;
+        Vector3 tam = firePoint != null ? firePoint.position : transform.position;
+        VeVongTron(tam, banKinhTiengSung, mauVongTronTiengSung);
+    }
+
+    private void VeVongTron(Vector3 tam, float banKinh, Color mau)
+    {
+        int segs = Mathf.Max(16, soDoanVongTron);
+        Gizmos.color = mau;
+        float buocGoc = (Mathf.PI * 2f) / segs;
+        Vector3 diemTruoc = tam + new Vector3(banKinh, 0f, 0f);
+        for (int i = 1; i <= segs; i++)
+        {
+            float goc = buocGoc * i;
+            Vector3 diemTiep = tam + new Vector3(Mathf.Cos(goc) * banKinh, 0f, Mathf.Sin(goc) * banKinh);
+            Gizmos.DrawLine(diemTruoc, diemTiep);
+            diemTruoc = diemTiep;
+        }
     }
 }

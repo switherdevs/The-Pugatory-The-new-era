@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 /// <summary>
 /// Test helper: dat len Player hoac bat ki GameObject nao.
@@ -12,20 +13,55 @@ public class AttachmentTestSpawner : MonoBehaviour
     [Header("Danh sach phu kien de test")]
     [SerializeField] private AttachmentDefinition[] testAttachments;
 
-    [Header("Phim test")]
-    [SerializeField] private KeyCode spawnPickupKey = KeyCode.T;
-    [SerializeField] private KeyCode addToInventoryKey = KeyCode.Y;
+    [Header("Phim test (New Input System)")]
+    [SerializeField] private InputActionReference spawnAction;
+    [SerializeField] private InputActionReference addAction;
 
     private int spawnIndex = 0;
 
+    private InputAction runtimeSpawnAction;
+    private InputAction runtimeAddAction;
+
+    private void Awake()
+    {
+        if (spawnAction == null || spawnAction.action == null)
+        {
+            runtimeSpawnAction = new InputAction("SpawnPickup", InputActionType.Button, "<Keyboard>/t");
+            runtimeSpawnAction.Enable();
+        }
+        if (addAction == null || addAction.action == null)
+        {
+            runtimeAddAction = new InputAction("AddInventory", InputActionType.Button, "<Keyboard>/y");
+            runtimeAddAction.Enable();
+        }
+    }
+
+    private void OnDestroy()
+    {
+        runtimeSpawnAction?.Dispose();
+        runtimeAddAction?.Dispose();
+    }
+
     private void Update()
     {
-        if (Input.GetKeyDown(spawnPickupKey))
+        bool spawnPressed = false;
+        if (spawnAction != null && spawnAction.action != null)
+            spawnPressed = spawnAction.action.WasPressedThisFrame();
+        else if (runtimeSpawnAction != null)
+            spawnPressed = runtimeSpawnAction.WasPressedThisFrame();
+
+        bool addPressed = false;
+        if (addAction != null && addAction.action != null)
+            addPressed = addAction.action.WasPressedThisFrame();
+        else if (runtimeAddAction != null)
+            addPressed = runtimeAddAction.WasPressedThisFrame();
+
+        if (spawnPressed)
         {
             SpawnNextPickup();
         }
 
-        if (Input.GetKeyDown(addToInventoryKey))
+        if (addPressed)
         {
             AddAllToInventory();
         }

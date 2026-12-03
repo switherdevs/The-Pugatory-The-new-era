@@ -63,11 +63,28 @@ public class AttachmentUIManager : MonoBehaviour
 
     private void Awake()
     {
+        // Dedup: chi giu mot AttachmentUIManager hoat dong trong scene (tranh nhieu panel bat cung 1 phim P)
+        var managers = FindObjectsByType<AttachmentUIManager>(FindObjectsSortMode.None);
+        if (managers.Length > 1)
+        {
+            AttachmentUIManager keep = null;
+            foreach (var m in managers)
+                if (m != null && m.weaponSwitcherRef != null) { keep = m; break; }
+            if (keep == null) keep = managers[0];
+            foreach (var m in managers)
+                if (m != keep && m != null) Destroy(m.gameObject);
+            if (keep != this) return; // this bi huy
+        }
+
         rootCanvas = GetComponentInParent<Canvas>();
         if (rootCanvas == null) rootCanvas = FindFirstObjectByType<Canvas>();
 
         if (weaponSwitcherRef == null)
+        {
             weaponSwitcherRef = FindFirstObjectByType<WeaponSwitcher>();
+            if (weaponSwitcherRef == null)
+                Debug.LogError("[AttachmentUIManager] Khong tim thay WeaponSwitcher trong scene. UI se khong phat hien vu khi.");
+        }
 
         // Tao runtime action neu khong co asset reference
         if (toggleUIAction == null || toggleUIAction.action == null)
@@ -156,24 +173,33 @@ public class AttachmentUIManager : MonoBehaviour
     {
         currentWeaponData = null;
 
-        if (weaponSwitcherRef == null) return;
+        if (weaponSwitcherRef == null)
+        {
+            Debug.LogError("[AttachmentUIManager] weaponSwitcherRef chua gan. UI khong the phat hien vu hi"
+                + "n tai. Hay gan WeaponSwitcher cua Player vao AttachmentUIManager.");
+            if (weaponNameLabel != null) weaponNameLabel.text = "Chua gan WeaponSwitcher";
+            if (noWeaponLabel != null) noWeaponLabel.gameObject.SetActive(true);
+            return;
+        }
 
         GameObject currentWeapon = weaponSwitcherRef.CurrentWeaponObject;
-        if (currentWeapon != null)
-            currentWeaponData = currentWeapon.GetComponentInChildren<WeaponAttachmentData>(true);
+        if (currentWeapon == null)
+        {
+            if (weaponNameLabel != null) weaponNameLabel.text = "Chua trang bi vu khi";
+            if (noWeaponLabel != null) noWeaponLabel.gameObject.SetActive(true);
+            return;
+        }
 
-        // Cap nhat label ten vu khi
-        if (weaponNameLabel != null)
-            weaponNameLabel.text = currentWeaponData != null
-                ? $"{currentWeaponData.WeaponCategory}"
-                : "Khong co vu khi";
-
-        bool weaponSupported = currentWeaponData != null &&
-            (currentWeaponData.WeaponCategory == WeaponCategory.PrimaryWeapon ||
-             currentWeaponData.WeaponCategory == WeaponCategory.SecondaryWeapon);
-
-        if (noWeaponLabel != null)
-            noWeaponLabel.gameObject.SetActive(!weaponSupported);
+        currentWeaponData = currentWeapon.GetComponentInChildren<WeaponAttachmentData>(true);
+        if (currentWeaponData == null)
+        {
+            Debug.LogWarning("[AttachmentUIManager] Vu khi '" + currentWeapon.name + "' khong co "
+                + "WeaponAttachmentData. Hay chay Tools/AttachmentSystem/Persist Scene Setup hoac them "
+                + "WeaponAttachmentData vao vu khi de phat hien slot phu kien.");
+            if (weaponNameLabel != null) weaponNameLabel.text = currentWeapon.name + " (chua ho tro phu kien)";
+            if (noWeaponLabel != null) noWeaponLabel.gameObject.SetActive(true);
+            return;
+        }
     }
 
     private void RefreshSlots()

@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 /// <summary>
 /// Gan vao pickup prefab cua phu kien nam duoi dat.
@@ -18,11 +19,13 @@ public class AttachmentPickup : MonoBehaviour
     [Header("Ban kinh nhat (met)")]
     [SerializeField] private float pickupRadius = 2.5f;
 
-    [Header("Phim nhat (mac dinh E - khop voi WeaponSwitcher)")]
-    [SerializeField] private KeyCode pickupKey = KeyCode.E;
+    [Header("Phim nhat (mac dinh E - khop voi WeaponSwitcher, New Input System)")]
+    [SerializeField] private InputActionReference pickupAction;
 
     private bool playerInRange = false;
     private Transform playerTransform;
+
+    private InputAction runtimePickupAction;
 
     private void Awake()
     {
@@ -61,6 +64,18 @@ public class AttachmentPickup : MonoBehaviour
         rb.useGravity = true;
         rb.isKinematic = false;
         rb.interpolation = RigidbodyInterpolation.Interpolate;
+
+        // Tao runtime InputAction neu chua co asset reference (New Input System, khong dung legacy Input)
+        if (pickupAction == null || pickupAction.action == null)
+        {
+            runtimePickupAction = new InputAction("AttachmentPickup", InputActionType.Button, "<Keyboard>/e");
+            runtimePickupAction.Enable();
+        }
+    }
+
+    private void OnDestroy()
+    {
+        runtimePickupAction?.Dispose();
     }
 
     private void OnTriggerEnter(Collider other)
@@ -87,9 +102,14 @@ public class AttachmentPickup : MonoBehaviour
     {
         if (!playerInRange || definition == null) return;
 
-        // Kiem tra phim nhat (New Input System fallback: dung Input.GetKeyDown)
-        // shortcut: dung legacy Input, upgrade khi co InputActionReference, low risk
-        if (Input.GetKeyDown(pickupKey))
+        // Kiem tra phim nhat (New Input System. Khong dung Input.GetKeyDown - legacy API)
+        bool pressed = false;
+        if (pickupAction != null && pickupAction.action != null)
+            pressed = pickupAction.action.WasPressedThisFrame();
+        else if (runtimePickupAction != null)
+            pressed = runtimePickupAction.WasPressedThisFrame();
+
+        if (pressed)
         {
             TryPickup();
         }

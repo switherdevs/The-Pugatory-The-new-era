@@ -114,6 +114,7 @@ public class MenuCheatVoHanDan : MonoBehaviour
     // Lưu trạng thái gốc trước khi bật cheat để khôi phục chính xác khi tắt
     private readonly Dictionary<WeaponSystem, bool> trangThaiGocWeaponSystem = new Dictionary<WeaponSystem, bool>();
     private readonly Dictionary<SniperWeapon, bool> trangThaiGocSniperWeapon = new Dictionary<SniperWeapon, bool>();
+    private readonly Dictionary<SemiAutoWeapon, bool> trangThaiGocSemiAutoWeapon = new Dictionary<SemiAutoWeapon, bool>();
     private readonly Dictionary<DamageDealer, DuLieuSatThuongGoc> duLieuSatThuongGoc = new Dictionary<DamageDealer, DuLieuSatThuongGoc>();
     private readonly Dictionary<IronStormMovement, DuLieuTocDoGoc> duLieuTocDoGoc = new Dictionary<IronStormMovement, DuLieuTocDoGoc>();
     private readonly Dictionary<Transform, int> layerGocPlayer = new Dictionary<Transform, int>();
@@ -121,6 +122,7 @@ public class MenuCheatVoHanDan : MonoBehaviour
     // Cache danh sách đối tượng trong scene để quét định kỳ nhẹ nhàng, chạy ổn định mọi FPS
     private readonly List<WeaponSystem> danhSachSungThuong = new List<WeaponSystem>();
     private readonly List<SniperWeapon> danhSachSungTia = new List<SniperWeapon>();
+    private readonly List<SemiAutoWeapon> danhSachSungBanNuaTuDong = new List<SemiAutoWeapon>();
     private readonly List<GrenadeWeapon> danhSachLuuDan = new List<GrenadeWeapon>();
     private readonly List<HealthSystem> danhSachMauNguoiChoi = new List<HealthSystem>();
     private readonly List<DamageDealer> danhSachGaySatThuong = new List<DamageDealer>();
@@ -148,6 +150,11 @@ public class MenuCheatVoHanDan : MonoBehaviour
     );
 
     private static readonly FieldInfo TruongCurrentAmmoSungTia = typeof(SniperWeapon).GetField(
+        "currentAmmo",
+        BindingFlags.Instance | BindingFlags.NonPublic
+    );
+
+    private static readonly FieldInfo TruongCurrentAmmoSemiAuto = typeof(SemiAutoWeapon).GetField(
         "currentAmmo",
         BindingFlags.Instance | BindingFlags.NonPublic
     );
@@ -391,7 +398,7 @@ public class MenuCheatVoHanDan : MonoBehaviour
         Cursor.visible = dangMoMenu;
     }
 
-    // 1. Toggle Vô Hạn Đạn (súng thường, súng tỉa, grenade)
+    // 1. Toggle Vô Hạn Đạn (súng thường, súng tỉa, bán nửa tự động, grenade)
     public void ChuyenDoiVoHanDan()
     {
         dangBatVoHanDan = !dangBatVoHanDan;
@@ -541,6 +548,7 @@ public class MenuCheatVoHanDan : MonoBehaviour
     {
         danhSachSungThuong.Clear();
         danhSachSungTia.Clear();
+        danhSachSungBanNuaTuDong.Clear();
         danhSachLuuDan.Clear();
         danhSachMauNguoiChoi.Clear();
         danhSachGaySatThuong.Clear();
@@ -558,6 +566,12 @@ public class MenuCheatVoHanDan : MonoBehaviour
         for (int i = 0; i < cacSungTia.Length; i++)
         {
             if (cacSungTia[i] != null) danhSachSungTia.Add(cacSungTia[i]);
+        }
+
+        SemiAutoWeapon[] cacSungSemi = FindObjectsByType<SemiAutoWeapon>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        for (int i = 0; i < cacSungSemi.Length; i++)
+        {
+            if (cacSungSemi[i] != null) danhSachSungBanNuaTuDong.Add(cacSungSemi[i]);
         }
 
         GrenadeWeapon[] cacLuuDan = FindObjectsByType<GrenadeWeapon>(FindObjectsInactive.Include, FindObjectsSortMode.None);
@@ -621,6 +635,14 @@ public class MenuCheatVoHanDan : MonoBehaviour
             if (sungTia == null || TruongInfiniteAmmoSungTia == null) continue;
             trangThaiGocSniperWeapon[sungTia] = (bool)TruongInfiniteAmmoSungTia.GetValue(sungTia);
         }
+
+        trangThaiGocSemiAutoWeapon.Clear();
+        for (int i = 0; i < danhSachSungBanNuaTuDong.Count; i++)
+        {
+            SemiAutoWeapon sungSemi = danhSachSungBanNuaTuDong[i];
+            if (sungSemi == null) continue;
+            trangThaiGocSemiAutoWeapon[sungSemi] = sungSemi.InfiniteAmmo;
+        }
     }
 
     private void ApDungVoHanDanChoTatCa()
@@ -654,6 +676,19 @@ public class MenuCheatVoHanDan : MonoBehaviour
             if (TruongCurrentAmmoSungTia != null && sungTia.CurrentAmmo < sungTia.MaxAmmo)
             {
                 TruongCurrentAmmoSungTia.SetValue(sungTia, sungTia.MaxAmmo);
+            }
+        }
+
+        for (int i = 0; i < danhSachSungBanNuaTuDong.Count; i++)
+        {
+            SemiAutoWeapon sungSemi = danhSachSungBanNuaTuDong[i];
+            if (sungSemi == null) continue;
+
+            sungSemi.InfiniteAmmo = true;
+
+            if (TruongCurrentAmmoSemiAuto != null && sungSemi.CurrentAmmo < sungSemi.MaxAmmo)
+            {
+                TruongCurrentAmmoSemiAuto.SetValue(sungSemi, sungSemi.MaxAmmo);
             }
         }
 
@@ -701,6 +736,14 @@ public class MenuCheatVoHanDan : MonoBehaviour
                 sungTia,
                 trangThaiGocSniperWeapon.TryGetValue(sungTia, out bool goc) && goc
             );
+        }
+
+        for (int i = 0; i < danhSachSungBanNuaTuDong.Count; i++)
+        {
+            SemiAutoWeapon sungSemi = danhSachSungBanNuaTuDong[i];
+            if (sungSemi == null) continue;
+
+            sungSemi.InfiniteAmmo = trangThaiGocSemiAutoWeapon.TryGetValue(sungSemi, out bool goc) && goc;
         }
     }
 
