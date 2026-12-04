@@ -175,6 +175,13 @@ MonoBehaviour:
   bulletHolePrefab: {fileID: 1195073854184817349, guid: 97ee5e4d8ead35144be2c74be99655cf, type: 3}
   dustEffectPrefab: {fileID: 6478468706840558214, guid: 7b66017a28c3c1a40a462748ea2d118e, type: 3}
   offsetDistance: 0.001
+  impactAudioClip: {fileID: 0}
+  impactVolume: 0.45
+  banKinhTiengVaCham: 7
+  heThongBaoDong: {fileID: 0}
+  hienThiVongTronAmThanh: 1
+  mauVongTronVaCham: {r: 0.2, g: 0.85, b: 1, a: 0.9}
+  soDoanVongTron: 48
 --- !u!114 &-8954995994249200839
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -249,11 +256,11 @@ TrailRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 0
   m_MaskInteraction: 0
-  m_Time: 2
+  m_Time: 1
   m_PreviewTimeScale: 1
   m_Parameters:
     serializedVersion: 3
-    widthMultiplier: 1
+    widthMultiplier: 0.5
     widthCurve:
       serializedVersion: 2
       m_Curve:

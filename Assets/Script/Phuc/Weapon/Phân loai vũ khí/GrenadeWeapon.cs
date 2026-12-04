@@ -142,7 +142,7 @@ public class GrenadeWeapon : MonoBehaviour
     [Tooltip("Script nham mat cua Player (neu de trong se tu tim tren Player/Scene).")]
     [SerializeField] private PlayerFlashlightAndEyelids nhamMatRef;
 
-    [Header("7. Lien Ket Camera, Hieu Ung, Am Thanh & Bao Dong")]
+    [Header("7. Lien Ket Camera, Hieu Ung & Am Thanh")]
     [SerializeField] private IronStormCamera scriptCamera;
     [SerializeField] private float cuongDoRungCamera = 1.2f;
     [SerializeField] private GameObject prefabHieuUngNo;
@@ -157,7 +157,6 @@ public class GrenadeWeapon : MonoBehaviour
     [Range(0f, 1f)]
     [SerializeField] private float amLuong = 0.95f;
     [SerializeField] private float banKinhTiengNo = 32f;
-    [SerializeField] private EnemyAlarmSystem heThongBaoDong;
     [SerializeField] private bool hienThiVongTronAmThanh = true;
     [SerializeField] private Color mauVongTronTiengNo = new Color(1f, 0.25f, 0.05f, 0.9f);
     [SerializeField][Range(16, 128)] private int soDoanVongTron = 48;
@@ -236,14 +235,6 @@ public class GrenadeWeapon : MonoBehaviour
 
     private InputAction HanhDongHuyDangDung =>
         hanhDongHuyNem != null && hanhDongHuyNem.action != null ? hanhDongHuyNem.action : hanhDongHuyTamThoi;
-
-    private void DamBaoGanHeThongBaoDong()
-    {
-        if (heThongBaoDong == null)
-        {
-            heThongBaoDong = FindFirstObjectByType<EnemyAlarmSystem>();
-        }
-    }
 
     private void KhoiTaoInputActionsNeuChuaCo()
     {
@@ -480,7 +471,6 @@ public class GrenadeWeapon : MonoBehaviour
     private void Start()
     {
         TuDongGanFlashTheoLayer();
-        DamBaoGanHeThongBaoDong();
 
         if (flashCanvasObject != null)
         {
@@ -503,8 +493,6 @@ public class GrenadeWeapon : MonoBehaviour
                 boChuyenVuKhi = FindFirstObjectByType<WeaponSwitcher>();
             }
         }
-
-        DamBaoGanHeThongBaoDong();
 
         if (doiTuongNghienLuDan == null)
         {
@@ -914,8 +902,6 @@ public class GrenadeWeapon : MonoBehaviour
             vienLuuDan = quaLuuDanObj.AddComponent<ThrownGrenadeProjectile>();
         }
 
-        DamBaoGanHeThongBaoDong();
-
         vienLuuDan.CauHinhBanDau(
             transform.root,
             loaiLuuDan,
@@ -934,7 +920,6 @@ public class GrenadeWeapon : MonoBehaviour
             amThanhNo,
             amLuong,
             this,
-            heThongBaoDong,
             banKinhTiengNo
         );
 
@@ -1248,7 +1233,6 @@ public class ThrownGrenadeProjectile : MonoBehaviour
     [Range(0f, 1f)]
     [SerializeField] private float amLuong = 0.95f;
     [SerializeField] private float banKinhTiengNo = 32f;
-    [SerializeField] private EnemyAlarmSystem heThongBaoDong;
     [SerializeField] private bool hienThiVongTronAmThanh = true;
     [SerializeField] private Color mauVongTronTiengNo = new Color(1f, 0.25f, 0.05f, 0.9f);
     [SerializeField][Range(16, 128)] private int soDoanVongTron = 48;
@@ -1258,19 +1242,6 @@ public class ThrownGrenadeProjectile : MonoBehaviour
     private GrenadeWeapon grenadeSource;
     private bool daKhoiTao;
     private bool daNo;
-
-    private void DamBaoGanHeThongBaoDong()
-    {
-        if (heThongBaoDong == null)
-        {
-            heThongBaoDong = FindFirstObjectByType<EnemyAlarmSystem>();
-        }
-    }
-
-    private void Awake()
-    {
-        DamBaoGanHeThongBaoDong();
-    }
 
     public void CauHinhBanDau(
         Transform chuSoHuu,
@@ -1290,7 +1261,6 @@ public class ThrownGrenadeProjectile : MonoBehaviour
         AudioClip clipNo,
         float amLuongClip,
         GrenadeWeapon nguonLuuDan,
-        EnemyAlarmSystem baoDong = null,
         float banKinhNgheNo = -1f)
     {
         gocChuSoHuu = chuSoHuu;
@@ -1313,7 +1283,6 @@ public class ThrownGrenadeProjectile : MonoBehaviour
         amLuong = Mathf.Clamp01(amLuongClip);
 
         grenadeSource = nguonLuuDan;
-        heThongBaoDong = baoDong != null ? baoDong : FindFirstObjectByType<EnemyAlarmSystem>();
         if (banKinhNgheNo > 0f) banKinhTiengNo = banKinhNgheNo;
         daNo = false;
         daKhoiTao = true;
@@ -1322,7 +1291,6 @@ public class ThrownGrenadeProjectile : MonoBehaviour
     private void OnEnable()
     {
         daNo = false;
-        DamBaoGanHeThongBaoDong();
         if (!daKhoiTao)
         {
             boDemNgoiNo = Mathf.Max(0.05f, thoiGianNgoiNoMacDinh);
@@ -1363,12 +1331,6 @@ public class ThrownGrenadeProjectile : MonoBehaviour
         if (amThanhNo != null)
         {
             AudioSource.PlayClipAtPoint(amThanhNo, viTriNo, Mathf.Clamp01(amLuong));
-        }
-
-        DamBaoGanHeThongBaoDong();
-        if (heThongBaoDong != null && banKinhTiengNo > 0f)
-        {
-            heThongBaoDong.PhatBaoDongAmThanh(viTriNo, banKinhTiengNo, EnemyAlarmSystem.LoaiAmThanhBaoDong.TiengLuuDan, gocChuSoHuu);
         }
 
         if (scriptCamera != null && cuongDoRung > 0f)

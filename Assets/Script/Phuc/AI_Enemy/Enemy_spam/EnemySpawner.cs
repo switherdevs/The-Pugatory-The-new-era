@@ -85,7 +85,7 @@ public class EnemySpawner : MonoBehaviour
     [Tooltip("Chọn Layer của quái vật để quét chính xác và tối ưu hiệu năng.")]
     [SerializeField] private LayerMask enemyLayer = ~0;
 
-    [Tooltip("Nếu bật, chỉ đếm các đối tượng có gắn AI quái (MeleeEnemyAI, RangedEnemyAI) hoặc do Spawner sinh ra, tránh đếm nhầm tường/đồ vật.")]
+    [Tooltip("Nếu bật, chỉ đếm các đối tượng có gắn AI quái (EnemyAIBase, MeleeEnemyAI, RangedEnemyAI) hoặc do Spawner sinh ra, tránh đếm nhầm tường/đồ vật.")]
     [SerializeField] private bool filterOnlyValidEnemyComponents = true;
 
     [Tooltip("Chu kỳ quét lại số lượng quái và cập nhật UI (giây).")]
@@ -429,11 +429,8 @@ public class EnemySpawner : MonoBehaviour
         SpawnedEnemyTracker tracker = col.GetComponentInParent<SpawnedEnemyTracker>();
         if (tracker != null) return tracker.transform;
 
-        MeleeEnemyAI melee = col.GetComponentInParent<MeleeEnemyAI>();
-        if (melee != null) return melee.transform;
-
-        RangedEnemyAI ranged = col.GetComponentInParent<RangedEnemyAI>();
-        if (ranged != null) return ranged.transform;
+        EnemyAIBase aiBase = col.GetComponentInParent<EnemyAIBase>();
+        if (aiBase != null) return aiBase.transform;
 
         if (filterOnlyValidEnemyComponents)
         {
@@ -574,21 +571,12 @@ public class EnemySpawner : MonoBehaviour
             return;
         }
 
-        MeleeEnemyAI[] meleeAIs = enemyObject.GetComponentsInChildren<MeleeEnemyAI>(true);
-        for (int i = 0; i < meleeAIs.Length; i++)
+        EnemyAIBase[] enemyAIs = enemyObject.GetComponentsInChildren<EnemyAIBase>(true);
+        for (int i = 0; i < enemyAIs.Length; i++)
         {
-            if (meleeAIs[i] != null)
+            if (enemyAIs[i] != null)
             {
-                meleeAIs[i].ReceivePlayerAlert(playerTarget);
-            }
-        }
-
-        RangedEnemyAI[] rangedAIs = enemyObject.GetComponentsInChildren<RangedEnemyAI>(true);
-        for (int i = 0; i < rangedAIs.Length; i++)
-        {
-            if (rangedAIs[i] != null)
-            {
-                rangedAIs[i].ReceivePlayerAlert(playerTarget);
+                enemyAIs[i].SetTarget(playerTarget);
             }
         }
     }
@@ -601,7 +589,6 @@ public class EnemySpawner : MonoBehaviour
         Matrix4x4 prevMatrix = Gizmos.matrix;
         Gizmos.matrix = Matrix4x4.TRS(center, rot, Vector3.one);
 
-        // Vẽ khối hộp hình vuông quét quái (màu xanh ngọc bán trong suốt + khung viền)
         Gizmos.color = new Color(0f, 0.85f, 1f, 0.12f);
         Gizmos.DrawCube(Vector3.zero, scanBoxSize);
 

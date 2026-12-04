@@ -15,8 +15,7 @@ public class EnemyBodyStatusEffect : MonoBehaviour
     [SerializeField] private float gocNghiengKhiChoang = 24f;
 
     private NavMeshAgent dieuHuongNavMesh;
-    private RangedEnemyAI aiDanhXa;
-    private MeleeEnemyAI aiCanChien;
+    private EnemyAIBase[] enemyAIs;
     private HealthSystem heThongMau;
 
     private float tocDoNavMeshGoc;
@@ -35,8 +34,7 @@ public class EnemyBodyStatusEffect : MonoBehaviour
     private void Awake()
     {
         dieuHuongNavMesh = GetComponent<NavMeshAgent>();
-        aiDanhXa = GetComponent<RangedEnemyAI>();
-        aiCanChien = GetComponent<MeleeEnemyAI>();
+        enemyAIs = GetComponentsInChildren<EnemyAIBase>(true);
         heThongMau = GetComponent<HealthSystem>();
 
         if (gocModelHienThi == null)
@@ -89,16 +87,7 @@ public class EnemyBodyStatusEffect : MonoBehaviour
         thoiGianConLaiChoang = Mathf.Max(thoiGianConLaiChoang, thoiGianAnToan);
         dangBiChoang = true;
 
-        // Liên kết trực tiếp vào cơ chế choáng sẵn có của MeleeEnemyAI và RangedEnemyAI
-        if (aiCanChien != null && aiCanChien.isActiveAndEnabled)
-        {
-            aiCanChien.ApplyStun(thoiGianAnToan);
-        }
-
-        if (aiDanhXa != null && aiDanhXa.isActiveAndEnabled)
-        {
-            aiDanhXa.ApplyStun(thoiGianAnToan);
-        }
+        SetEnemyAIsEnabled(false);
 
         if (dieuHuongNavMesh != null && dieuHuongNavMesh.enabled && dieuHuongNavMesh.isOnNavMesh)
         {
@@ -109,18 +98,29 @@ public class EnemyBodyStatusEffect : MonoBehaviour
         CapNhatTocDoDiChuyen();
     }
 
-    public void ThongBaoAIKhiBiDanh(float satThuongThucTe, Transform keTanCong = null)
+    public void ThongBaoAIKhiBiDanh(Transform keTanCong = null)
     {
-        if (satThuongThucTe <= 0f) return;
+        if (keTanCong == null || enemyAIs == null) return;
 
-        if (aiCanChien != null && aiCanChien.isActiveAndEnabled)
+        for (int i = 0; i < enemyAIs.Length; i++)
         {
-            aiCanChien.OnHitByDamage(satThuongThucTe, keTanCong);
+            if (enemyAIs[i] != null)
+            {
+                enemyAIs[i].SetTarget(keTanCong);
+            }
         }
+    }
 
-        if (aiDanhXa != null && aiDanhXa.isActiveAndEnabled)
+    private void SetEnemyAIsEnabled(bool enabledState)
+    {
+        if (enemyAIs == null) return;
+
+        for (int i = 0; i < enemyAIs.Length; i++)
         {
-            aiDanhXa.OnHitByDamage(satThuongThucTe, keTanCong);
+            if (enemyAIs[i] != null)
+            {
+                enemyAIs[i].enabled = enabledState;
+            }
         }
     }
 
@@ -143,7 +143,6 @@ public class EnemyBodyStatusEffect : MonoBehaviour
         }
         else if (tocDoNavMeshGoc > 0.01f && !dieuHuongNavMesh.isStopped)
         {
-            // Trả về tốc độ chuẩn khi hết làm chậm nếu AI không tự ép tốc độ khác
             if (Mathf.Abs(dieuHuongNavMesh.speed - (tocDoNavMeshGoc * heSoTocDoHienTai)) < 0.05f)
             {
                 dieuHuongNavMesh.speed = tocDoNavMeshGoc;
@@ -181,6 +180,11 @@ public class EnemyBodyStatusEffect : MonoBehaviour
             if (thoiGianConLaiChoang <= 0f)
             {
                 dangBiChoang = false;
+                SetEnemyAIsEnabled(true);
+                if (dieuHuongNavMesh != null && dieuHuongNavMesh.enabled && dieuHuongNavMesh.isOnNavMesh)
+                {
+                    dieuHuongNavMesh.isStopped = false;
+                }
             }
         }
 

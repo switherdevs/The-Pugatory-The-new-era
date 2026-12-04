@@ -6,8 +6,6 @@ using UnityEngine.UI;
 using UnityEngine.Events;
 using UnityEngine.AI;
 
-// He thong Mau, Giap, Ragdoll va chim xuong dat khi chet cho Unity 6.
-// Da thay SendMessage("OnHitByDamage") bang C# Event de an toan kieu du lieu va tranh loi lech tham so.
 public class HealthSystem : MonoBehaviour
 {
     public enum LoaiDoiTuong
@@ -114,14 +112,11 @@ public class HealthSystem : MonoBehaviour
     [SerializeField] private GameObject hieuUngKhiChet;
 
     [Header("6. Sự kiện mở rộng (Events)")]
-    public UnityEvent<float, float> onMauThayDoi; // (mauHienTai, mauToiDa)
-    public UnityEvent<float, float> onGiapThayDoi; // (giapHienTai, giapToiDa)
+    public UnityEvent<float, float> onMauThayDoi;
+    public UnityEvent<float, float> onGiapThayDoi;
     public UnityEvent onTrungDon;
     public UnityEvent onChet;
 
-    // Event code dành cho AI (RangedEnemyAI, MeleeAI...):
-    // Tham số 1: satThuongVaoMau (lượng máu thực sự bị trừ sau giáp)
-    // Tham số 2: daChanBangGiap (true nếu đang có giáp năng lượng hấp thụ)
     public event Action<float, bool> onBiTrungDonChiTiet;
 
     private bool daChet = false;
@@ -132,6 +127,7 @@ public class HealthSystem : MonoBehaviour
     private NavMeshAgent navMeshAgent;
     private Animator animator;
     private CharacterController characterController;
+    private EnemyAIBase[] enemyAIs;
 
     public LoaiDoiTuong Phe => loaiDoiTuong;
     public float MauHienTai => mauHienTai;
@@ -181,6 +177,7 @@ public class HealthSystem : MonoBehaviour
         navMeshAgent = GetComponent<NavMeshAgent>();
         animator = GetComponentInChildren<Animator>();
         characterController = GetComponent<CharacterController>();
+        enemyAIs = GetComponentsInChildren<EnemyAIBase>(true);
 
         if (loaiDoiTuong == LoaiDoiTuong.NguoiChoi && gameOverController == null)
         {
@@ -200,18 +197,15 @@ public class HealthSystem : MonoBehaviour
         }
     }
 
-    // Ham chuan de dan / don danh / skill goi qua SendMessage("TakeDamage", amount).
     public void TakeDamage(float amount)
     {
         NhanSatThuong(amount);
     }
 
-    // Xu ly tru giap/mau va phat event cho AI (khong dung SendMessage de tranh loi tham so & boxing).
     public void NhanSatThuong(float satThuongGoc)
     {
         if (daChet || satThuongGoc <= 0f) return;
 
-        // Kiem tra thoi gian bat tu tam thoi sau khi trung don.
         if (thoiGianBatTuSauTrungDon > 0f && Time.time < thoiDiemTrungDonCuoi + thoiGianBatTuSauTrungDon)
         {
             return;
@@ -253,7 +247,6 @@ public class HealthSystem : MonoBehaviour
 
         mauHienTai = Mathf.Clamp(mauHienTai - satThuongVaoMau, 0f, mauToiDa);
 
-        // Thong bao cho AI qua event thay vi SendMessage.
         if (loaiDoiTuong == LoaiDoiTuong.QuaiVat)
         {
             onBiTrungDonChiTiet?.Invoke(satThuongVaoMau, daChanBangGiap);
@@ -339,6 +332,17 @@ public class HealthSystem : MonoBehaviour
 
         onChet?.Invoke();
 
+        if (enemyAIs != null)
+        {
+            for (int i = 0; i < enemyAIs.Length; i++)
+            {
+                if (enemyAIs[i] != null)
+                {
+                    enemyAIs[i].enabled = false;
+                }
+            }
+        }
+
         if (characterController != null)
         {
             characterController.enabled = false;
@@ -363,11 +367,9 @@ public class HealthSystem : MonoBehaviour
         for (int i = 0; i < cacScriptKhac.Length; i++)
         {
             MonoBehaviour mb = cacScriptKhac[i];
-            if (mb == null || mb == this || mb is GameOverController) continue;
+            if (mb == null || mb == this || mb is GameOverController || mb is EnemyAIBase) continue;
             string tenType = mb.GetType().Name.ToLowerInvariant();
             bool laScriptDieuKhien =
-                tenType.Contains("ai") ||
-                tenType.Contains("enemy") ||
                 tenType.Contains("attack") ||
                 tenType.Contains("controller") ||
                 tenType.Contains("movement") ||

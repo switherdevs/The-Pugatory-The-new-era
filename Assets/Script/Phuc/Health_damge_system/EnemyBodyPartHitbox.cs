@@ -78,15 +78,11 @@ public class EnemyBodyPartHitbox : MonoBehaviour
 
         if (boHieuUngTrangThai == null)
         {
-            boHieuUngTrangThai = GetComponentInParent<EnemyBodyStatusEffect>();
+            Transform goc = heThongMau != null ? heThongMau.transform : transform.root;
+            boHieuUngTrangThai = goc.GetComponent<EnemyBodyStatusEffect>();
             if (boHieuUngTrangThai == null)
             {
-                Transform goc = heThongMau != null ? heThongMau.transform : transform.root;
-                boHieuUngTrangThai = goc.GetComponent<EnemyBodyStatusEffect>();
-                if (boHieuUngTrangThai == null)
-                {
-                    boHieuUngTrangThai = goc.gameObject.AddComponent<EnemyBodyStatusEffect>();
-                }
+                boHieuUngTrangThai = goc.gameObject.AddComponent<EnemyBodyStatusEffect>();
             }
         }
     }
@@ -169,7 +165,7 @@ public class EnemyBodyPartHitbox : MonoBehaviour
 
         if (satThuongThucTe > 0f && boHieuUngTrangThai != null)
         {
-            boHieuUngTrangThai.ThongBaoAIKhiBiDanh(satThuongThucTe, keTanCong);
+            boHieuUngTrangThai.ThongBaoAIKhiBiDanh(keTanCong);
         }
 
         if (prefabHieuUngTrungVung != null)

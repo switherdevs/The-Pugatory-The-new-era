@@ -5,9 +5,9 @@ public class DamageDealer : MonoBehaviour
 {
     public enum PheGaySatThuong
     {
-        TuNguoiChoi, // Chỉ gây sát thương cho Quái vật
-        TuQuaiVat,   // Chỉ gây sát thương cho Người chơi
-        TatCa        // Gây sát thương cho cả hai (bẫy, nổ thùng xăng...)
+        TuNguoiChoi,
+        TuQuaiVat,
+        TatCa
     }
 
     [Header("Thiết lập Sát thương")]
@@ -181,21 +181,17 @@ public class DamageDealer : MonoBehaviour
         XuLyVaCham(collision.collider, diemCham, laVaChamLienTuc: true);
     }
 
-    private void ThongBaoNguonSatThuongChoAI(GameObject mucTieuObj, float satThuongThucTe)
+    private void ThongBaoNguonSatThuongChoAI(GameObject mucTieuObj)
     {
-        if (mucTieuObj == null || satThuongThucTe <= 0f) return;
-        Transform nguon = chuSoHuu != null ? chuSoHuu.root : null;
+        if (mucTieuObj == null || chuSoHuu == null) return;
 
-        MeleeEnemyAI melee = mucTieuObj.GetComponentInParent<MeleeEnemyAI>();
-        if (melee != null)
+        EnemyAIBase[] targetAIs = mucTieuObj.transform.root.GetComponentsInChildren<EnemyAIBase>(true);
+        for (int i = 0; i < targetAIs.Length; i++)
         {
-            melee.OnHitByDamage(satThuongThucTe, nguon);
-        }
-
-        RangedEnemyAI ranged = mucTieuObj.GetComponentInParent<RangedEnemyAI>();
-        if (ranged != null)
-        {
-            ranged.OnHitByDamage(satThuongThucTe, nguon);
+            if (targetAIs[i] != null)
+            {
+                targetAIs[i].SetTarget(chuSoHuu.root);
+            }
         }
     }
 
@@ -255,7 +251,7 @@ public class DamageDealer : MonoBehaviour
 
             if (vungHitbox != null)
             {
-                vungHitbox.NhanDan(satThuong, laDanGayChoang: false, diemVaCham);
+                vungHitbox.NhanDan(satThuong, laDanGayChoang: false, diemVaCham, chuSoHuu != null ? chuSoHuu.root : null);
                 float mauSau = heThongMau.MauHienTai;
                 satThuongHienThi = Mathf.Max(0f, mauTruoc - mauSau);
             }
@@ -266,7 +262,7 @@ public class DamageDealer : MonoBehaviour
                 satThuongHienThi = Mathf.Max(0f, mauTruoc - mauSau);
             }
 
-            ThongBaoNguonSatThuongChoAI(doiTuongVaCham, satThuongHienThi > 0f ? satThuongHienThi : satThuong);
+            ThongBaoNguonSatThuongChoAI(doiTuongVaCham);
             HienThiDamagePopupTaiCollider(heThongMau, colliderVaCham, satThuongHienThi, diemVaCham, trungDau);
             daGaySatThuong = true;
             thoiDiemTrungTheoMucTieu[targetId] = Time.time + thoiGianHoi;

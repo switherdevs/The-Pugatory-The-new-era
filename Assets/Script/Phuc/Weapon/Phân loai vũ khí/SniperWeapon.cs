@@ -50,7 +50,7 @@ public class SniperWeapon : MonoBehaviour
     [SerializeField] private Transform firePoint;
     [SerializeField] private GameObject muzzleFlashPrefab;
 
-    [Header("Audio Settings & Alarm Link")]
+    [Header("Audio Settings")]
     [SerializeField] private AudioClip shootAudioClip;
     [Range(0f, 1f)][SerializeField] private float shootVolume = 1.0f;
     [SerializeField] private float banKinhTiengSung = 36f;
@@ -61,7 +61,6 @@ public class SniperWeapon : MonoBehaviour
     [SerializeField] private AudioClip cockingAudioClip;
     [Range(0f, 1f)][SerializeField] private float cockingVolume = 0.45f;
 
-    [SerializeField] private EnemyAlarmSystem heThongBaoDong;
     [SerializeField] private bool hienThiVongTronAmThanh = true;
     [SerializeField] private Color mauVongTronTiengSung = new Color(1f, 0.35f, 0.1f, 0.9f);
     [SerializeField][Range(16, 128)] private int soDoanVongTron = 48;
@@ -116,14 +115,6 @@ public class SniperWeapon : MonoBehaviour
     public int MaxAmmo => maxAmmo;
     public int ReserveAmmo => reserveAmmo;
 
-    private void DamBaoGanHeThongBaoDong()
-    {
-        if (heThongBaoDong == null)
-        {
-            heThongBaoDong = FindFirstObjectByType<EnemyAlarmSystem>();
-        }
-    }
-
     private bool IsEquippedByPlayer()
     {
         if (!gameObject.activeInHierarchy || !enabled) return false;
@@ -143,7 +134,6 @@ public class SniperWeapon : MonoBehaviour
         {
             aimAndLeanRef = FindFirstObjectByType<PlayerAimAndLean>();
         }
-        DamBaoGanHeThongBaoDong();
     }
 
     private void SetWeaponMeshesVisible(bool visible)
@@ -192,11 +182,6 @@ public class SniperWeapon : MonoBehaviour
         }
     }
 
-    private void OnEnable()
-    {
-        DamBaoGanHeThongBaoDong();
-    }
-
     private void Start()
     {
         currentAmmo = maxAmmo;
@@ -209,8 +194,6 @@ public class SniperWeapon : MonoBehaviour
             targetFOV = normalFOV;
             cameraRecoilRef = mainCam.GetComponent<IronStormCamera>();
         }
-
-        DamBaoGanHeThongBaoDong();
 
         if (scopeUIObject != null)
         {
@@ -415,13 +398,6 @@ public class SniperWeapon : MonoBehaviour
         if (shootAudioSource != null && shootAudioClip != null)
         {
             shootAudioSource.PlayOneShot(shootAudioClip, shootVolume);
-        }
-
-        DamBaoGanHeThongBaoDong();
-        if (heThongBaoDong != null && banKinhTiengSung > 0f)
-        {
-            Vector3 viTriAmThanh = firePoint != null ? firePoint.position : transform.position;
-            heThongBaoDong.PhatBaoDongAmThanh(viTriAmThanh, banKinhTiengSung, EnemyAlarmSystem.LoaiAmThanhBaoDong.TiengSung, transform.root);
         }
 
         if (cameraRecoilRef != null)

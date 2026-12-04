@@ -58,7 +58,7 @@ public class SemiAutoWeapon : MonoBehaviour
     [SerializeField] private Transform firePoint;
     [SerializeField] private GameObject muzzleFlashPrefab;
 
-    [Header("Audio Settings & Alarm Link")]
+    [Header("Audio Settings")]
     [SerializeField] private AudioClip shootAudioClip;
     [Range(0f, 1f)]
     [SerializeField] private float shootVolume = 0.75f;
@@ -68,7 +68,6 @@ public class SemiAutoWeapon : MonoBehaviour
     [Range(0f, 1f)]
     [SerializeField] private float reloadVolume = 0.4f;
 
-    [SerializeField] private EnemyAlarmSystem heThongBaoDong;
     [SerializeField] private bool hienThiVongTronAmThanh = true;
     [SerializeField] private Color mauVongTronTiengSung = new Color(1f, 0.65f, 0.15f, 0.9f);
     [SerializeField][Range(16, 128)] private int soDoanVongTron = 48;
@@ -131,14 +130,6 @@ public class SemiAutoWeapon : MonoBehaviour
     public string FireModeLabel => "SEMI";
 
     private Transform ActiveGunTransform => gunTransform != null ? gunTransform : transform;
-
-    private void DamBaoGanHeThongBaoDong()
-    {
-        if (heThongBaoDong == null)
-        {
-            heThongBaoDong = FindFirstObjectByType<EnemyAlarmSystem>();
-        }
-    }
 
     private void CacheSetupScaleIfNeeded(bool force)
     {
@@ -250,7 +241,6 @@ public class SemiAutoWeapon : MonoBehaviour
         if (gunTransform == null) gunTransform = transform;
         if (firePoint == null) firePoint = ActiveGunTransform;
         if (weaponSwitcherRef == null) weaponSwitcherRef = GetComponentInParent<WeaponSwitcher>();
-        DamBaoGanHeThongBaoDong();
         if (aimAndLeanRef == null)
         {
             aimAndLeanRef = GetComponentInParent<PlayerAimAndLean>() ?? FindFirstObjectByType<PlayerAimAndLean>();
@@ -583,13 +573,6 @@ public class SemiAutoWeapon : MonoBehaviour
         if (audioSource != null && shootAudioClip != null)
         {
             audioSource.PlayOneShot(shootAudioClip, shootVolume);
-        }
-
-        DamBaoGanHeThongBaoDong();
-        if (heThongBaoDong != null && banKinhTiengSung > 0f)
-        {
-            Vector3 viTriAmThanh = firePoint != null ? firePoint.position : transform.position;
-            heThongBaoDong.PhatBaoDongAmThanh(viTriAmThanh, banKinhTiengSung, EnemyAlarmSystem.LoaiAmThanhBaoDong.TiengSung, transform.root);
         }
     }
 

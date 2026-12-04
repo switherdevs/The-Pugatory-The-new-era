@@ -44,7 +44,7 @@ public class Bullet : MonoBehaviour
     [Tooltip("Độ lệch ngẫu nhiên nhẹ để các số sát thương không đè khít nhau.")]
     [SerializeField] private float popupJitter = 0.15f;
 
-    [Header("Effects, Impact Audio & Alarm Link")]
+    [Header("Effects & Impact Audio")]
     [SerializeField] private GameObject bulletHolePrefab;
     [SerializeField] private GameObject dustEffectPrefab;
     [Tooltip("Khoảng cách bù trừ đẩy lỗ đạn lùi ra xa bề mặt để không bị chìm lấp.")]
@@ -54,7 +54,6 @@ public class Bullet : MonoBehaviour
     [Range(0f, 1f)]
     [SerializeField] private float impactVolume = 0.45f;
     [SerializeField] private float banKinhTiengVaCham = 7f;
-    [SerializeField] private EnemyAlarmSystem heThongBaoDong;
     [SerializeField] private bool hienThiVongTronAmThanh = true;
     [SerializeField] private Color mauVongTronVaCham = new Color(0.2f, 0.85f, 1f, 0.9f);
     [SerializeField][Range(16, 128)] private int soDoanVongTron = 48;
@@ -88,11 +87,6 @@ public class Bullet : MonoBehaviour
             bulletCollider.isTrigger = true;
         }
 
-        if (heThongBaoDong == null)
-        {
-            heThongBaoDong = FindFirstObjectByType<EnemyAlarmSystem>();
-        }
-
         moveDirection = transform.forward.sqrMagnitude > 0.0001f ? transform.forward.normalized : Vector3.forward;
         lastPosition = transform.position;
     }
@@ -103,11 +97,6 @@ public class Bullet : MonoBehaviour
         if (dealer != null)
         {
             dealer.enabled = false;
-        }
-
-        if (heThongBaoDong == null)
-        {
-            heThongBaoDong = FindFirstObjectByType<EnemyAlarmSystem>();
         }
 
         if (transform.forward.sqrMagnitude > 0.0001f)
@@ -381,15 +370,6 @@ public class Bullet : MonoBehaviour
         if (impactAudioClip != null)
         {
             AudioSource.PlayClipAtPoint(impactAudioClip, contactPoint, Mathf.Clamp01(impactVolume));
-        }
-
-        if (heThongBaoDong == null)
-        {
-            heThongBaoDong = FindFirstObjectByType<EnemyAlarmSystem>();
-        }
-        if (heThongBaoDong != null && banKinhTiengVaCham > 0f)
-        {
-            heThongBaoDong.PhatBaoDongAmThanh(contactPoint, banKinhTiengVaCham, EnemyAlarmSystem.LoaiAmThanhBaoDong.Khac, ownerRoot);
         }
 
         bool isGround = IsInGroundLayer(hitCollider.gameObject);
