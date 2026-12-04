@@ -12,6 +12,9 @@ public class MeleeEnemyAI : EnemyAIBase
     [Tooltip("Bán kính vùng gây sát thương khi vung đòn cận chiến (mét).")]
     [SerializeField] private float attackRadius = 1f;
 
+    [Tooltip("Sát thương mỗi cú đánh cận chiến.")]
+    [SerializeField] private float meleeDamage = 15f;
+
     [Tooltip("Điểm tâm vùng đánh cận chiến. Nếu để trống sẽ lấy phía trước mặt quái.")]
     [SerializeField] private Transform attackPoint;
 
@@ -22,12 +25,17 @@ public class MeleeEnemyAI : EnemyAIBase
     [Tooltip("Màu vẽ quả cầu vùng trúng đòn cận chiến.")]
     [SerializeField] private Color hitSphereColor = new Color(1f, 0.1f, 0.1f, 0.95f);
 
+    private readonly Collider[] meleeHitBuffer = new Collider[8];
     private float nextAttackTime;
 
     protected override bool IsInAttackRange()
     {
         if (playerTransform == null) return false;
-        return Vector3.Distance(transform.position, playerTransform.position) <= attackRange;
+        Vector3 a = transform.position;
+        Vector3 b = playerTransform.position;
+        a.y = 0f;
+        b.y = 0f;
+        return (b - a).sqrMagnitude <= attackRange * attackRange;
     }
 
     protected override void HandleCombatInAttackRange()
@@ -44,14 +52,24 @@ public class MeleeEnemyAI : EnemyAIBase
     private void PerformMeleeAttack()
     {
         Vector3 hitOrigin = attackPoint != null ? attackPoint.position : transform.position + transform.forward;
-        Collider[] hits = Physics.OverlapSphere(hitOrigin, attackRadius);
+        int hitCount = Physics.OverlapSphereNonAlloc(hitOrigin, attackRadius, meleeHitBuffer, ~0, QueryTriggerInteraction.Ignore);
 
-        for (int i = 0; i < hits.Length; i++)
+        for (int i = 0; i < hitCount; i++)
         {
-            if (hits[i].CompareTag(playerTag))
+            Collider col = meleeHitBuffer[i];
+            if (col == null) continue;
+            if (col.transform.root == transform.root) continue;
+
+            bool isPlayer = (!string.IsNullOrEmpty(playerTag) && col.CompareTag(playerTag)) ||
+                            (playerTransform != null && col.transform.root == playerTransform.root);
+
+            if (isPlayer)
             {
-                // Gọi hàm nhận sát thương của Player tại đây
-                // hits[i].GetComponent<PlayerHealth>()?.TakeDamage(10);
+                HealthSystem playerHealth = col.GetComponentInParent<HealthSystem>();
+                if (playerHealth != null && !playerHealth.DaChet)
+                {
+                    playerHealth.NhanSatThuong(meleeDamage);
+                }
                 break;
             }
         }

@@ -1,64 +1,21 @@
 using UnityEngine;
 using UnityEngine.AI;
 
-public sealed class EnemyTagSelectorAttribute : PropertyAttribute { }
-public sealed class EnemyLayerSelectorAttribute : PropertyAttribute { }
-
-#if UNITY_EDITOR
-[UnityEditor.CustomPropertyDrawer(typeof(EnemyTagSelectorAttribute))]
-public sealed class EnemyTagSelectorDrawer : UnityEditor.PropertyDrawer
-{
-    public override void OnGUI(Rect position, UnityEditor.SerializedProperty property, GUIContent label)
-    {
-        if (property.propertyType != UnityEditor.SerializedPropertyType.String)
-        {
-            UnityEditor.EditorGUI.PropertyField(position, property, label);
-            return;
-        }
-
-        UnityEditor.EditorGUI.BeginProperty(position, label, property);
-        string currentTag = string.IsNullOrEmpty(property.stringValue) ? "Untagged" : property.stringValue;
-        GUIContent fieldLabel = new GUIContent(label.text, label.tooltip);
-        string selectedTag = UnityEditor.EditorGUI.TagField(position, fieldLabel, currentTag);
-        property.stringValue = selectedTag;
-        UnityEditor.EditorGUI.EndProperty();
-    }
-}
-
-[UnityEditor.CustomPropertyDrawer(typeof(EnemyLayerSelectorAttribute))]
-public sealed class EnemyLayerSelectorDrawer : UnityEditor.PropertyDrawer
-{
-    public override void OnGUI(Rect position, UnityEditor.SerializedProperty property, GUIContent label)
-    {
-        if (property.propertyType != UnityEditor.SerializedPropertyType.Integer)
-        {
-            UnityEditor.EditorGUI.PropertyField(position, property, label);
-            return;
-        }
-
-        UnityEditor.EditorGUI.BeginProperty(position, label, property);
-        int currentLayer = Mathf.Clamp(property.intValue, 0, 31);
-        GUIContent fieldLabel = new GUIContent(label.text, label.tooltip);
-        property.intValue = UnityEditor.EditorGUI.LayerField(position, fieldLabel, currentLayer);
-        UnityEditor.EditorGUI.EndProperty();
-    }
-}
-#endif
-
 [RequireComponent(typeof(Rigidbody))]
+[RequireComponent(typeof(NavMeshAgent))]
 public abstract class EnemyAIBase : MonoBehaviour
 {
     public enum EnemyState
     {
         Patrol,
+        Idle,
         Chase,
-        Attack,
-        Idle
+        Attack
     }
 
     [Header("Target & Vision")]
     [Tooltip("Tag của đối tượng Player để quái nhận diện mục tiêu.")]
-    [EnemyTagSelector] public string playerTag = "Player";
+    public string playerTag = "Player";
 
     [Tooltip("Điểm gốc xoay vùng nhìn của quái (ví dụ đầu hoặc mắt). Nếu để trống sẽ lấy chính GameObject này.")]
     [SerializeField] protected GameObject visionPivot;
@@ -67,61 +24,52 @@ public abstract class EnemyAIBase : MonoBehaviour
     [SerializeField] protected float viewRadius = 15f;
 
     [Tooltip("Góc quét tầm nhìn theo chiều ngang của quái (độ, tối đa 360).")]
-    [Range(0, 360)]
+    [Range(0f, 360f)]
     [SerializeField] protected float viewAngle = 110f;
 
     [Tooltip("Tốc độ xoay vùng nhìn hướng về phía Player.")]
     [SerializeField] protected float visionRotateSpeed = 8f;
 
     [Tooltip("Tốc độ xoay thân quái theo hướng di chuyển hoặc hướng mục tiêu.")]
-    [SerializeField] protected float bodyRotateSpeed = 5f;
+    [SerializeField] protected float bodyRotateSpeed = 8f;
 
     [Header("Obstacle, Ground & Allies")]
     [Tooltip("Tag của tường hoặc vật cản để nhận diện chướng ngại vật khi quét.")]
-    [EnemyTagSelector] public string wallTag = "Wall";
+    public string wallTag = "Wall";
 
-    [Tooltip("Layer của mặt đất để kiểm tra chạm đất và mép vực (tránh té vực).")]
-    [EnemyLayerSelector][SerializeField] protected int groundLayer = 0;
+    [Tooltip("LayerMask của mặt đất để kiểm tra chạm đất và rơi xuống NavMesh.")]
+    [SerializeField] protected LayerMask groundLayerMask;
 
-    [Tooltip("Layer của đồng đội quái để tách/né nhau, không chen lấn hoặc kẹt vào nhau.")]
-    [EnemyLayerSelector][SerializeField] protected int enemyLayer = 0;
+    [Tooltip("LayerMask của đồng đội quái để tách/né nhau, không chen lấn hoặc kẹt vào nhau.")]
+    [SerializeField] protected LayerMask enemyLayerMask;
 
-    [Tooltip("LayerMask các vật cản đứng/tường chặn tầm nhìn và né tường. KHÔNG tick Ground Layer vào đây.")]
+    [Tooltip("LayerMask các vật cản đứng/tường chặn tầm nhìn. KHÔNG tick Ground Layer vào đây.")]
     [SerializeField] protected LayerMask obstacleMask;
 
-    [Tooltip("Khoảng cách quét phía trước để phát hiện tường/vật cản cần né (mét).")]
+    [Tooltip("Khoảng cách quét phía trước để phát hiện tường/vật cản (mét).")]
     [SerializeField] protected float wallDetectDistance = 2.5f;
-
-    [Tooltip("Lực đẩy/độ ưu tiên trượt ngang khỏi tường khi phát hiện vật cản.")]
-    [SerializeField] protected float wallAvoidForce = 2.5f;
 
     [Tooltip("Bán kính quét các quái đồng đội xung quanh để tách hướng di chuyển.")]
     [SerializeField] protected float allyAvoidRadius = 1.6f;
 
-    [Tooltip("Lực né đồng đội cùng Enemy Layer.")]
-    [SerializeField] protected float allyAvoidForce = 2.2f;
+    [Tooltip("Lực đẩy nhẹ bổ sung khi có đồng đội đứng sát trên NavMesh.")]
+    [SerializeField] protected float allyAvoidForce = 1.5f;
 
-    [Header("Edge & Chase Nav Jump")]
-    [Tooltip("Bật chống té vực: không bước sang chỗ thiếu mặt đất thuộc Ground Layer bên dưới.")]
-    [SerializeField] protected bool preventFallingOffCliff = true;
+    [Header("NavMesh & Spawn Drop Settings")]
+    [Tooltip("Bán kính tối đa tìm điểm NavMesh gần nhất khi rơi đáp đất hoặc khi tiếp đất sau cú nhảy.")]
+    [SerializeField] protected float navSnapSearchRadius = 3.5f;
 
-    [Tooltip("Khoảng cách dò mặt đất phía trước tính từ thân quái (mét).")]
-    [SerializeField] protected float edgeCheckDistance = 1.1f;
+    [Tooltip("Thời gian tối đa chờ rơi lúc mới vào game trước khi tự bật/snap lên NavMesh (giây).")]
+    [SerializeField] protected float maxSpawnDropWaitTime = 1.0f;
 
-    [Tooltip("Chiều sâu tối đa dò tìm Ground Layer phía dưới để tránh vực sâu (mét).")]
-    [SerializeField] protected float maxDropCheckHeight = 3.5f;
+    [Tooltip("Gia tốc di chuyển của NavMeshAgent (m/s²).")]
+    [SerializeField] protected float agentAcceleration = 28f;
 
-    [Tooltip("Ngưỡng độ cao vật cản phía trước để quái nhảy vượt khi đang rượt (mét).")]
-    [SerializeField] protected float navStepJumpThreshold = 1.1f;
+    [Tooltip("Tốc độ xoay tối đa của NavMeshAgent (độ/giây).")]
+    [SerializeField] protected float agentAngularSpeed = 480f;
 
-    [Tooltip("Khoảng cách dò bậc thềm/vật cản phía trước khi đang rượt (mét).")]
-    [SerializeField] protected float navJumpProbeDistance = 1.2f;
-
-    [Tooltip("Vận tốc nhảy thẳng đứng khi vượt bậc thềm/vật cản lúc đang rượt (m/s).")]
-    [SerializeField] protected float jumpSpeed = 7.5f;
-
-    [Tooltip("Thời gian hồi giữa hai lần nhảy khi đang rượt (giây).")]
-    [SerializeField] protected float jumpCooldown = 1.5f;
+    [Tooltip("Mức độ tránh vật cản/đồng đội của NavMeshAgent.")]
+    [SerializeField] protected ObstacleAvoidanceType avoidanceQuality = ObstacleAvoidanceType.HighQualityObstacleAvoidance;
 
     [Header("Movement & Spacing")]
     [Tooltip("Tốc độ di chuyển cơ bản của quái (m/s).")]
@@ -159,13 +107,13 @@ public abstract class EnemyAIBase : MonoBehaviour
     [SerializeField] protected float searchRadius = 4.5f;
 
     [Header("Gizmos Settings")]
-    [Tooltip("Bật/tắt vẽ Gizmos tầm nhìn, quét tường, né đồng đội, kiểm tra mép và vùng tuần tra trong Scene.")]
+    [Tooltip("Bật/tắt vẽ Gizmos tầm nhìn, vùng tuần tra và khoảng cách giữ mục tiêu trong Scene.")]
     [SerializeField] protected bool showGizmos = true;
 
     [Tooltip("Màu vẽ vùng nhìn của quái.")]
     [SerializeField] protected Color visionColor = new Color(1f, 0.85f, 0.1f, 0.9f);
 
-    [Tooltip("Màu vẽ tia và vòng quét tránh tường phía trước.")]
+    [Tooltip("Màu vẽ tia quét tầm nhìn/vật cản.")]
     [SerializeField] protected Color wallScanColor = new Color(0.2f, 0.85f, 1f, 0.9f);
 
     [Tooltip("Màu vẽ vòng khoảng cách lý tưởng giữ với mục tiêu.")]
@@ -174,18 +122,20 @@ public abstract class EnemyAIBase : MonoBehaviour
     [Tooltip("Màu vẽ vòng bán kính tuần tra.")]
     [SerializeField] protected Color patrolRangeColor = new Color(0.45f, 0.75f, 1f, 0.65f);
 
-    [Tooltip("Màu vẽ vùng quét né đồng đội và kiểm tra mép đất.")]
+    [Tooltip("Màu vẽ vùng quét né đồng đội.")]
     [SerializeField] protected Color navSafetyColor = new Color(1f, 0.55f, 0.15f, 0.85f);
 
     protected Rigidbody rb;
+    protected NavMeshAgent agent;
     protected Transform playerTransform;
     protected bool isPlayerInSight;
     protected EnemyState currentState = EnemyState.Patrol;
 
+    private EnemyAlarmSystem alarmSystem;
+    private EnemyJumpMover jumpMover;
     private float stateTimer;
     private float searchRepickTimer;
-    private float nextJumpTime;
-    private bool pendingJump;
+    private float spawnElapsedTimer;
     private Vector3 patrolAnchorPos;
     private bool hasPatrolAnchor;
     private Vector3 currentPatrolDest;
@@ -194,21 +144,89 @@ public abstract class EnemyAIBase : MonoBehaviour
     private Vector3 currentSearchDest;
     private bool hasPatrolDest;
     private bool isSearchingAfterLost;
-    private Vector3 desiredHorizontalVelocity;
-    private readonly RaycastHit[] hitBuffer = new RaycastHit[6];
+    private Vector3 desiredMoveDirectionFlat;
+    private bool hasLandedFromSpawnDrop;
+    private bool manualAgentSuspendedForJump;
     private readonly Collider[] allyBuffer = new Collider[8];
-    private NavMeshPath cachedPath;
+    private readonly RaycastHit[] groundProbeHits = new RaycastHit[8];
+
+    private float externalSpeedMultiplier = 1f;
+    private bool isStunned;
+
+    private bool hasAlertDestination;
+    private Vector3 alertDestination;
+    private float alertHoldTimer;
+    private bool alertUseChaseSpeed;
+
+    private float woundedHoldTimer;
 
     public EnemyState CurrentState => currentState;
+    public Transform PlayerTransform => playerTransform;
+    public LayerMask GroundLayerMask => groundLayerMask;
+    public LayerMask EnemyLayerMask => enemyLayerMask;
+    public Vector3 DesiredMoveDirectionFlat => desiredMoveDirectionFlat;
+    public bool HasLandedFromSpawnDrop => hasLandedFromSpawnDrop;
+    public bool IsInPursuitState => currentState == EnemyState.Chase || currentState == EnemyState.Attack;
 
     private static bool IsValidWorldPoint(Vector3 p)
     {
-        if (float.IsNaN(p.x) || float.IsNaN(p.y) || float.IsNaN(p.z) ||
-            float.IsInfinity(p.x) || float.IsInfinity(p.y) || float.IsInfinity(p.z))
+        return !(float.IsNaN(p.x) || float.IsNaN(p.y) || float.IsNaN(p.z) ||
+                 float.IsInfinity(p.x) || float.IsInfinity(p.y) || float.IsInfinity(p.z));
+    }
+
+    public int GetEffectiveObstacleMask()
+    {
+        return obstacleMask.value & ~groundLayerMask.value;
+    }
+
+    public bool IsGroundedOnGroundMask()
+    {
+        return IsGrounded();
+    }
+
+    public bool CanRequestPursuitJump()
+    {
+        if (!enabled || isStunned || !hasLandedFromSpawnDrop) return false;
+        if (currentState != EnemyState.Chase) return false;
+        if (playerTransform == null) return false;
+        return IsGrounded();
+    }
+
+    public void DetachAgentForPhysicsJump()
+    {
+        manualAgentSuspendedForJump = true;
+        if (agent != null && agent.enabled)
         {
-            return false;
+            agent.isStopped = true;
+            agent.enabled = false;
         }
-        return new Vector2(p.x, p.z).sqrMagnitude > 2.25f;
+        if (rb != null)
+        {
+            rb.isKinematic = false;
+            rb.useGravity = true;
+        }
+    }
+
+    public void ReattachAgentToNavMeshSmoothly()
+    {
+        manualAgentSuspendedForJump = false;
+        if (!hasLandedFromSpawnDrop || agent == null) return;
+
+        float searchRadius = Mathf.Max(1.5f, navSnapSearchRadius);
+        if (NavMesh.SamplePosition(transform.position, out NavMeshHit hit, searchRadius, NavMesh.AllAreas) &&
+            IsValidWorldPoint(hit.position))
+        {
+            if (rb != null)
+            {
+                rb.linearVelocity = Vector3.zero;
+                rb.isKinematic = true;
+                rb.useGravity = false;
+            }
+            ConfigureAgentDefaults();
+            agent.enabled = true;
+            agent.Warp(hit.position);
+            agent.isStopped = false;
+        }
     }
 
     private Vector3 GetSafeSearchAnchor()
@@ -228,11 +246,237 @@ public abstract class EnemyAIBase : MonoBehaviour
         return transform.position;
     }
 
+    private bool HasSolidSurfaceBelow(float maxDist)
+    {
+        Vector3 checkPos = transform.position + Vector3.up * 0.25f;
+        if (groundLayerMask.value != 0 &&
+            Physics.Raycast(checkPos, Vector3.down, maxDist, groundLayerMask.value, QueryTriggerInteraction.Ignore))
+        {
+            return true;
+        }
+
+        int hitCount = Physics.RaycastNonAlloc(checkPos, Vector3.down, groundProbeHits, maxDist, ~0, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < hitCount; i++)
+        {
+            Collider col = groundProbeHits[i].collider;
+            if (col == null || col.isTrigger) continue;
+            if (col.transform.root == transform.root) continue;
+            return true;
+        }
+
+        return false;
+    }
+
     private bool IsGrounded()
     {
-        int groundMask = 1 << groundLayer;
-        Vector3 checkPos = transform.position + Vector3.up * 0.15f;
-        return Physics.Raycast(checkPos, Vector3.down, 0.35f, groundMask);
+        if (HasSolidSurfaceBelow(0.65f))
+        {
+            return true;
+        }
+        return agent != null && agent.enabled && agent.isOnNavMesh;
+    }
+
+    private void ConfigureAgentDefaults()
+    {
+        if (agent == null) return;
+        agent.updatePosition = true;
+        agent.updateRotation = false;
+        agent.acceleration = Mathf.Max(4f, agentAcceleration);
+        agent.angularSpeed = Mathf.Max(90f, agentAngularSpeed);
+        agent.obstacleAvoidanceType = avoidanceQuality;
+        agent.stoppingDistance = Mathf.Max(0.1f, waypointReachDistance * 0.5f);
+    }
+
+    private void UpdateSpawnDropAndNavMeshActivation()
+    {
+        spawnElapsedTimer += Time.deltaTime;
+
+        if (hasLandedFromSpawnDrop)
+        {
+            if (!manualAgentSuspendedForJump && agent != null && !agent.enabled && IsGrounded())
+            {
+                ReattachAgentToNavMeshSmoothly();
+            }
+            return;
+        }
+
+        bool touchedGround = HasSolidSurfaceBelow(0.75f);
+        bool timedOutNearNavMesh = spawnElapsedTimer >= Mathf.Max(0.25f, maxSpawnDropWaitTime);
+
+        if (touchedGround || timedOutNearNavMesh)
+        {
+            if (NavMesh.SamplePosition(transform.position, out NavMeshHit navHit, Mathf.Max(2.0f, navSnapSearchRadius), NavMesh.AllAreas) &&
+                IsValidWorldPoint(navHit.position))
+            {
+                hasLandedFromSpawnDrop = true;
+                if (!hasPatrolAnchor)
+                {
+                    patrolAnchorPos = navHit.position;
+                    hasPatrolAnchor = true;
+                }
+                ReattachAgentToNavMeshSmoothly();
+                PickNextPatrolDestination();
+                return;
+            }
+        }
+
+        if (rb != null)
+        {
+            rb.isKinematic = false;
+            rb.useGravity = true;
+        }
+        if (agent != null && agent.enabled)
+        {
+            agent.enabled = false;
+        }
+    }
+
+    private void StopNavAgentMovement()
+    {
+        desiredMoveDirectionFlat = Vector3.zero;
+        if (agent != null && agent.enabled && agent.isOnNavMesh)
+        {
+            agent.isStopped = true;
+            agent.velocity = Vector3.zero;
+        }
+    }
+
+    private void DriveAgentToward(Vector3 worldTargetPos, float speed)
+    {
+        if (!IsValidWorldPoint(worldTargetPos)) return;
+
+        float finalSpeed = Mathf.Max(0f, speed) * externalSpeedMultiplier;
+
+        if (agent != null && agent.enabled && agent.isOnNavMesh)
+        {
+            Vector3 dest = worldTargetPos;
+            if (NavMesh.SamplePosition(worldTargetPos, out NavMeshHit hit, 2.5f, NavMesh.AllAreas) && IsValidWorldPoint(hit.position))
+            {
+                dest = hit.position;
+            }
+
+            agent.isStopped = false;
+            agent.speed = finalSpeed;
+            agent.acceleration = Mathf.Max(4f, agentAcceleration);
+            agent.angularSpeed = Mathf.Max(90f, agentAngularSpeed);
+            agent.SetDestination(dest);
+
+            Vector3 steerDir = agent.desiredVelocity;
+            steerDir.y = 0f;
+            if (steerDir.sqrMagnitude < 0.0025f && agent.hasPath && agent.path.corners.Length >= 2)
+            {
+                Vector3 cornerDelta = agent.path.corners[1] - transform.position;
+                cornerDelta.y = 0f;
+                if (cornerDelta.sqrMagnitude > 0.01f)
+                {
+                    steerDir = cornerDelta;
+                }
+            }
+            if (steerDir.sqrMagnitude < 0.0025f)
+            {
+                Vector3 directDelta = dest - transform.position;
+                directDelta.y = 0f;
+                if (directDelta.sqrMagnitude > 0.01f)
+                {
+                    steerDir = directDelta;
+                }
+            }
+
+            if (steerDir.sqrMagnitude > 0.0001f)
+            {
+                steerDir = ApplyAllySeparationOnNavMesh(steerDir.normalized);
+                desiredMoveDirectionFlat = steerDir;
+                Quaternion bodyRot = Quaternion.LookRotation(steerDir);
+                transform.rotation = Quaternion.Slerp(transform.rotation, bodyRot, bodyRotateSpeed * Time.deltaTime);
+            }
+            return;
+        }
+
+        Vector3 fallbackDelta = worldTargetPos - transform.position;
+        fallbackDelta.y = 0f;
+        if (fallbackDelta.sqrMagnitude > 0.001f)
+        {
+            Vector3 flatDir = fallbackDelta.normalized;
+            desiredMoveDirectionFlat = flatDir;
+            Quaternion bodyRot = Quaternion.LookRotation(flatDir);
+            transform.rotation = Quaternion.Slerp(transform.rotation, bodyRot, bodyRotateSpeed * Time.deltaTime);
+            if (rb != null && !rb.isKinematic)
+            {
+                Vector3 vel = rb.linearVelocity;
+                vel.x = flatDir.x * finalSpeed;
+                vel.z = flatDir.z * finalSpeed;
+                rb.linearVelocity = vel;
+            }
+        }
+    }
+
+    private Vector3 ApplyAllySeparationOnNavMesh(Vector3 moveDir)
+    {
+        if (allyAvoidRadius <= 0.01f || allyAvoidForce <= 0.001f || enemyLayerMask.value == 0) return moveDir;
+
+        int count = Physics.OverlapSphereNonAlloc(transform.position, allyAvoidRadius, allyBuffer, enemyLayerMask.value, QueryTriggerInteraction.Ignore);
+        Vector3 push = Vector3.zero;
+
+        for (int i = 0; i < count; i++)
+        {
+            Collider col = allyBuffer[i];
+            if (col == null || col.transform.root == transform.root) continue;
+
+            Vector3 away = transform.position - col.transform.position;
+            away.y = 0f;
+            float dist = away.magnitude;
+            if (dist > 0.0001f && dist < allyAvoidRadius)
+            {
+                push += away.normalized * (1f - dist / allyAvoidRadius);
+            }
+        }
+
+        if (push.sqrMagnitude > 0.0001f)
+        {
+            Vector3 combined = moveDir + push.normalized * (allyAvoidForce * 0.25f);
+            if (combined.sqrMagnitude > 0.0001f)
+            {
+                return combined.normalized;
+            }
+        }
+
+        return moveDir;
+    }
+
+    public void SetExternalSpeedMultiplier(float multiplier)
+    {
+        externalSpeedMultiplier = Mathf.Clamp(multiplier, 0.05f, 2f);
+    }
+
+    public void SetStunState(bool stunned)
+    {
+        isStunned = stunned;
+        if (isStunned)
+        {
+            StopNavAgentMovement();
+        }
+    }
+
+    public void HoldPositionForWounded(float duration)
+    {
+        if (IsInPursuitState) return;
+        woundedHoldTimer = Mathf.Max(woundedHoldTimer, Mathf.Max(0.1f, duration));
+        hasAlertDestination = false;
+        alertHoldTimer = 0f;
+        SwitchState(EnemyState.Idle);
+    }
+
+    public void InvestigateAlertLocation(Vector3 worldPos, float holdAtDestinationDuration, bool chaseSpeed = true)
+    {
+        if (IsInPursuitState || !IsValidWorldPoint(worldPos)) return;
+
+        woundedHoldTimer = 0f;
+        alertDestination = worldPos;
+        hasAlertDestination = true;
+        alertHoldTimer = Mathf.Max(0f, holdAtDestinationDuration);
+        alertUseChaseSpeed = chaseSpeed;
+        isSearchingAfterLost = false;
+        SwitchState(EnemyState.Patrol);
     }
 
     public virtual void SetTarget(Transform target)
@@ -242,31 +486,42 @@ public abstract class EnemyAIBase : MonoBehaviour
         lastKnownPlayerPos = target.position;
         hasLastKnownPlayerPos = true;
         isSearchingAfterLost = false;
+        hasAlertDestination = false;
+        alertHoldTimer = 0f;
+        woundedHoldTimer = 0f;
         SwitchState(EnemyState.Chase);
     }
 
     protected virtual void Awake()
     {
         rb = GetComponent<Rigidbody>();
-        rb.isKinematic = false;
-        rb.useGravity = true;
-        rb.constraints = RigidbodyConstraints.FreezeRotation;
+        agent = GetComponent<NavMeshAgent>();
 
-        if (TryGetComponent<NavMeshAgent>(out NavMeshAgent agent))
+        alarmSystem = GetComponent<EnemyAlarmSystem>();
+        if (alarmSystem == null)
         {
-            agent.enabled = false;
+            alarmSystem = GetComponentInParent<EnemyAlarmSystem>();
+        }
+
+        jumpMover = GetComponent<EnemyJumpMover>();
+        if (jumpMover == null)
+        {
+            jumpMover = GetComponentInParent<EnemyJumpMover>();
         }
 
         if (visionPivot == null) visionPivot = gameObject;
-        cachedPath = new NavMeshPath();
-        TryCapturePatrolAnchor();
+        ConfigureAgentDefaults();
+
+        if (IsValidWorldPoint(transform.position))
+        {
+            patrolAnchorPos = transform.position;
+            hasPatrolAnchor = true;
+        }
     }
 
     protected virtual void Start()
     {
-        TryCapturePatrolAnchor();
-
-        if (playerTransform == null)
+        if (playerTransform == null && !string.IsNullOrEmpty(playerTag))
         {
             GameObject playerObj = GameObject.FindGameObjectWithTag(playerTag);
             if (playerObj != null && IsValidWorldPoint(playerObj.transform.position))
@@ -281,32 +536,43 @@ public abstract class EnemyAIBase : MonoBehaviour
         PickNextPatrolDestination();
     }
 
-    private void TryCapturePatrolAnchor()
-    {
-        if (!hasPatrolAnchor && IsValidWorldPoint(transform.position))
-        {
-            patrolAnchorPos = transform.position;
-            hasPatrolAnchor = true;
-        }
-    }
-
     protected virtual void Update()
     {
-        TryCapturePatrolAnchor();
-        desiredHorizontalVelocity = Vector3.zero;
+        UpdateSpawnDropAndNavMeshActivation();
+
+        if (isStunned || !hasLandedFromSpawnDrop)
+        {
+            desiredMoveDirectionFlat = Vector3.zero;
+            return;
+        }
+
+        if (jumpMover != null && jumpMover.IsBusyJumping)
+        {
+            return;
+        }
 
         bool canSeePlayer = playerTransform != null && IsValidWorldPoint(playerTransform.position) && CheckVision();
         isPlayerInSight = canSeePlayer;
 
         if (canSeePlayer)
         {
+            bool wasNotPursuing = !IsInPursuitState;
+
             lastKnownPlayerPos = playerTransform.position;
             hasLastKnownPlayerPos = true;
             isSearchingAfterLost = false;
+            hasAlertDestination = false;
+            alertHoldTimer = 0f;
+            woundedHoldTimer = 0f;
 
             if (currentState == EnemyState.Patrol || currentState == EnemyState.Idle)
             {
                 SwitchState(EnemyState.Chase);
+            }
+
+            if (wasNotPursuing && alarmSystem != null)
+            {
+                alarmSystem.TriggerPlayerSpottedAlert(playerTransform);
             }
         }
         else if (currentState == EnemyState.Chase || currentState == EnemyState.Attack)
@@ -344,18 +610,6 @@ public abstract class EnemyAIBase : MonoBehaviour
 
     protected virtual void FixedUpdate()
     {
-        if (rb == null) return;
-
-        Vector3 vel = rb.linearVelocity;
-        if (pendingJump)
-        {
-            vel.y = jumpSpeed;
-            pendingJump = false;
-        }
-
-        vel.x = desiredHorizontalVelocity.x;
-        vel.z = desiredHorizontalVelocity.z;
-        rb.linearVelocity = vel;
     }
 
     protected void SwitchState(EnemyState nextState)
@@ -365,18 +619,46 @@ public abstract class EnemyAIBase : MonoBehaviour
 
         if (nextState == EnemyState.Idle)
         {
+            StopNavAgentMovement();
             stateTimer = Mathf.Max(0.1f, idleAfterPatrolDuration);
             hasPatrolDest = false;
         }
         else if (nextState == EnemyState.Patrol)
         {
             isSearchingAfterLost = false;
-            PickNextPatrolDestination();
+            if (!hasAlertDestination)
+            {
+                PickNextPatrolDestination();
+            }
         }
     }
 
     private void UpdatePatrolState()
     {
+        if (hasAlertDestination && IsValidWorldPoint(alertDestination))
+        {
+            Vector3 toAlert = alertDestination - transform.position;
+            toAlert.y = 0f;
+
+            if (toAlert.magnitude <= waypointReachDistance)
+            {
+                StopNavAgentMovement();
+                if (alertHoldTimer > 0f)
+                {
+                    alertHoldTimer -= Time.deltaTime;
+                    return;
+                }
+
+                hasAlertDestination = false;
+                SwitchState(EnemyState.Idle);
+                return;
+            }
+
+            float spd = alertUseChaseSpeed ? moveSpeed * chaseSpeedMultiplier : moveSpeed * patrolSpeedMultiplier;
+            DriveAgentToward(alertDestination, spd);
+            return;
+        }
+
         if (!hasPatrolDest || !IsValidWorldPoint(currentPatrolDest))
         {
             PickNextPatrolDestination();
@@ -387,18 +669,29 @@ public abstract class EnemyAIBase : MonoBehaviour
 
         if (toDest.magnitude <= waypointReachDistance)
         {
+            StopNavAgentMovement();
             SwitchState(EnemyState.Idle);
             return;
         }
 
-        if (toDest.sqrMagnitude > 0.01f)
-        {
-            MoveAlongHorizontalDirection(toDest.normalized, moveSpeed * patrolSpeedMultiplier, allowChaseNavJump: false);
-        }
+        DriveAgentToward(currentPatrolDest, moveSpeed * patrolSpeedMultiplier);
     }
 
     private void UpdateIdleState()
     {
+        StopNavAgentMovement();
+
+        if (woundedHoldTimer > 0f)
+        {
+            woundedHoldTimer -= Time.deltaTime;
+            if (woundedHoldTimer <= 0f)
+            {
+                woundedHoldTimer = 0f;
+                SwitchState(EnemyState.Patrol);
+            }
+            return;
+        }
+
         stateTimer -= Time.deltaTime;
         if (stateTimer <= 0f)
         {
@@ -414,16 +707,13 @@ public abstract class EnemyAIBase : MonoBehaviour
 
             if (IsInAttackRange())
             {
+                StopNavAgentMovement();
                 SwitchState(EnemyState.Attack);
                 HandleCombatInAttackRange();
                 return;
             }
 
-            Vector3 steerDir = ComputeNavSteeredDirection(playerTransform.position);
-            if (steerDir.sqrMagnitude > 0.01f)
-            {
-                MoveAlongHorizontalDirection(steerDir, moveSpeed * chaseSpeedMultiplier, allowChaseNavJump: true);
-            }
+            DriveAgentToward(playerTransform.position, moveSpeed * chaseSpeedMultiplier);
             return;
         }
 
@@ -450,40 +740,12 @@ public abstract class EnemyAIBase : MonoBehaviour
 
         if (toSearch.sqrMagnitude > 0.01f)
         {
-            MoveAlongHorizontalDirection(toSearch.normalized, moveSpeed * patrolSpeedMultiplier, allowChaseNavJump: false);
+            DriveAgentToward(currentSearchDest, moveSpeed * patrolSpeedMultiplier);
         }
-    }
-
-    private Vector3 ComputeNavSteeredDirection(Vector3 targetWorldPos)
-    {
-        if (!IsValidWorldPoint(targetWorldPos)) return Vector3.zero;
-
-        Vector3 direct = targetWorldPos - transform.position;
-        direct.y = 0f;
-        if (direct.sqrMagnitude < 0.001f) return Vector3.zero;
-        Vector3 directNorm = direct.normalized;
-
-        if (cachedPath != null &&
-            NavMesh.SamplePosition(transform.position, out NavMeshHit startHit, 1.5f, NavMesh.AllAreas) &&
-            NavMesh.SamplePosition(targetWorldPos, out NavMeshHit endHit, 2.0f, NavMesh.AllAreas) &&
-            IsValidWorldPoint(endHit.position) &&
-            NavMesh.CalculatePath(startHit.position, endHit.position, NavMesh.AllAreas, cachedPath) &&
-            cachedPath.status != NavMeshPathStatus.PathInvalid &&
-            cachedPath.corners.Length >= 2)
+        else
         {
-            Vector3 nextCorner = cachedPath.corners[1];
-            if (IsValidWorldPoint(nextCorner))
-            {
-                Vector3 toCorner = nextCorner - transform.position;
-                toCorner.y = 0f;
-                if (toCorner.sqrMagnitude > 0.04f)
-                {
-                    return toCorner.normalized;
-                }
-            }
+            StopNavAgentMovement();
         }
-
-        return directNorm;
     }
 
     private void UpdateAttackState(bool canSeePlayer)
@@ -522,7 +784,7 @@ public abstract class EnemyAIBase : MonoBehaviour
             Vector3 candidate = new Vector3(safeCenter.x + offset.x, safeCenter.y, safeCenter.z + offset.y);
             if (IsValidWorldPoint(candidate))
             {
-                if (NavMesh.SamplePosition(candidate, out NavMeshHit navHit, 1.5f, NavMesh.AllAreas) && IsValidWorldPoint(navHit.position))
+                if (NavMesh.SamplePosition(candidate, out NavMeshHit navHit, 2.0f, NavMesh.AllAreas) && IsValidWorldPoint(navHit.position))
                 {
                     return navHit.position;
                 }
@@ -537,18 +799,13 @@ public abstract class EnemyAIBase : MonoBehaviour
         Vector3 flatDir = new Vector3(dir.x, 0f, dir.z);
         if (flatDir.sqrMagnitude < 0.0001f) return;
         flatDir.Normalize();
+        desiredMoveDirectionFlat = flatDir;
 
         Quaternion bodyRot = Quaternion.LookRotation(flatDir);
         transform.rotation = Quaternion.Slerp(transform.rotation, bodyRot, bodyRotateSpeed * Time.deltaTime);
 
-        Vector3 steered = ApplyWallAvoidance(flatDir);
-        steered = ApplyAllyAvoidance(steered);
-        steered = ResolveCliffAndChaseNavJump(steered, allowChaseNavJump);
-
-        if (steered.sqrMagnitude > 0.0001f)
-        {
-            desiredHorizontalVelocity = steered.normalized * Mathf.Max(0f, speed);
-        }
+        Vector3 targetPt = transform.position + flatDir * Mathf.Max(1.5f, waypointReachDistance * 1.5f);
+        DriveAgentToward(targetPt, speed);
     }
 
     protected void MoveCombatSpacing(bool strictHoldPositionInBand, bool allowChaseOutward = false)
@@ -569,150 +826,37 @@ public abstract class EnemyAIBase : MonoBehaviour
 
         if (strictHoldPositionInBand && currentDist >= minBand && currentDist <= maxBand)
         {
+            StopNavAgentMovement();
             return;
         }
 
-        Vector3 desiredMove = Vector3.zero;
+        Vector3 desiredTarget = Vector3.zero;
+        bool shouldMove = false;
+
         if (currentDist < minBand)
         {
-            desiredMove = -dirToPlayer;
+            desiredTarget = transform.position - dirToPlayer * Mathf.Max(1.5f, minBand - currentDist + 0.5f);
+            shouldMove = true;
         }
         else if (currentDist > maxBand && (!strictHoldPositionInBand || allowChaseOutward))
         {
-            desiredMove = dirToPlayer;
+            desiredTarget = playerTransform.position;
+            shouldMove = true;
         }
 
-        if (desiredMove.sqrMagnitude > 0.01f)
+        if (shouldMove)
         {
-            desiredMove = ApplyAllyAvoidance(desiredMove);
-            desiredMove = ApplyWallAvoidance(desiredMove);
-            desiredMove = ResolveCliffAndChaseNavJump(desiredMove, allowChaseNavJump: false);
-            if (desiredMove.sqrMagnitude > 0.0001f)
-            {
-                desiredHorizontalVelocity = desiredMove.normalized * moveSpeed;
-            }
+            DriveAgentToward(desiredTarget, moveSpeed);
+        }
+        else
+        {
+            StopNavAgentMovement();
         }
     }
 
     protected void MoveWithSpacingAndAvoidance()
     {
         MoveCombatSpacing(strictHoldPositionInBand: false, allowChaseOutward: true);
-    }
-
-    private Vector3 ApplyAllyAvoidance(Vector3 moveDir)
-    {
-        if (allyAvoidRadius <= 0.01f || allyAvoidForce <= 0.001f) return moveDir;
-
-        int count = Physics.OverlapSphereNonAlloc(transform.position, allyAvoidRadius, allyBuffer);
-        Vector3 push = Vector3.zero;
-
-        for (int i = 0; i < count; i++)
-        {
-            Collider col = allyBuffer[i];
-            if (col == null) continue;
-            if (col.transform.root == transform.root) continue;
-            if (col.gameObject.layer != enemyLayer) continue;
-
-            Vector3 away = transform.position - col.transform.position;
-            away.y = 0f;
-            float dist = away.magnitude;
-            if (dist > 0.0001f && dist < allyAvoidRadius)
-            {
-                float weight = 1f - (dist / allyAvoidRadius);
-                push += away.normalized * weight;
-            }
-        }
-
-        if (push.sqrMagnitude > 0.0001f)
-        {
-            Vector3 combined = moveDir + push.normalized * allyAvoidForce;
-            if (combined.sqrMagnitude > 0.0001f)
-            {
-                return combined.normalized;
-            }
-        }
-
-        return moveDir;
-    }
-
-    private int GetEffectiveObstacleMask()
-    {
-        int groundBit = 1 << groundLayer;
-        return obstacleMask.value & ~groundBit;
-    }
-
-    private float GetBodyRadius()
-    {
-        if (TryGetComponent<CapsuleCollider>(out CapsuleCollider cap)) return cap.radius;
-        if (TryGetComponent<SphereCollider>(out SphereCollider sph)) return sph.radius;
-        return 0.5f;
-    }
-
-    private Vector3 ResolveCliffAndChaseNavJump(Vector3 moveDir, bool allowChaseNavJump)
-    {
-        if (moveDir.sqrMagnitude < 0.0001f) return Vector3.zero;
-
-        float r = GetBodyRadius();
-        float checkDist = Mathf.Max(0.25f, edgeCheckDistance);
-
-        if (allowChaseNavJump && currentState == EnemyState.Chase && IsGrounded() && Time.time >= nextJumpTime)
-        {
-            int effectiveMask = GetEffectiveObstacleMask();
-            float probeDist = Mathf.Max(0.5f, navJumpProbeDistance);
-            if (effectiveMask != 0)
-            {
-                Vector3 lowOrigin = transform.position + Vector3.up * 0.25f;
-                Vector3 highOrigin = transform.position + Vector3.up * (Mathf.Max(0.6f, navStepJumpThreshold) + 0.25f);
-                bool hitLowObstacle = Physics.Raycast(lowOrigin, moveDir, out RaycastHit lowHit, probeDist, effectiveMask)
-                                      && lowHit.collider.gameObject.layer != groundLayer;
-                bool clearHighObstacle = !Physics.Raycast(highOrigin, moveDir, probeDist + 0.25f, effectiveMask);
-
-                if (hitLowObstacle && clearHighObstacle &&
-                    NavMesh.SamplePosition(transform.position + moveDir * probeDist, out NavMeshHit navHit, 1.5f, NavMesh.AllAreas))
-                {
-                    if (navHit.position.y - transform.position.y >= navStepJumpThreshold * 0.5f)
-                    {
-                        pendingJump = true;
-                        nextJumpTime = Time.time + jumpCooldown;
-                        return moveDir;
-                    }
-                }
-            }
-        }
-
-        if (!preventFallingOffCliff) return moveDir;
-
-        int groundMask = 1 << groundLayer;
-        Vector3 aheadFootPos = transform.position + moveDir * (r + checkDist) + Vector3.up * 0.2f;
-        bool hasGroundAhead = Physics.Raycast(aheadFootPos, Vector3.down, maxDropCheckHeight + 0.2f, groundMask);
-
-        if (!hasGroundAhead)
-        {
-            Vector3 tangentLeft = Quaternion.Euler(0f, -65f, 0f) * moveDir;
-            Vector3 tangentRight = Quaternion.Euler(0f, 65f, 0f) * moveDir;
-
-            bool leftSafe = HasGroundInDir(tangentLeft, r + checkDist, maxDropCheckHeight, groundMask);
-            bool rightSafe = HasGroundInDir(tangentRight, r + checkDist, maxDropCheckHeight, groundMask);
-
-            if (leftSafe && !rightSafe) return tangentLeft.normalized;
-            if (rightSafe && !leftSafe) return tangentRight.normalized;
-            if (leftSafe && rightSafe)
-            {
-                return Vector3.Dot(tangentLeft, transform.right) >= Vector3.Dot(tangentRight, transform.right)
-                    ? tangentLeft.normalized
-                    : tangentRight.normalized;
-            }
-
-            return Vector3.zero;
-        }
-
-        return moveDir;
-    }
-
-    private bool HasGroundInDir(Vector3 dir, float dist, float dropCheck, int groundMask)
-    {
-        Vector3 pos = transform.position + dir.normalized * dist + Vector3.up * 0.2f;
-        return Physics.Raycast(pos, Vector3.down, dropCheck + 0.2f, groundMask);
     }
 
     private bool CheckVision()
@@ -736,11 +880,11 @@ public abstract class EnemyAIBase : MonoBehaviour
             int effectiveObstacleMask = GetEffectiveObstacleMask();
             if (effectiveObstacleMask == 0) return true;
 
-            if (!Physics.Raycast(pivotTf.position, dirToPlayer / distToPlayer, out RaycastHit hit, distToPlayer, effectiveObstacleMask))
+            if (!Physics.Raycast(pivotTf.position, dirToPlayer / distToPlayer, out RaycastHit hit, distToPlayer, effectiveObstacleMask, QueryTriggerInteraction.Ignore))
             {
                 return true;
             }
-            if (hit.collider.CompareTag(playerTag) || hit.collider.transform.root == playerTransform.root)
+            if ((!string.IsNullOrEmpty(playerTag) && hit.collider.CompareTag(playerTag)) || hit.collider.transform.root == playerTransform.root)
             {
                 return true;
             }
@@ -757,34 +901,6 @@ public abstract class EnemyAIBase : MonoBehaviour
 
         Quaternion targetRot = Quaternion.LookRotation(dir);
         pivotTf.rotation = Quaternion.Slerp(pivotTf.rotation, targetRot, visionRotateSpeed * Time.deltaTime);
-    }
-
-    private Vector3 ApplyWallAvoidance(Vector3 moveDir)
-    {
-        int effectiveObstacleMask = GetEffectiveObstacleMask();
-        if (effectiveObstacleMask == 0 || wallDetectDistance <= 0.05f) return moveDir;
-
-        float r = GetBodyRadius();
-        Vector3 origin = transform.position + Vector3.up * 1.0f;
-        int hitCount = Physics.SphereCastNonAlloc(origin, Mathf.Max(0.15f, r * 0.75f), moveDir, hitBuffer, wallDetectDistance, effectiveObstacleMask);
-
-        for (int i = 0; i < hitCount; i++)
-        {
-            Collider hitCol = hitBuffer[i].collider;
-            if (hitCol == null) continue;
-            if (hitCol.transform.root == transform.root) continue;
-            if (hitCol.gameObject.layer == groundLayer) continue;
-
-            Vector3 wallNormal = hitBuffer[i].normal;
-            wallNormal.y = 0f;
-            if (wallNormal.sqrMagnitude > 0.001f)
-            {
-                Vector3 slideDir = Vector3.ProjectOnPlane(moveDir, wallNormal).normalized;
-                return (slideDir + wallNormal.normalized * wallAvoidForce).normalized;
-            }
-        }
-
-        return moveDir;
     }
 
     protected abstract bool IsInAttackRange();
@@ -818,11 +934,8 @@ public abstract class EnemyAIBase : MonoBehaviour
             prevPt = nextPt;
         }
 
-        float r = GetBodyRadius();
-        Vector3 wallOrigin = transform.position + Vector3.up * 1.0f;
         Gizmos.color = wallScanColor;
-        Gizmos.DrawRay(wallOrigin, transform.forward * wallDetectDistance);
-        Gizmos.DrawWireSphere(wallOrigin + transform.forward * wallDetectDistance, Mathf.Max(0.15f, r * 0.75f));
+        Gizmos.DrawRay(transform.position + Vector3.up * 1.0f, transform.forward * wallDetectDistance);
 
         Gizmos.color = preferredRangeColor;
         DrawHorizontalCircle(transform.position, preferredDistance, 32);
@@ -833,8 +946,6 @@ public abstract class EnemyAIBase : MonoBehaviour
 
         Gizmos.color = navSafetyColor;
         DrawHorizontalCircle(transform.position, allyAvoidRadius, 24);
-        Vector3 edgeOrigin = transform.position + transform.forward * (r + edgeCheckDistance) + Vector3.up * 0.2f;
-        Gizmos.DrawLine(edgeOrigin, edgeOrigin + Vector3.down * (maxDropCheckHeight + 0.2f));
     }
 
     protected static void DrawHorizontalCircle(Vector3 center, float radius, int segments)

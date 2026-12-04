@@ -1,4 +1,3 @@
-using UnityEditor.Search;
 using UnityEngine;
 
 public class RangedEnemyAI : EnemyAIBase
@@ -6,7 +5,7 @@ public class RangedEnemyAI : EnemyAIBase
     public enum FireMode { Simultaneous, Sequential }
 
     [Header("Ranged Combat")]
-    [Tooltip("Prefab viên đạn/projectile bắn ra từ quái tầm xa.")]
+    [Tooltip("Prefab viên đạn/projectile bắn ra từ quái tầm xa (nên gắn DamageDealer).")]
     [SerializeField] private GameObject projectilePrefab;
 
     [Tooltip("Danh sách các điểm bắn (nòng súng/tay) của quái tầm xa.")]
@@ -21,7 +20,7 @@ public class RangedEnemyAI : EnemyAIBase
     [Tooltip("Tốc độ bay của viên đạn khi spawn (m/s).")]
     [SerializeField] private float projectileSpeed = 20f;
 
-    [Tooltip("Sát thương truyền cho viên đạn nếu prefab có hàm nhận sát thương.")]
+    [Tooltip("Sát thương truyền cho viên đạn.")]
     [SerializeField] private float projectileDamage = 10f;
 
     [Tooltip("Độ cao tâm ngắm cộng thêm tính từ vị trí Player.")]
@@ -106,7 +105,7 @@ public class RangedEnemyAI : EnemyAIBase
 
         if (blockShotWhenObstructed)
         {
-            int mask = obstacleMask.value & ~(1 << groundLayer);
+            int mask = GetEffectiveObstacleMask();
             if (mask != 0 && Physics.Raycast(point.position, shootDir, out RaycastHit hit, dist, mask, QueryTriggerInteraction.Ignore))
             {
                 if (hit.collider.transform.root != playerTransform.root && hit.collider.transform.root != transform.root)
@@ -119,18 +118,21 @@ public class RangedEnemyAI : EnemyAIBase
         Quaternion rot = Quaternion.LookRotation(shootDir);
         GameObject proj = Instantiate(projectilePrefab, point.position, rot);
 
-        if (proj.TryGetComponent<Rigidbody>(out Rigidbody rb))
+        if (proj.TryGetComponent<Rigidbody>(out Rigidbody projRb))
         {
-            if (rb.isKinematic)
+            if (projRb.isKinematic)
             {
-                rb.isKinematic = false;
-                rb.useGravity = false;
+                projRb.isKinematic = false;
+                projRb.useGravity = false;
             }
-            rb.linearVelocity = shootDir * projectileSpeed;
+            projRb.linearVelocity = shootDir * projectileSpeed;
         }
 
-        proj.SendMessage("SetDamage", projectileDamage, SendMessageOptions.DontRequireReceiver);
-        proj.SendMessage("SetOwner", transform, SendMessageOptions.DontRequireReceiver);
+        if (proj.TryGetComponent<DamageDealer>(out DamageDealer dealer))
+        {
+            dealer.SetDamage(projectileDamage);
+            dealer.SetOwner(transform.root);
+        }
     }
 
     protected override void OnDrawGizmosSelected()

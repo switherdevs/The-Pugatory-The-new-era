@@ -1101,6 +1101,8 @@ GameObject:
   - component: {fileID: 1887188124963360663}
   - component: {fileID: 8270770454042304058}
   - component: {fileID: 7374922202436497242}
+  - component: {fileID: 9213909741764983328}
+  - component: {fileID: -5328770661698273464}
   m_Layer: 11
   m_Name: Enemy_TamXa
   m_TagString: Enemy
@@ -1433,20 +1435,25 @@ MonoBehaviour:
   visionRotateSpeed: 20
   bodyRotateSpeed: 20
   wallTag: Wall
-  groundLayer: 7
-  enemyLayer: 11
+  groundLayerMask:
+    serializedVersion: 2
+    m_Bits: 128
+  enemyLayerMask:
+    serializedVersion: 2
+    m_Bits: 2048
   obstacleMask:
     serializedVersion: 2
     m_Bits: 128
-  wallDetectDistance: 5
+  wallDetectDistance: 3
   wallAvoidForce: 2.5
+  wallSideWhiskerAngle: 42
   allyAvoidRadius: 1.6
   allyAvoidForce: 2.2
   preventFallingOffCliff: 1
   edgeCheckDistance: 1.1
-  maxDropCheckHeight: 3.5
-  navStepJumpThreshold: 0.75
-  navJumpProbeDistance: 1.35
+  maxDropCheckHeight: 20
+  navStepJumpThreshold: 1.1
+  navJumpProbeDistance: 1.2
   jumpSpeed: 7.5
   jumpCooldown: 0.75
   moveSpeed: 4
@@ -1479,6 +1486,55 @@ MonoBehaviour:
   blockShotWhenObstructed: 1
   shootRangeColor: {r: 1, g: 0.25, b: 0.65, a: 0.85}
   firePointColor: {r: 0.2, g: 1, b: 0.9, a: 0.95}
+--- !u!114 &9213909741764983328
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7970778191977250164}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5bad1568f142b0844ab95656e5d090ad, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyAlarmSystem
+  alertRadius: 25
+  alertCooldown: 5
+  chaseShoutInterval: 1.25
+  nearestAlliesToInspect: 2
+  woundedInspectDuration: 10
+  showAlarmGizmos: 1
+  alarmRadiusColor: {r: 1, g: 0.2, b: 0.2, a: 0.65}
+--- !u!114 &-5328770661698273464
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7970778191977250164}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 63ffcce615eed9545bd5692109b9596d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyJumpMover
+  bodyVisualPivot: {fileID: 4409008722451064046}
+  crouchDropDistance: 0.28
+  crouchPitchAngle: 18
+  rootCrouchScaleY: 0.86
+  poseLerpSpeed: 16
+  crouchWindupDuration: 0.16
+  obstacleCheckDistance: 1.35
+  minStepUpHeight: 0.65
+  maxStepUpHeight: 2.4
+  dropEdgeCheckDistance: 1.35
+  minDropDepth: 1
+  maxSafeLandingDrop: 4.5
+  minWalkableNormalY: 0.55
+  landingProbeRadius: 1.6
+  stepUpJumpSpeed: 8.2
+  stepDownHopSpeed: 3.2
+  jumpHorizontalSpeed: 6.5
+  jumpCooldown: 1.35
 --- !u!1 &8434614588089063268
 GameObject:
   m_ObjectHideFlags: 0

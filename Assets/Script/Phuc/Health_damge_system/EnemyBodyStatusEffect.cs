@@ -1,7 +1,6 @@
 using UnityEngine;
 using UnityEngine.AI;
 
-[RequireComponent(typeof(NavMeshAgent))]
 public class EnemyBodyStatusEffect : MonoBehaviour
 {
     [Header("Tham Chiếu Model & Thành Phần Quái")]
@@ -87,7 +86,7 @@ public class EnemyBodyStatusEffect : MonoBehaviour
         thoiGianConLaiChoang = Mathf.Max(thoiGianConLaiChoang, thoiGianAnToan);
         dangBiChoang = true;
 
-        SetEnemyAIsEnabled(false);
+        SetEnemyAIsStun(true);
 
         if (dieuHuongNavMesh != null && dieuHuongNavMesh.enabled && dieuHuongNavMesh.isOnNavMesh)
         {
@@ -111,7 +110,7 @@ public class EnemyBodyStatusEffect : MonoBehaviour
         }
     }
 
-    private void SetEnemyAIsEnabled(bool enabledState)
+    private void SetEnemyAIsStun(bool stunnedState)
     {
         if (enemyAIs == null) return;
 
@@ -119,13 +118,28 @@ public class EnemyBodyStatusEffect : MonoBehaviour
         {
             if (enemyAIs[i] != null)
             {
-                enemyAIs[i].enabled = enabledState;
+                enemyAIs[i].SetStunState(stunnedState);
+            }
+        }
+    }
+
+    private void SetEnemyAIsSpeedMultiplier(float multiplier)
+    {
+        if (enemyAIs == null) return;
+
+        for (int i = 0; i < enemyAIs.Length; i++)
+        {
+            if (enemyAIs[i] != null)
+            {
+                enemyAIs[i].SetExternalSpeedMultiplier(multiplier);
             }
         }
     }
 
     private void CapNhatTocDoDiChuyen()
     {
+        SetEnemyAIsSpeedMultiplier(dangBiChoang ? 0f : heSoTocDoHienTai);
+
         if (dieuHuongNavMesh == null || !dieuHuongNavMesh.enabled) return;
 
         LuuTocDoGocNeuChuaCo();
@@ -161,6 +175,8 @@ public class EnemyBodyStatusEffect : MonoBehaviour
             thoiGianConLaiChoang = 0f;
             thoiGianConLaiLamCham = 0f;
             heSoTocDoHienTai = 1f;
+            SetEnemyAIsStun(false);
+            SetEnemyAIsSpeedMultiplier(1f);
             CapNhatGocNghiengKhiChoang(deltaThoiGian);
             return;
         }
@@ -180,7 +196,7 @@ public class EnemyBodyStatusEffect : MonoBehaviour
             if (thoiGianConLaiChoang <= 0f)
             {
                 dangBiChoang = false;
-                SetEnemyAIsEnabled(true);
+                SetEnemyAIsStun(false);
                 if (dieuHuongNavMesh != null && dieuHuongNavMesh.enabled && dieuHuongNavMesh.isOnNavMesh)
                 {
                     dieuHuongNavMesh.isStopped = false;
