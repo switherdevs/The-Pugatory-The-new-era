@@ -35,6 +35,7 @@ public abstract class EnemyAIBase : MonoBehaviour
 
     [Header("Obstacle, Ground & Allies")]
     [Tooltip("Tag của tường hoặc vật cản để nhận diện chướng ngại vật khi quét.")]
+    [TagSelector]
     public string wallTag = "Wall";
 
     [Tooltip("LayerMask của mặt đất để kiểm tra chạm đất và rơi xuống NavMesh.")]
@@ -133,6 +134,7 @@ public abstract class EnemyAIBase : MonoBehaviour
 
     private EnemyAlarmSystem alarmSystem;
     private EnemyJumpMover jumpMover;
+    private EnemyWallPathFinder wallPathFinder;
     private float stateTimer;
     private float searchRepickTimer;
     private float spawnElapsedTimer;
@@ -229,6 +231,27 @@ public abstract class EnemyAIBase : MonoBehaviour
         }
     }
 
+    private void PrepareSpawnGravityDrop()
+    {
+        hasLandedFromSpawnDrop = false;
+        spawnElapsedTimer = 0f;
+
+        if (agent != null)
+        {
+            if (agent.enabled && agent.isOnNavMesh)
+            {
+                agent.isStopped = true;
+            }
+            agent.enabled = false;
+        }
+
+        if (rb != null)
+        {
+            rb.isKinematic = false;
+            rb.useGravity = true;
+        }
+    }
+
     private Vector3 GetSafeSearchAnchor()
     {
         if (hasLastKnownPlayerPos && IsValidWorldPoint(lastKnownPlayerPos))
@@ -300,7 +323,17 @@ public abstract class EnemyAIBase : MonoBehaviour
             return;
         }
 
-        bool touchedGround = HasSolidSurfaceBelow(0.75f);
+        if (agent != null && agent.enabled)
+        {
+            agent.enabled = false;
+        }
+        if (rb != null && (rb.isKinematic || !rb.useGravity))
+        {
+            rb.isKinematic = false;
+            rb.useGravity = true;
+        }
+
+        bool touchedGround = HasSolidSurfaceBelow(0.65f);
         bool timedOutNearNavMesh = spawnElapsedTimer >= Mathf.Max(0.25f, maxSpawnDropWaitTime);
 
         if (touchedGround || timedOutNearNavMesh)
@@ -318,16 +351,6 @@ public abstract class EnemyAIBase : MonoBehaviour
                 PickNextPatrolDestination();
                 return;
             }
-        }
-
-        if (rb != null)
-        {
-            rb.isKinematic = false;
-            rb.useGravity = true;
-        }
-        if (agent != null && agent.enabled)
-        {
-            agent.enabled = false;
         }
     }
 
@@ -509,8 +532,15 @@ public abstract class EnemyAIBase : MonoBehaviour
             jumpMover = GetComponentInParent<EnemyJumpMover>();
         }
 
+        wallPathFinder = GetComponent<EnemyWallPathFinder>();
+        if (wallPathFinder == null)
+        {
+            wallPathFinder = GetComponentInParent<EnemyWallPathFinder>();
+        }
+
         if (visionPivot == null) visionPivot = gameObject;
         ConfigureAgentDefaults();
+        PrepareSpawnGravityDrop();
 
         if (IsValidWorldPoint(transform.position))
         {
@@ -532,6 +562,7 @@ public abstract class EnemyAIBase : MonoBehaviour
             }
         }
 
+        PrepareSpawnGravityDrop();
         currentState = EnemyState.Patrol;
         PickNextPatrolDestination();
     }
@@ -655,7 +686,10 @@ public abstract class EnemyAIBase : MonoBehaviour
             }
 
             float spd = alertUseChaseSpeed ? moveSpeed * chaseSpeedMultiplier : moveSpeed * patrolSpeedMultiplier;
-            DriveAgentToward(alertDestination, spd);
+            Vector3 alertTarget = wallPathFinder != null && wallPathFinder.IsTestEnabled
+                ? wallPathFinder.GetSmoothPatrolDestination(alertDestination)
+                : alertDestination;
+            DriveAgentToward(alertTarget, spd);
             return;
         }
 
@@ -674,7 +708,10 @@ public abstract class EnemyAIBase : MonoBehaviour
             return;
         }
 
-        DriveAgentToward(currentPatrolDest, moveSpeed * patrolSpeedMultiplier);
+        Vector3 patrolTarget = wallPathFinder != null && wallPathFinder.IsTestEnabled
+            ? wallPathFinder.GetSmoothPatrolDestination(currentPatrolDest)
+            : currentPatrolDest;
+        DriveAgentToward(patrolTarget, moveSpeed * patrolSpeedMultiplier);
     }
 
     private void UpdateIdleState()
@@ -701,6 +738,11 @@ public abstract class EnemyAIBase : MonoBehaviour
 
     private void UpdateChaseState(bool canSeePlayer)
     {
+        if (wallPathFinder != null && wallPathFinder.IsTestEnabled && wallPathFinder.TryDropDownTowardPlayerBelow())
+        {
+            return;
+        }
+
         if (canSeePlayer && playerTransform != null)
         {
             RotateVisionToTarget(playerTransform.position);
@@ -710,6 +752,18 @@ public abstract class EnemyAIBase : MonoBehaviour
                 StopNavAgentMovement();
                 SwitchState(EnemyState.Attack);
                 HandleCombatInAttackRange();
+                return;
+            }
+
+            if (wallPathFinder != null && wallPathFinder.IsTestEnabled &&
+                wallPathFinder.TryGetChaseDestination(out Vector3 chaseTarget, out bool holdStill))
+            {
+                if (holdStill)
+                {
+                    StopNavAgentMovement();
+                    return;
+                }
+                DriveAgentToward(chaseTarget, moveSpeed * chaseSpeedMultiplier);
                 return;
             }
 
@@ -740,7 +794,10 @@ public abstract class EnemyAIBase : MonoBehaviour
 
         if (toSearch.sqrMagnitude > 0.01f)
         {
-            DriveAgentToward(currentSearchDest, moveSpeed * patrolSpeedMultiplier);
+            Vector3 searchTarget = wallPathFinder != null && wallPathFinder.IsTestEnabled
+                ? wallPathFinder.GetSmoothPatrolDestination(currentSearchDest)
+                : currentSearchDest;
+            DriveAgentToward(searchTarget, moveSpeed * patrolSpeedMultiplier);
         }
         else
         {

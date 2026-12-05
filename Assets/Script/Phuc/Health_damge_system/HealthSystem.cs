@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.Events;
-using UnityEngine.AI;
 
 public class HealthSystem : MonoBehaviour
 {
@@ -124,7 +123,6 @@ public class HealthSystem : MonoBehaviour
     private Coroutine quyTrinhRagdollVaChimRoutine;
     private Coroutine quyTrinhHienManThuaRoutine;
 
-    private NavMeshAgent navMeshAgent;
     private Animator animator;
     private CharacterController characterController;
     private EnemyAIBase[] enemyAIs;
@@ -175,7 +173,6 @@ public class HealthSystem : MonoBehaviour
             }
         }
 
-        navMeshAgent = GetComponent<NavMeshAgent>();
         animator = GetComponentInChildren<Animator>();
         characterController = GetComponent<CharacterController>();
         enemyAIs = GetComponentsInChildren<EnemyAIBase>(true);
@@ -375,16 +372,6 @@ public class HealthSystem : MonoBehaviour
             characterController.enabled = false;
         }
 
-        if (navMeshAgent != null)
-        {
-            if (navMeshAgent.enabled)
-            {
-                navMeshAgent.isStopped = true;
-                navMeshAgent.ResetPath();
-            }
-            navMeshAgent.enabled = false;
-        }
-
         if (animator != null)
         {
             animator.enabled = false;
@@ -456,6 +443,13 @@ public class HealthSystem : MonoBehaviour
         rb.constraints &= ~RigidbodyConstraints.FreezeRotation;
     }
 
+    private static void ResetVanTocAnToan(Rigidbody rb)
+    {
+        if (rb == null || rb.isKinematic) return;
+        rb.linearVelocity = Vector3.zero;
+        rb.angularVelocity = Vector3.zero;
+    }
+
     private IEnumerator RagdollRoiChoVaChimXuongDat(bool choPhepChimVaHuy)
     {
         Rigidbody[] rbs = GetComponentsInChildren<Rigidbody>(true);
@@ -478,12 +472,11 @@ public class HealthSystem : MonoBehaviour
                 Rigidbody rb = rbs[i];
                 if (rb == null) continue;
 
+                rb.isKinematic = false;
                 MoKhoaRotationRigidbody(rb);
 
-                rb.isKinematic = false;
                 rb.useGravity = true;
-                rb.linearVelocity = Vector3.zero;
-                rb.angularVelocity = Vector3.zero;
+                ResetVanTocAnToan(rb);
                 rb.interpolation = RigidbodyInterpolation.Interpolate;
                 rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
                 if (rb.gameObject != gameObject)
@@ -519,9 +512,9 @@ public class HealthSystem : MonoBehaviour
                     {
                         boneRb = t.gameObject.AddComponent<Rigidbody>();
                     }
+                    boneRb.isKinematic = false;
                     MoKhoaRotationRigidbody(boneRb);
                     boneRb.mass = Mathf.Max(0.5f, boneRb.mass);
-                    boneRb.isKinematic = false;
                     boneRb.useGravity = true;
                     boneRb.interpolation = RigidbodyInterpolation.Interpolate;
                     boneRb.collisionDetectionMode = CollisionDetectionMode.Continuous;
@@ -545,10 +538,9 @@ public class HealthSystem : MonoBehaviour
         for (int i = 0; i < rbs.Length; i++)
         {
             if (rbs[i] == null) continue;
-            rbs[i].linearVelocity = Vector3.zero;
-            rbs[i].angularVelocity = Vector3.zero;
-            rbs[i].isKinematic = true;
+            ResetVanTocAnToan(rbs[i]);
             rbs[i].useGravity = false;
+            rbs[i].isKinematic = true;
         }
 
         cols = GetComponentsInChildren<Collider>(true);

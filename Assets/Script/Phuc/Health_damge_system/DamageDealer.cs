@@ -84,6 +84,26 @@ public class DamageDealer : MonoBehaviour
         IgnoreAlliedCollisions();
     }
 
+    private static Vector3 LayDiemChamAnToan(Collider col, Vector3 diemThamChieu)
+    {
+        if (col == null)
+        {
+            return diemThamChieu;
+        }
+
+        bool hoTroClosestPoint = col is BoxCollider ||
+                                 col is SphereCollider ||
+                                 col is CapsuleCollider ||
+                                 (col is MeshCollider meshCol && meshCol.convex);
+
+        if (hoTroClosestPoint)
+        {
+            return col.ClosestPoint(diemThamChieu);
+        }
+
+        return col.bounds.ClosestPoint(diemThamChieu);
+    }
+
     private void IgnoreAlliedCollisions()
     {
         if (ownColliders == null || ownColliders.Length == 0)
@@ -158,13 +178,13 @@ public class DamageDealer : MonoBehaviour
     private void OnTriggerEnter(Collider other)
     {
         if (!gaySatThuongQuaTrigger || other == null) return;
-        XuLyVaCham(other, other.ClosestPoint(transform.position), laVaChamLienTuc: false);
+        XuLyVaCham(other, LayDiemChamAnToan(other, transform.position), laVaChamLienTuc: false);
     }
 
     private void OnTriggerStay(Collider other)
     {
         if (!gaySatThuongQuaTrigger || !gaySatThuongKhiDangCham || huySauKhiVaCham || other == null) return;
-        XuLyVaCham(other, other.ClosestPoint(transform.position), laVaChamLienTuc: true);
+        XuLyVaCham(other, LayDiemChamAnToan(other, transform.position), laVaChamLienTuc: true);
     }
 
     private void OnCollisionEnter(Collision collision)
