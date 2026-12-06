@@ -1020,7 +1020,7 @@ MonoBehaviour:
     m_Bits: 128
   khoangCachDiemKiemTraMatDat: 3.78
   chieuCaoDiemKiemTraMatDat: 1.2
-  khoangCachRaycastMatDat: 6
+  khoangCachRaycastMatDat: 50
   nguongChenhLechTangThap: 1.2
   doDocToiDaMatDat: 55
   uuTienNupSauTuong: 1
