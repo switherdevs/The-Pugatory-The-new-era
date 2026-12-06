@@ -266,6 +266,12 @@ public class QuaiVatBaoDong : MonoBehaviour
         return true;
     }
 
+    private void XuLyKhiBiSatThuong(float luongSatThuong)
+    {
+        if (luongSatThuong <= 0f) return;
+        PhatBaoDongKhiBiSatThuong();
+    }
+
     private void XuLyKhiBiChet()
     {
         HuyNhiemVuBaoDong();

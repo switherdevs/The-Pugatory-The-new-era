@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 public class QuaiVatTimDuong : MonoBehaviour
@@ -7,6 +8,16 @@ public class QuaiVatTimDuong : MonoBehaviour
         CoMatDat,
         CoTheRoiTangThap,
         NguyHiemVuc
+    }
+
+    private struct NutAStar
+    {
+        public int x;
+        public int z;
+        public float g;
+        public float h;
+        public int parentIndex;
+        public float f => g + h;
     }
 
     [Header("1. Lop Tuong & Vat Can")]
@@ -36,7 +47,7 @@ public class QuaiVatTimDuong : MonoBehaviour
     [Tooltip("Bat/tat kiem tra mat dat phia truoc theo huong di chuyen de tranh vuc va ho tro roi tang thap.")]
     [SerializeField] private bool kiemTraMatDatPhiaTruoc = true;
 
-    [Tooltip("LayerMask xac dinh cac mat dat hop le ma quai co the dung hoac roi xuong.")]
+    [Tooltip("LayerMask xac dinh cac mat dat hop le ma quai co thể dung hoac roi xuong.")]
     [SerializeField] private LayerMask lopMatDatHopLe = ~0;
 
     [Tooltip("Khoang cach diem kiem tra nam phia truoc quai theo huong di chuyen (met).")]
@@ -54,7 +65,48 @@ public class QuaiVatTimDuong : MonoBehaviour
     [Tooltip("Do doc toi da (do) cua be mat de duoc coi la mat dat thay vi tuong dung.")]
     [SerializeField] private float doDocToiDaMatDat = 55f;
 
-    [Header("4. Tim & Nup Sau Tuong (Cho Quai Tam Xa)")]
+    [Header("4. Pathfinding A* & Tu Do Loi Mo Nha (Bounds)")]
+    [Tooltip("Bat/tat tim duong A* qua vat can va tu dong do loi mo quanh Bounds nha khi Player o trong nha.")]
+    [SerializeField] private bool suDungPathfindingVaVaoNha = true;
+
+    [Tooltip("Kich thuoc moi o luoi A* (met).")]
+    [SerializeField] private float kichThuocOLuoiAStar = 0.75f;
+
+    [Tooltip("Ban kinh vung quet A* xung quanh quai/dich (met).")]
+    [SerializeField] private float banKinhLuoiAStar = 16f;
+
+    [Tooltip("So buoc mo rong toi da cua thuat toan A* moi lan tim duong.")]
+    [SerializeField] private int gioiHanNutAStar = 650;
+
+    [Tooltip("Khoang cach dich thay doi toi thieu (met) de tinh lai duong di A* khi Player di chuyen.")]
+    [SerializeField] private float nguongDichChuyenTinhLaiDuong = 1.5f;
+
+    [Tooltip("Thoi gian cho toi thieu giua hai lan tinh lai duong A* (giay).")]
+    [SerializeField] private float thoiGianChoTinhLaiDuong = 0.35f;
+
+    [Tooltip("So diem quet quanh chu vi Bounds nha de tim loi mo/cua hop le.")]
+    [SerializeField] private int soDiemQuetVienNha = 24;
+
+    [Header("5. Chong Mac Ket Khi Di Chuyen / Tuan Tra")]
+    [Tooltip("Bat/tat theo doi chuyen dong thuc te de phat hien mac ket.")]
+    [SerializeField] private bool batChongMacKet = true;
+
+    [Tooltip("Thoi gian (giay) quai co lenh di nhung di chuyen it hon nguong de coi la bi ket.")]
+    [SerializeField] private float thoiGianPhatHienMacKet = 1.8f;
+
+    [Tooltip("Quang duong toi thieu (met) quai can di duoc trong thoi gian kiem tra ket.")]
+    [SerializeField] private float quangDuongToiThieuKhongKet = 0.35f;
+
+    [Tooltip("So lan thu tim duong lai khi bi ket truoc khi doi diem tuan tra.")]
+    [SerializeField] private int soLanThuTimDuongKhiKet = 2;
+
+    [Tooltip("Thoi gian (giay) tam bo qua mot diem tuan tra khong the tiep can.")]
+    [SerializeField] private float thoiGianBoQuaDiemLoi = 12f;
+
+    [Tooltip("Thoi gian cho (giay) thu lai khi tat ca diem tuan tra deu khong tiep can duoc.")]
+    [SerializeField] private float thoiGianChoThuLaiKhiHetDiem = 4.0f;
+
+    [Header("6. Tim & Nup Sau Tuong (Cho Quai Tam Xa)")]
     [Tooltip("Bat/tat hanh vi uu tien tim vi tri nup sau tuong cho quai tam xa.")]
     [SerializeField] private bool uuTienNupSauTuong = true;
 
@@ -70,8 +122,8 @@ public class QuaiVatTimDuong : MonoBehaviour
     [Tooltip("Do cao diem che chan/kiem tra goc ban khi nup sau tuong (met).")]
     [SerializeField] private float doCaoKiemTraNup = 1.0f;
 
-    [Header("5. Hien Thi Vung Quet Vat Can Trong Scene")]
-    [Tooltip("Bat/tat hien thi tia kiem tra vat can, goc quet ne va mat dat phia truoc trong Scene view.")]
+    [Header("7. Hien Thi Vung Quet Vat Can Trong Scene")]
+    [Tooltip("Bat/tat hien thi tia kiem tra vat can, goc quet ne, mat dat phia truoc va duong A* trong Scene view.")]
     [SerializeField] private bool hienThiVungNeTuongTrongScene = true;
 
     [Tooltip("Tham chieu HealthSystem cua quai (de trong se tu tim tren object).")]
@@ -92,12 +144,32 @@ public class QuaiVatTimDuong : MonoBehaviour
     private Vector3 diemChamMatDatCuoi = Vector3.zero;
     private bool coDiemChamMatDat = false;
 
+    private readonly List<Vector3> duongDiHienTai = new List<Vector3>();
+    private int chiSoNutHienTai = 0;
+    private Vector3 dichDaLapDuong = Vector3.zero;
+    private bool coDuongDiHopLe = false;
+    private bool khongCoDuongToiDich = false;
+    private Vector3 diemTiepCanGanNhat = Vector3.zero;
+    private bool coDiemTiepCanGanNhat = false;
+    private float thoiDiemCoTheTinhLaiDuong = 0f;
+
+    private Vector3 viTriMocKiemTraKet = Vector3.zero;
+    private float thoiDiemBatDauTheoDoiKet = 0f;
+    private bool dangTheoDoiKet = false;
+    private int soLanDaThuKhiKet = 0;
+    private float thoiDiemHetHanTamNgungDoLoi = 0f;
+    private readonly Dictionary<int, float> diemTuanTraTamBoQua = new Dictionary<int, float>();
+
     public Vector3 HuongDiHienTai => huongDiHienTai;
     public bool DangBiChanDuong => dangBiChanDuong;
     public bool UuTienNupSauTuong => uuTienNupSauTuong;
     public bool CoViTriNupHopLe => coViTriNupHopLe;
     public Vector3 ViTriNupHienTai => viTriNupHienTai;
     public TrangThaiMatDatPhiaTruoc TrangThaiMatDatHienTai => trangThaiMatDatHienTai;
+    public bool KhongCoDuongToiDich => khongCoDuongToiDich;
+    public bool CoDiemTiepCanGanNhat => coDiemTiepCanGanNhat;
+    public Vector3 DiemTiepCanGanNhat => diemTiepCanGanNhat;
+    public bool DangTamNgungDoHetDiem => Time.time < thoiDiemHetHanTamNgungDoLoi;
 
     private void Awake()
     {
@@ -111,6 +183,9 @@ public class QuaiVatTimDuong : MonoBehaviour
         chieuQuetUuTien = UnityEngine.Random.value < 0.5f ? -1 : 1;
         thoiDiemCapNhatTiepTheo = Time.time + UnityEngine.Random.Range(0f, Mathf.Max(0.05f, tanSuatCapNhatDuongDi));
         thoiDiemTimKiemNupTiepTheo = Time.time + UnityEngine.Random.Range(0.05f, 0.75f);
+        thoiDiemCoTheTinhLaiDuong = Time.time + UnityEngine.Random.Range(0f, Mathf.Max(0.05f, thoiGianChoTinhLaiDuong));
+        viTriMocKiemTraKet = transform.position;
+        thoiDiemBatDauTheoDoiKet = Time.time;
     }
 
     private void OnValidate()
@@ -126,6 +201,17 @@ public class QuaiVatTimDuong : MonoBehaviour
         khoangCachRaycastMatDat = Mathf.Max(0.2f, khoangCachRaycastMatDat);
         nguongChenhLechTangThap = Mathf.Max(0.1f, nguongChenhLechTangThap);
         doDocToiDaMatDat = Mathf.Clamp(doDocToiDaMatDat, 5f, 89f);
+        kichThuocOLuoiAStar = Mathf.Clamp(kichThuocOLuoiAStar, 0.35f, 2.5f);
+        banKinhLuoiAStar = Mathf.Clamp(banKinhLuoiAStar, 5f, 45f);
+        gioiHanNutAStar = Mathf.Clamp(gioiHanNutAStar, 150, 2500);
+        nguongDichChuyenTinhLaiDuong = Mathf.Max(0.2f, nguongDichChuyenTinhLaiDuong);
+        thoiGianChoTinhLaiDuong = Mathf.Max(0.05f, thoiGianChoTinhLaiDuong);
+        soDiemQuetVienNha = Mathf.Clamp(soDiemQuetVienNha, 8, 48);
+        thoiGianPhatHienMacKet = Mathf.Max(0.4f, thoiGianPhatHienMacKet);
+        quangDuongToiThieuKhongKet = Mathf.Max(0.05f, quangDuongToiThieuKhongKet);
+        soLanThuTimDuongKhiKet = Mathf.Clamp(soLanThuTimDuongKhiKet, 1, 6);
+        thoiGianBoQuaDiemLoi = Mathf.Max(1f, thoiGianBoQuaDiemLoi);
+        thoiGianChoThuLaiKhiHetDiem = Mathf.Max(0.5f, thoiGianChoThuLaiKhiHetDiem);
         banKinhTimViTriNup = Mathf.Max(1.5f, banKinhTimViTriNup);
         soHuongQuetViTriNup = Mathf.Clamp(soHuongQuetViTriNup, 4, 24);
         thoiGianChoDoiViTriNup = Mathf.Max(0.2f, thoiGianChoDoiViTriNup);
@@ -151,10 +237,608 @@ public class QuaiVatTimDuong : MonoBehaviour
         {
             float nhip = Mathf.Max(0.05f, tanSuatCapNhatDuongDi);
             thoiDiemCapNhatTiepTheo = Time.time + nhip * UnityEngine.Random.Range(0.8f, 1.25f);
-            huongDiHienTai = TinhHuongAnToan(viTriDich);
+            huongDiHienTai = TinhHuongTheoDuongHoacAnToan(viTriDich);
         }
 
         return huongDiHienTai;
+    }
+
+    public bool LaDiemTuanTraTamBoQua(int chiSoDiem)
+    {
+        if (chiSoDiem < 0) return false;
+        if (diemTuanTraTamBoQua.TryGetValue(chiSoDiem, out float thoiDiemHetHan))
+        {
+            if (Time.time < thoiDiemHetHan)
+            {
+                return true;
+            }
+            diemTuanTraTamBoQua.Remove(chiSoDiem);
+        }
+        return false;
+    }
+
+    public void DanhDauDiemTuanTraTamBoQua(int chiSoDiem)
+    {
+        if (chiSoDiem < 0) return;
+        diemTuanTraTamBoQua[chiSoDiem] = Time.time + Mathf.Max(1f, thoiGianBoQuaDiemLoi);
+        ResetTheoDoiKet();
+    }
+
+    public void KichHoatTamNgungKhiHetDiemTuanTra()
+    {
+        thoiDiemHetHanTamNgungDoLoi = Time.time + Mathf.Max(0.5f, thoiGianChoThuLaiKhiHetDiem);
+        ResetTheoDoiKet();
+    }
+
+    public void ResetTheoDoiKet()
+    {
+        dangTheoDoiKet = false;
+        soLanDaThuKhiKet = 0;
+        viTriMocKiemTraKet = transform.position;
+        thoiDiemBatDauTheoDoiKet = Time.time;
+    }
+
+    public bool CapNhatVaKiemTraBiKet(bool dangCoLenhDiChuyen, Vector3 diemDichHienTai, out bool canChuyenDiemTuanTra)
+    {
+        canChuyenDiemTuanTra = false;
+        if (!batChongMacKet || !dangCoLenhDiChuyen)
+        {
+            dangTheoDoiKet = false;
+            return false;
+        }
+
+        if (!dangTheoDoiKet)
+        {
+            dangTheoDoiKet = true;
+            viTriMocKiemTraKet = transform.position;
+            thoiDiemBatDauTheoDoiKet = Time.time;
+            return false;
+        }
+
+        float daTroiQua = Time.time - thoiDiemBatDauTheoDoiKet;
+        if (daTroiQua < Mathf.Max(0.4f, thoiGianPhatHienMacKet))
+        {
+            return false;
+        }
+
+        Vector3 lech = transform.position - viTriMocKiemTraKet;
+        lech.y = 0f;
+        float quangDuongDiDuoc = lech.magnitude;
+
+        viTriMocKiemTraKet = transform.position;
+        thoiDiemBatDauTheoDoiKet = Time.time;
+
+        if (quangDuongDiDuoc >= Mathf.Max(0.05f, quangDuongToiThieuKhongKet))
+        {
+            soLanDaThuKhiKet = 0;
+            return false;
+        }
+
+        soLanDaThuKhiKet++;
+        thoiDiemCoTheTinhLaiDuong = 0f;
+        coDuongDiHopLe = false;
+        duongDiHienTai.Clear();
+        chiSoNutHienTai = 0;
+        LapKeHoachDuongDi(diemDichHienTai, force: true);
+
+        if (soLanDaThuKhiKet >= Mathf.Max(1, soLanThuTimDuongKhiKet) || khongCoDuongToiDich)
+        {
+            soLanDaThuKhiKet = 0;
+            dangTheoDoiKet = false;
+            canChuyenDiemTuanTra = true;
+        }
+
+        return true;
+    }
+
+    private Vector3 TinhHuongTheoDuongHoacAnToan(Vector3 viTriDich)
+    {
+        if (!suDungPathfindingVaVaoNha)
+        {
+            return TinhHuongAnToan(viTriDich);
+        }
+
+        bool dichThayDoiLon = Vector3.Distance(
+            new Vector3(dichDaLapDuong.x, 0f, dichDaLapDuong.z),
+            new Vector3(viTriDich.x, 0f, viTriDich.z)
+        ) > Mathf.Max(0.2f, nguongDichChuyenTinhLaiDuong);
+
+        bool duongHetHanHoacChuaCo = !coDuongDiHopLe || duongDiHienTai.Count == 0 || chiSoNutHienTai >= duongDiHienTai.Count;
+        bool nutHienTaiBiChan = false;
+        if (!duongHetHanHoacChuaCo)
+        {
+            Vector3 nutTam = duongDiHienTai[chiSoNutHienTai];
+            Vector3 huongNut = nutTam - transform.position;
+            huongNut.y = 0f;
+            float kcNut = huongNut.magnitude;
+            if (kcNut <= nguongToiDich)
+            {
+                chiSoNutHienTai++;
+                duongHetHanHoacChuaCo = chiSoNutHienTai >= duongDiHienTai.Count;
+            }
+            else if (kcNut > 0.05f)
+            {
+                int maskTuong = 1 << Mathf.Clamp(lopTuongVatCan, 0, 31);
+                if (BiChanTheoHuong(transform.position + Vector3.up * doCaoKiemTra, huongNut / kcNut, Mathf.Min(kcNut, khoangCachKiemTraVatCan), maskTuong))
+                {
+                    nutHienTaiBiChan = true;
+                }
+            }
+        }
+
+        if ((duongHetHanHoacChuaCo || dichThayDoiLon || nutHienTaiBiChan) && Time.time >= thoiDiemCoTheTinhLaiDuong)
+        {
+            thoiDiemCoTheTinhLaiDuong = Time.time + Mathf.Max(0.05f, thoiGianChoTinhLaiDuong) * UnityEngine.Random.Range(0.85f, 1.2f);
+            LapKeHoachDuongDi(viTriDich, force: false);
+        }
+
+        if (coDuongDiHopLe && duongDiHienTai.Count > 0 && chiSoNutHienTai < duongDiHienTai.Count)
+        {
+            Vector3 diemBuocTiep = duongDiHienTai[chiSoNutHienTai];
+            Vector3 huongBuoc = diemBuocTiep - transform.position;
+            huongBuoc.y = 0f;
+            if (huongBuoc.sqrMagnitude > 0.001f)
+            {
+                huongBuoc.Normalize();
+                int maskTuong = 1 << Mathf.Clamp(lopTuongVatCan, 0, 31);
+                if (!BiChanTheoHuong(transform.position + Vector3.up * doCaoKiemTra, huongBuoc, Mathf.Min(khoangCachKiemTraVatCan, Vector3.Distance(transform.position, diemBuocTiep)), maskTuong))
+                {
+                    dangBiChanDuong = false;
+                    return huongBuoc;
+                }
+            }
+        }
+
+        return TinhHuongAnToan(viTriDich);
+    }
+
+    private void LapKeHoachDuongDi(Vector3 viTriDich, bool force)
+    {
+        dichDaLapDuong = viTriDich;
+        khongCoDuongToiDich = false;
+        coDiemTiepCanGanNhat = false;
+
+        if (ThuTimNhaBaoQuanh(viTriDich, out Bounds boundsNha) && ThuTimLoiMoQuanhNha(boundsNha, viTriDich, out Vector3 diemCua))
+        {
+            if (ThuChayAStar(transform.position, diemCua, out List<Vector3> doanToiCua))
+            {
+                duongDiHienTai.Clear();
+                duongDiHienTai.AddRange(doanToiCua);
+                if (ThuChayAStar(diemCua, viTriDich, out List<Vector3> doanVaoTrong))
+                {
+                    for (int i = 0; i < doanVaoTrong.Count; i++)
+                    {
+                        duongDiHienTai.Add(doanVaoTrong[i]);
+                    }
+                    chiSoNutHienTai = 0;
+                    coDuongDiHopLe = duongDiHienTai.Count > 0;
+                    return;
+                }
+
+                chiSoNutHienTai = 0;
+                coDuongDiHopLe = duongDiHienTai.Count > 0;
+                return;
+            }
+        }
+
+        if (ThuChayAStar(transform.position, viTriDich, out List<Vector3> duongThangAStar))
+        {
+            duongDiHienTai.Clear();
+            duongDiHienTai.AddRange(duongThangAStar);
+            chiSoNutHienTai = 0;
+            coDuongDiHopLe = duongDiHienTai.Count > 0;
+            return;
+        }
+
+        coDuongDiHopLe = false;
+        duongDiHienTai.Clear();
+        khongCoDuongToiDich = true;
+
+        if (ThuTimDiemTiepCanGanNhat(viTriDich, out Vector3 diemGanNhat))
+        {
+            diemTiepCanGanNhat = diemGanNhat;
+            coDiemTiepCanGanNhat = true;
+        }
+    }
+
+    private bool ThuTimNhaBaoQuanh(Vector3 diemKiemTra, out Bounds boundsNha)
+    {
+        boundsNha = default;
+        int maskTuong = 1 << Mathf.Clamp(lopTuongVatCan, 0, 31);
+        if (maskTuong == 1) return false;
+
+        Collider[] cols = Physics.OverlapSphere(diemKiemTra + Vector3.up * 0.5f, 3.0f, maskTuong, QueryTriggerInteraction.Ignore);
+        bool timThay = false;
+        Bounds hopTong = default;
+
+        for (int i = 0; i < cols.Length; i++)
+        {
+            Collider c = cols[i];
+            if (c == null || LaColliderCuaChinhQuai(c)) continue;
+
+            Bounds b = c.bounds;
+            if (b.size.x >= 2.5f || b.size.z >= 2.5f)
+            {
+                if (!timThay)
+                {
+                    hopTong = b;
+                    timThay = true;
+                }
+                else
+                {
+                    hopTong.Encapsulate(b);
+                }
+            }
+        }
+
+        if (!timThay) return false;
+
+        hopTong.Expand(new Vector3(1.2f, 0.5f, 1.2f));
+        if (!hopTong.Contains(diemKiemTra + Vector3.up * 0.4f)) return false;
+
+        boundsNha = hopTong;
+        return true;
+    }
+
+    private bool ThuTimLoiMoQuanhNha(Bounds boundsNha, Vector3 viTriPlayer, out Vector3 diemLoiMoTotNhat)
+    {
+        diemLoiMoTotNhat = Vector3.zero;
+        int maskTuong = 1 << Mathf.Clamp(lopTuongVatCan, 0, 31);
+        if (maskTuong == 1) return false;
+
+        int soDiem = Mathf.Max(8, soDiemQuetVienNha);
+        float totNhat = float.MaxValue;
+        bool coLoiMo = false;
+        float yKiemTra = transform.position.y + Mathf.Max(0.25f, doCaoKiemTra);
+
+        float minX = boundsNha.min.x;
+        float maxX = boundsNha.max.x;
+        float minZ = boundsNha.min.z;
+        float maxZ = boundsNha.max.z;
+
+        for (int i = 0; i < soDiem; i++)
+        {
+            float t = (float)i / soDiem;
+            Vector3 diemVien;
+            if (t < 0.25f)
+            {
+                float u = t / 0.25f;
+                diemVien = new Vector3(Mathf.Lerp(minX, maxX, u), yKiemTra, minZ);
+            }
+            else if (t < 0.5f)
+            {
+                float u = (t - 0.25f) / 0.25f;
+                diemVien = new Vector3(maxX, yKiemTra, Mathf.Lerp(minZ, maxZ, u));
+            }
+            else if (t < 0.75f)
+            {
+                float u = (t - 0.5f) / 0.25f;
+                diemVien = new Vector3(Mathf.Lerp(maxX, minX, u), yKiemTra, maxZ);
+            }
+            else
+            {
+                float u = (t - 0.75f) / 0.25f;
+                diemVien = new Vector3(minX, yKiemTra, Mathf.Lerp(maxZ, minZ, u));
+            }
+
+            Vector3 huongVaoTrong = (viTriPlayer - diemVien);
+            huongVaoTrong.y = 0f;
+            if (huongVaoTrong.sqrMagnitude <= 0.01f) continue;
+            huongVaoTrong.Normalize();
+
+            Vector3 diemNgoai = diemVien - huongVaoTrong * Mathf.Max(0.6f, banKinhKiemTra * 1.4f);
+            Vector3 diemTrong = diemVien + huongVaoTrong * Mathf.Max(0.8f, banKinhKiemTra * 1.6f);
+
+            if (!DiemNupKhongNamTrongVatCan(new Vector3(diemNgoai.x, transform.position.y, diemNgoai.z))) continue;
+            if (!DiemNupKhongNamTrongVatCan(new Vector3(diemTrong.x, transform.position.y, diemTrong.z))) continue;
+
+            float kcQuaCua = Vector3.Distance(diemNgoai, diemTrong);
+            bool thongQuaCua = !Physics.SphereCast(
+                new Vector3(diemNgoai.x, yKiemTra, diemNgoai.z),
+                Mathf.Max(0.15f, banKinhKiemTra * 0.75f),
+                huongVaoTrong,
+                out _,
+                kcQuaCua,
+                maskTuong,
+                QueryTriggerInteraction.Ignore
+            );
+
+            if (!thongQuaCua) continue;
+
+            float chiPhi = Vector3.Distance(transform.position, diemNgoai) + Vector3.Distance(diemTrong, viTriPlayer);
+            if (chiPhi < totNhat)
+            {
+                totNhat = chiPhi;
+                diemLoiMoTotNhat = new Vector3(diemNgoai.x, transform.position.y, diemNgoai.z);
+                coLoiMo = true;
+            }
+        }
+
+        return coLoiMo;
+    }
+
+    private bool ThuTimDiemTiepCanGanNhat(Vector3 viTriDich, out Vector3 diemGanNhat)
+    {
+        diemGanNhat = transform.position;
+        Vector3 huongToiDich = viTriDich - transform.position;
+        huongToiDich.y = 0f;
+        float kcToiDich = huongToiDich.magnitude;
+        if (kcToiDich <= 0.2f) return false;
+        huongToiDich.Normalize();
+
+        int maskTuong = 1 << Mathf.Clamp(lopTuongVatCan, 0, 31);
+        float doDaiKhaoSat = Mathf.Min(kcToiDich, banKinhLuoiAStar * 0.75f);
+        if (Physics.SphereCast(
+            transform.position + Vector3.up * doCaoKiemTra,
+            Mathf.Max(0.15f, banKinhKiemTra),
+            huongToiDich,
+            out RaycastHit hit,
+            doDaiKhaoSat,
+            maskTuong,
+            QueryTriggerInteraction.Ignore))
+        {
+            Vector3 diemLui = hit.point - huongToiDich * Mathf.Max(0.8f, banKinhKiemTra * 1.5f);
+            diemLui.y = transform.position.y;
+            if (DiemNupKhongNamTrongVatCan(diemLui))
+            {
+                diemGanNhat = diemLui;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool ThuChayAStar(Vector3 diemBatDau, Vector3 diemKetThuc, out List<Vector3> ketQuaDuong)
+    {
+        ketQuaDuong = new List<Vector3>();
+        float cellSize = Mathf.Clamp(kichThuocOLuoiAStar, 0.35f, 2.5f);
+        float radius = Mathf.Clamp(banKinhLuoiAStar, 5f, 45f);
+        int halfExtent = Mathf.Clamp(Mathf.CeilToInt(radius / cellSize), 4, 40);
+        int gridSize = halfExtent * 2 + 1;
+        int maxNodes = Mathf.Clamp(gioiHanNutAStar, 150, 2500);
+
+        Vector3 origin = new Vector3(
+            Mathf.Round(diemBatDau.x / cellSize) * cellSize,
+            diemBatDau.y,
+            Mathf.Round(diemBatDau.z / cellSize) * cellSize
+        );
+
+        int startX = halfExtent;
+        int startZ = halfExtent;
+
+        int goalX = Mathf.RoundToInt((diemKetThuc.x - origin.x) / cellSize) + halfExtent;
+        int goalZ = Mathf.RoundToInt((diemKetThuc.z - origin.z) / cellSize) + halfExtent;
+        goalX = Mathf.Clamp(goalX, 0, gridSize - 1);
+        goalZ = Mathf.Clamp(goalZ, 0, gridSize - 1);
+
+        if (startX == goalX && startZ == goalZ)
+        {
+            ketQuaDuong.Add(diemKetThuc);
+            return true;
+        }
+
+        int maskTuong = 1 << Mathf.Clamp(lopTuongVatCan, 0, 31);
+        float checkRadius = Mathf.Max(0.2f, banKinhKiemTra * 1.05f);
+        float checkY = diemBatDau.y + Mathf.Max(0.4f, doCaoKiemTra);
+
+        bool[,] walkCache = new bool[gridSize, gridSize];
+        bool[,] visitedCache = new bool[gridSize, gridSize];
+
+        bool LaOThong(int gx, int gz)
+        {
+            if (gx < 0 || gx >= gridSize || gz < 0 || gz >= gridSize) return false;
+            if (visitedCache[gx, gz]) return walkCache[gx, gz];
+
+            visitedCache[gx, gz] = true;
+            Vector3 worldPos = new Vector3(
+                origin.x + (gx - halfExtent) * cellSize,
+                checkY,
+                origin.z + (gz - halfExtent) * cellSize
+            );
+
+            bool blocked = maskTuong != 1 && Physics.CheckSphere(worldPos, checkRadius, maskTuong, QueryTriggerInteraction.Ignore);
+            if (!blocked && kiemTraMatDatPhiaTruoc)
+            {
+                int maskDat = lopMatDatHopLe.value != 0 ? lopMatDatHopLe.value : ~0;
+                Vector3 rayStart = new Vector3(worldPos.x, diemBatDau.y + Mathf.Max(0.2f, chieuCaoDiemKiemTraMatDat), worldPos.z);
+                RaycastHit[] hits = Physics.RaycastAll(rayStart, Vector3.down, Mathf.Max(0.5f, khoangCachRaycastMatDat), maskDat, QueryTriggerInteraction.Ignore);
+                bool hasGround = false;
+                for (int i = 0; i < hits.Length; i++)
+                {
+                    if (hits[i].collider != null && !LaColliderCuaChinhQuai(hits[i].collider) && Vector3.Angle(hits[i].normal, Vector3.up) <= doDocToiDaMatDat)
+                    {
+                        hasGround = true;
+                        break;
+                    }
+                }
+                if (!hasGround) blocked = true;
+            }
+
+            walkCache[gx, gz] = !blocked;
+            return !blocked;
+        }
+
+        if (!LaOThong(goalX, goalZ))
+        {
+            int bestGx = goalX;
+            int bestGz = goalZ;
+            float bestDist = float.MaxValue;
+            for (int dz = -2; dz <= 2; dz++)
+            {
+                for (int dx = -2; dx <= 2; dx++)
+                {
+                    int nx = goalX + dx;
+                    int nz = goalZ + dz;
+                    if (LaOThong(nx, nz))
+                    {
+                        float d = dx * dx + dz * dz;
+                        if (d < bestDist)
+                        {
+                            bestDist = d;
+                            bestGx = nx;
+                            bestGz = nz;
+                        }
+                    }
+                }
+            }
+            if (bestDist < float.MaxValue)
+            {
+                goalX = bestGx;
+                goalZ = bestGz;
+            }
+            else
+            {
+                return false;
+            }
+        }
+
+        List<NutAStar> open = new List<NutAStar>(128);
+        bool[,] closed = new bool[gridSize, gridSize];
+        float[,] gScore = new float[gridSize, gridSize];
+
+        for (int z = 0; z < gridSize; z++)
+        {
+            for (int x = 0; x < gridSize; x++)
+            {
+                gScore[x, z] = float.MaxValue;
+            }
+        }
+
+        gScore[startX, startZ] = 0f;
+        open.Add(new NutAStar
+        {
+            x = startX,
+            z = startZ,
+            g = 0f,
+            h = Mathf.Abs(goalX - startX) + Mathf.Abs(goalZ - startZ),
+            parentIndex = -1
+        });
+
+        int[] dirsX = { 1, -1, 0, 0, 1, 1, -1, -1 };
+        int[] dirsZ = { 0, 0, 1, -1, 1, -1, 1, -1 };
+        float[] dirCost = { 1f, 1f, 1f, 1f, 1.414f, 1.414f, 1.414f, 1.414f };
+
+        int expanded = 0;
+        int foundIndex = -1;
+        int closestIndex = 0;
+        float closestH = open[0].h;
+
+        while (open.Count > 0 && expanded < maxNodes)
+        {
+            int bestIdx = 0;
+            float bestF = open[0].f;
+            for (int i = 1; i < open.Count; i++)
+            {
+                if (open[i].f < bestF)
+                {
+                    bestF = open[i].f;
+                    bestIdx = i;
+                }
+            }
+
+            NutAStar current = open[bestIdx];
+            open.RemoveAt(bestIdx);
+
+            if (current.x == goalX && current.z == goalZ)
+            {
+                foundIndex = expanded;
+            }
+
+            if (closed[current.x, current.z]) continue;
+            closed[current.x, current.z] = true;
+
+            if (current.h < closestH)
+            {
+                closestH = current.h;
+                closestIndex = expanded;
+            }
+
+            int currentId = expanded;
+            expanded++;
+
+            if (current.x == goalX && current.z == goalZ)
+            {
+                List<Vector3> rawPath = new List<Vector3>();
+                int cx = current.x;
+                int cz = current.z;
+                while (!(cx == startX && cz == startZ))
+                {
+                    rawPath.Add(new Vector3(
+                        origin.x + (cx - halfExtent) * cellSize,
+                        diemBatDau.y,
+                        origin.z + (cz - halfExtent) * cellSize
+                    ));
+                    int px = cx;
+                    int pz = cz;
+                    float minNeighborG = gScore[cx, cz];
+                    int bestPx = cx;
+                    int bestPz = cz;
+                    for (int d = 0; d < 8; d++)
+                    {
+                        int nbx = px + dirsX[d];
+                        int nbz = pz + dirsZ[d];
+                        if (nbx >= 0 && nbx < gridSize && nbz >= 0 && nbz < gridSize && closed[nbx, nbz])
+                        {
+                            float expectedG = gScore[nbx, nbz] + dirCost[d];
+                            if (expectedG <= minNeighborG + 0.001f && gScore[nbx, nbz] < gScore[bestPx, bestPz])
+                            {
+                                bestPx = nbx;
+                                bestPz = nbz;
+                            }
+                        }
+                    }
+                    if (bestPx == cx && bestPz == pz) break;
+                    cx = bestPx;
+                    cz = bestPz;
+                }
+
+                rawPath.Reverse();
+                if (rawPath.Count == 0)
+                {
+                    rawPath.Add(diemKetThuc);
+                }
+                else
+                {
+                    rawPath[rawPath.Count - 1] = diemKetThuc;
+                }
+                ketQuaDuong = rawPath;
+                return true;
+            }
+
+            for (int d = 0; d < 8; d++)
+            {
+                int nx = current.x + dirsX[d];
+                int nz = current.z + dirsZ[d];
+                if (nx < 0 || nx >= gridSize || nz < 0 || nz >= gridSize) continue;
+                if (closed[nx, nz] || !LaOThong(nx, nz)) continue;
+
+                if (d >= 4)
+                {
+                    if (!LaOThong(current.x + dirsX[d], current.z) || !LaOThong(current.x, current.z + dirsZ[d]))
+                    {
+                        continue;
+                    }
+                }
+
+                float tentativeG = current.g + dirCost[d];
+                if (tentativeG < gScore[nx, nz])
+                {
+                    gScore[nx, nz] = tentativeG;
+                    float h = Mathf.Sqrt((goalX - nx) * (goalX - nx) + (goalZ - nz) * (goalZ - nz));
+                    open.Add(new NutAStar
+                    {
+                        x = nx,
+                        z = nz,
+                        g = tentativeG,
+                        h = h,
+                        parentIndex = currentId
+                    });
+                }
+            }
+        }
+
+        return false;
     }
 
     public TrangThaiMatDatPhiaTruoc KiemTraMatDatTheoHuongDi(Vector3 huongDiChuyen)
@@ -540,6 +1224,19 @@ public class QuaiVatTimDuong : MonoBehaviour
             if (coDiemChamMatDat)
             {
                 Gizmos.DrawSphere(diemChamMatDatCuoi, 0.14f);
+            }
+        }
+
+        if (Application.isPlaying && coDuongDiHopLe && duongDiHienTai.Count > 0)
+        {
+            Gizmos.color = new Color(0.2f, 1f, 0.4f, 0.9f);
+            Vector3 prev = transform.position + Vector3.up * 0.3f;
+            for (int i = chiSoNutHienTai; i < duongDiHienTai.Count; i++)
+            {
+                Vector3 curr = duongDiHienTai[i] + Vector3.up * 0.3f;
+                Gizmos.DrawLine(prev, curr);
+                Gizmos.DrawSphere(curr, 0.14f);
+                prev = curr;
             }
         }
 

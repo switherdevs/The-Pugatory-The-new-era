@@ -935,9 +935,9 @@ MonoBehaviour:
   cacDiemTuanTra: []
   banKinhTuanTraTuDong: 5
   soDiemTuanTraTuDong: 4
-  tocDoTuanTra: 3.5
+  tocDoTuanTra: 5
   thoiGianDungTaiDiem: 1.5
-  tocDoTruyDuoi: 6
+  tocDoTruyDuoi: 7
   hienThiDuongDiTrongScene: 1
   boDiChuyen: {fileID: 0}
   boPhatHien: {fileID: 0}
@@ -1023,6 +1023,19 @@ MonoBehaviour:
   khoangCachRaycastMatDat: 50
   nguongChenhLechTangThap: 1.2
   doDocToiDaMatDat: 55
+  suDungPathfindingVaVaoNha: 1
+  kichThuocOLuoiAStar: 0.75
+  banKinhLuoiAStar: 16
+  gioiHanNutAStar: 650
+  nguongDichChuyenTinhLaiDuong: 1.5
+  thoiGianChoTinhLaiDuong: 0.35
+  soDiemQuetVienNha: 24
+  batChongMacKet: 1
+  thoiGianPhatHienMacKet: 1.8
+  quangDuongToiThieuKhongKet: 0.35
+  soLanThuTimDuongKhiKet: 2
+  thoiGianBoQuaDiemLoi: 12
+  thoiGianChoThuLaiKhiHetDiem: 4
   uuTienNupSauTuong: 1
   banKinhTimViTriNup: 7.5
   soHuongQuetViTriNup: 12
@@ -1045,19 +1058,19 @@ MonoBehaviour:
   lopNguoiChoi: 0
   locTheoThe: 1
   theNguoiChoi: Player
-  tamPhatHien: 12
-  khoangCachMatDau: 18
+  tamPhatHien: 30
+  khoangCachMatDau: 30
   thoiGianChoMatDau: 1.5
   chuKyQuet: 0.2
   doCaoTamQuet: 1
-  targetDetectionRange: 12
+  targetDetectionRange: 30
   targetLostTime: 2
   lastKnownPositionMemory: 1
   thoiGianGiuViTriGhiNho: 3
   doCaoTheoDoiMucTieu: 1.1
   hoTroTheoDoiBayNhayVaTocDoCao: 1
-  gocNhinTren: 65
-  gocNhinDuoi: 45
+  gocNhinTren: 70
+  gocNhinDuoi: 70
   gioiHanGocNhinTrenDuoi: 1
   hienThiVungQuetTrongScene: 1
   heThongMauCuaQuai: {fileID: 0}
