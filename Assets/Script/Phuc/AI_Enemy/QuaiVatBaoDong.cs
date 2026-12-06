@@ -1,0 +1,289 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+public class QuaiVatBaoDong : MonoBehaviour
+{
+    public enum NhiemVuBaoDong
+    {
+        KhongCo,
+        KiemTraDongDoi,
+        TimKiemKhuVuc
+    }
+
+    [Header("1. Thiet Lap Ban Kinh & Thoi Gian Bao Dong")]
+    [Tooltip("Ban kinh phat tin hieu bao dong toi cac quai khac (met).")]
+    [SerializeField] private float banKinhBaoDong = 18f;
+
+    [Tooltip("Thoi gian duy tri nhiem vu bao dong khi khong thay lai muc tieu (giay).")]
+    [SerializeField] private float thoiGianDuyTriBaoDong = 6.0f;
+
+    [Tooltip("Thoi gian chong spam tin hieu bao dong giua cac lan kich hoat (giay).")]
+    [SerializeField] private float thoiGianChongSpamBaoDong = 2.0f;
+
+    [Header("2. Phan Bo Diem Tim Kiem Cho Nhom 2")]
+    [Tooltip("Ban kinh tim kiem xung quanh vi tri nghi van/bi thuong cho nhom tim kiem (met).")]
+    [SerializeField] private float banKinhTimKiemNhom2 = 6.5f;
+
+    [Tooltip("Khoang cach dung quan sat quanh quai bi thuong cho 2 quai kiem tra dong doi (met).")]
+    [SerializeField] private float banKinhQuanSatDongDoi = 2.2f;
+
+    [Header("3. Hien Thi Vung Bao Dong Trong Scene")]
+    [Tooltip("Bat/tat hien thi ban kinh bao dong va diem nhiem vu trong Scene view.")]
+    [SerializeField] private bool hienThiBaoDongTrongScene = true;
+
+    [Header("4. Tham Chieu Component (De Trong Se Tu Tim)")]
+    [SerializeField] private QuaiVatDieuKhien boDieuKhien;
+    [SerializeField] private QuaiVatPhatHien boPhatHien;
+    [SerializeField] private QuaiVatTimDuong boTimDuong;
+    [SerializeField] private HealthSystem heThongMau;
+
+    private static readonly List<QuaiVatBaoDong> tatCaQuaiBaoDong = new List<QuaiVatBaoDong>();
+    private static readonly HashSet<QuaiVatBaoDong> quaiDaDuocPhanCongTrongDot = new HashSet<QuaiVatBaoDong>();
+    private static float thoiDiemChoPhepBaoDongPhatHienTiep = 0f;
+    private static float thoiDiemChoPhepBaoDongBiThuongTiep = 0f;
+
+    private NhiemVuBaoDong nhiemVuHienTai = NhiemVuBaoDong.KhongCo;
+    private Vector3 diemNhiemVuDaChot = Vector3.zero;
+    private bool coDiemNhiemVu = false;
+    private float thoiDiemHetHanNhiemVu = 0f;
+    private bool dangQuanSatTaiCho = false;
+    private float thoiDiemKetThucQuanSat = 0f;
+
+    public NhiemVuBaoDong NhiemVuHienTai => nhiemVuHienTai;
+    public bool CoNhiemVuBaoDongHoatDong => nhiemVuHienTai != NhiemVuBaoDong.KhongCo && Time.time < thoiDiemHetHanNhiemVu;
+    public Vector3 DiemNhiemVuDaChot => diemNhiemVuDaChot;
+    public bool DangQuanSatTaiCho => dangQuanSatTaiCho;
+
+    private void Awake()
+    {
+        if (boDieuKhien == null) boDieuKhien = GetComponent<QuaiVatDieuKhien>();
+        if (boPhatHien == null) boPhatHien = GetComponent<QuaiVatPhatHien>();
+        if (boTimDuong == null) boTimDuong = GetComponent<QuaiVatTimDuong>();
+        if (heThongMau == null) heThongMau = GetComponent<HealthSystem>();
+    }
+
+    private void OnEnable()
+    {
+        if (!tatCaQuaiBaoDong.Contains(this))
+        {
+            tatCaQuaiBaoDong.Add(this);
+        }
+
+        if (heThongMau != null)
+        {
+            heThongMau.onChet.AddListener(XuLyKhiBiChet);
+        }
+    }
+
+    private void OnDisable()
+    {
+        tatCaQuaiBaoDong.Remove(this);
+        quaiDaDuocPhanCongTrongDot.Remove(this);
+
+        if (heThongMau != null)
+        {
+            heThongMau.onChet.RemoveListener(XuLyKhiBiChet);
+        }
+
+        HuyNhiemVuBaoDong();
+    }
+
+    private void OnValidate()
+    {
+        banKinhBaoDong = Mathf.Max(1f, banKinhBaoDong);
+        thoiGianDuyTriBaoDong = Mathf.Max(0.5f, thoiGianDuyTriBaoDong);
+        thoiGianChongSpamBaoDong = Mathf.Max(0.1f, thoiGianChongSpamBaoDong);
+        banKinhTimKiemNhom2 = Mathf.Max(1.5f, banKinhTimKiemNhom2);
+        banKinhQuanSatDongDoi = Mathf.Max(0.8f, banKinhQuanSatDongDoi);
+    }
+
+    private void Update()
+    {
+        if (heThongMau != null && heThongMau.DaChet)
+        {
+            HuyNhiemVuBaoDong();
+            return;
+        }
+
+        if (boPhatHien != null && boPhatHien.DaPhatHienMucTieu && boPhatHien.MucTieuHienTai != null)
+        {
+            HuyNhiemVuBaoDong();
+            PhatBaoDongKhiPhatHienPlayer(boPhatHien.ViTriCuoiCungThayMucTieu);
+            return;
+        }
+
+        if (nhiemVuHienTai != NhiemVuBaoDong.KhongCo)
+        {
+            if (Time.time >= thoiDiemHetHanNhiemVu)
+            {
+                HuyNhiemVuBaoDong();
+                return;
+            }
+
+            if (nhiemVuHienTai == NhiemVuBaoDong.KiemTraDongDoi && dangQuanSatTaiCho && Time.time >= thoiDiemKetThucQuanSat)
+            {
+                dangQuanSatTaiCho = false;
+                HuyNhiemVuBaoDong();
+            }
+        }
+    }
+
+    public void HuyNhiemVuBaoDong()
+    {
+        nhiemVuHienTai = NhiemVuBaoDong.KhongCo;
+        coDiemNhiemVu = false;
+        dangQuanSatTaiCho = false;
+        thoiDiemHetHanNhiemVu = 0f;
+        thoiDiemKetThucQuanSat = 0f;
+    }
+
+    public void DanhDauDaToiDiemQuanSatDongDoi()
+    {
+        if (nhiemVuHienTai != NhiemVuBaoDong.KiemTraDongDoi) return;
+        if (!dangQuanSatTaiCho)
+        {
+            dangQuanSatTaiCho = true;
+            thoiDiemKetThucQuanSat = Time.time + Mathf.Max(1.0f, thoiGianDuyTriBaoDong * 0.6f);
+        }
+    }
+
+    public void CapNhatHoacChotDiemNhiemVu(NhiemVuBaoDong nhiemVu, Vector3 diemDich)
+    {
+        if (heThongMau != null && heThongMau.DaChet) return;
+
+        nhiemVuHienTai = nhiemVu;
+        thoiDiemHetHanNhiemVu = Time.time + Mathf.Max(0.5f, thoiGianDuyTriBaoDong);
+
+        if (!coDiemNhiemVu)
+        {
+            diemNhiemVuDaChot = diemDich;
+            coDiemNhiemVu = true;
+        }
+    }
+
+    public void BaoDongBiSatThuong(float luongSatThuong = 1f)
+    {
+        if (luongSatThuong <= 0f) return;
+        PhatBaoDongKhiBiSatThuong();
+    }
+
+    public void PhatBaoDongKhiBiSatThuong()
+    {
+        if (heThongMau != null && heThongMau.DaChet) return;
+        if (Time.time < thoiDiemChoPhepBaoDongBiThuongTiep) return;
+
+        thoiDiemChoPhepBaoDongBiThuongTiep = Time.time + Mathf.Max(0.1f, thoiGianChongSpamBaoDong);
+        quaiDaDuocPhanCongTrongDot.Clear();
+        quaiDaDuocPhanCongTrongDot.Add(this);
+
+        Vector3 tamBaoDong = transform.position;
+        List<QuaiVatBaoDong> danhSachUngVien = new List<QuaiVatBaoDong>();
+
+        for (int i = 0; i < tatCaQuaiBaoDong.Count; i++)
+        {
+            QuaiVatBaoDong quaiKhac = tatCaQuaiBaoDong[i];
+            if (!LaQuaiHopLeDeNhanBaoDong(quaiKhac)) continue;
+            if (quaiDaDuocPhanCongTrongDot.Contains(quaiKhac)) continue;
+
+            float kc = Vector3.Distance(tamBaoDong, quaiKhac.transform.position);
+            if (kc <= banKinhBaoDong)
+            {
+                danhSachUngVien.Add(quaiKhac);
+            }
+        }
+
+        danhSachUngVien.Sort((a, b) =>
+        {
+            float kcA = Vector3.SqrMagnitude(a.transform.position - tamBaoDong);
+            float kcB = Vector3.SqrMagnitude(b.transform.position - tamBaoDong);
+            return kcA.CompareTo(kcB);
+        });
+
+        int soLuongKiemTra = Mathf.Min(2, danhSachUngVien.Count);
+        for (int i = 0; i < soLuongKiemTra; i++)
+        {
+            QuaiVatBaoDong quaiKiemTra = danhSachUngVien[i];
+            quaiDaDuocPhanCongTrongDot.Add(quaiKiemTra);
+
+            float goc = i == 0 ? 0f : 180f;
+            Vector3 offset = new Vector3(Mathf.Cos(goc * Mathf.Deg2Rad), 0f, Mathf.Sin(goc * Mathf.Deg2Rad)) * Mathf.Min(1.5f, banKinhQuanSatDongDoi * 0.6f);
+            quaiKiemTra.CapNhatHoacChotDiemNhiemVu(NhiemVuBaoDong.KiemTraDongDoi, tamBaoDong + offset);
+        }
+
+        int chiSoTimKiem = 0;
+        for (int i = soLuongKiemTra; i < danhSachUngVien.Count; i++)
+        {
+            QuaiVatBaoDong quaiTimKiem = danhSachUngVien[i];
+            quaiDaDuocPhanCongTrongDot.Add(quaiTimKiem);
+
+            float gocRad = (UnityEngine.Random.Range(0f, 360f) + chiSoTimKiem * 67f) * Mathf.Deg2Rad;
+            float banKinhPhanBo = UnityEngine.Random.Range(banKinhTimKiemNhom2 * 0.45f, banKinhTimKiemNhom2);
+            Vector3 diemTim = tamBaoDong + new Vector3(Mathf.Cos(gocRad) * banKinhPhanBo, 0f, Mathf.Sin(gocRad) * banKinhPhanBo);
+            chiSoTimKiem++;
+
+            quaiTimKiem.CapNhatHoacChotDiemNhiemVu(NhiemVuBaoDong.TimKiemKhuVuc, diemTim);
+        }
+    }
+
+    public void PhatBaoDongKhiPhatHienPlayer(Vector3 viTriNghiVan)
+    {
+        if (heThongMau != null && heThongMau.DaChet) return;
+        if (Time.time < thoiDiemChoPhepBaoDongPhatHienTiep) return;
+
+        thoiDiemChoPhepBaoDongPhatHienTiep = Time.time + Mathf.Max(0.1f, thoiGianChongSpamBaoDong);
+        quaiDaDuocPhanCongTrongDot.Clear();
+        quaiDaDuocPhanCongTrongDot.Add(this);
+
+        Vector3 tamBaoDong = transform.position;
+        int chiSo = 0;
+
+        for (int i = 0; i < tatCaQuaiBaoDong.Count; i++)
+        {
+            QuaiVatBaoDong quaiKhac = tatCaQuaiBaoDong[i];
+            if (!LaQuaiHopLeDeNhanBaoDong(quaiKhac)) continue;
+            if (quaiDaDuocPhanCongTrongDot.Contains(quaiKhac)) continue;
+
+            float kc = Vector3.Distance(tamBaoDong, quaiKhac.transform.position);
+            if (kc > banKinhBaoDong) continue;
+
+            quaiDaDuocPhanCongTrongDot.Add(quaiKhac);
+            float gocRad = (UnityEngine.Random.Range(0f, 360f) + chiSo * 73f) * Mathf.Deg2Rad;
+            float banKinhPhanBo = UnityEngine.Random.Range(1.5f, Mathf.Max(2.0f, banKinhTimKiemNhom2 * 0.75f));
+            Vector3 diemNghiVanPhanBo = viTriNghiVan + new Vector3(Mathf.Cos(gocRad) * banKinhPhanBo, 0f, Mathf.Sin(gocRad) * banKinhPhanBo);
+            chiSo++;
+
+            quaiKhac.CapNhatHoacChotDiemNhiemVu(NhiemVuBaoDong.TimKiemKhuVuc, diemNghiVanPhanBo);
+        }
+    }
+
+    private bool LaQuaiHopLeDeNhanBaoDong(QuaiVatBaoDong quai)
+    {
+        if (quai == null || quai == this) return false;
+        if (!quai.isActiveAndEnabled) return false;
+        if (quai.heThongMau != null && quai.heThongMau.DaChet) return false;
+        if (quai.boDieuKhien != null && !quai.boDieuKhien.enabled) return false;
+        if (quai.boPhatHien != null && quai.boPhatHien.DaPhatHienMucTieu && quai.boPhatHien.MucTieuHienTai != null) return false;
+        return true;
+    }
+
+    private void XuLyKhiBiChet()
+    {
+        HuyNhiemVuBaoDong();
+        enabled = false;
+    }
+
+    private void OnDrawGizmos()
+    {
+        if (!hienThiBaoDongTrongScene) return;
+
+        Gizmos.color = new Color(1f, 0.4f, 0.1f, 0.45f);
+        Gizmos.DrawWireSphere(transform.position + Vector3.up * 0.5f, Mathf.Max(0.5f, banKinhBaoDong));
+
+        if (Application.isPlaying && CoNhiemVuBaoDongHoatDong && coDiemNhiemVu)
+        {
+            Gizmos.color = nhiemVuHienTai == NhiemVuBaoDong.KiemTraDongDoi ? Color.yellow : new Color(0.2f, 0.8f, 1f, 0.9f);
+            Gizmos.DrawWireSphere(diemNhiemVuDaChot + Vector3.up * 0.35f, 0.35f);
+            Gizmos.DrawLine(transform.position + Vector3.up * 0.5f, diemNhiemVuDaChot + Vector3.up * 0.35f);
+        }
+    }
+}

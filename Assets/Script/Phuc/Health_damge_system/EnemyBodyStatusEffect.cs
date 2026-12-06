@@ -14,7 +14,6 @@ public class EnemyBodyStatusEffect : MonoBehaviour
     [SerializeField] private float gocNghiengKhiChoang = 24f;
 
     private NavMeshAgent dieuHuongNavMesh;
-    private EnemyAIBase[] enemyAIs;
     private HealthSystem heThongMau;
 
     private float tocDoNavMeshGoc;
@@ -33,7 +32,6 @@ public class EnemyBodyStatusEffect : MonoBehaviour
     private void Awake()
     {
         dieuHuongNavMesh = GetComponent<NavMeshAgent>();
-        enemyAIs = GetComponentsInChildren<EnemyAIBase>(true);
         heThongMau = GetComponent<HealthSystem>();
 
         if (gocModelHienThi == null)
@@ -86,8 +84,6 @@ public class EnemyBodyStatusEffect : MonoBehaviour
         thoiGianConLaiChoang = Mathf.Max(thoiGianConLaiChoang, thoiGianAnToan);
         dangBiChoang = true;
 
-        SetEnemyAIsStun(true);
-
         if (dieuHuongNavMesh != null && dieuHuongNavMesh.enabled && dieuHuongNavMesh.isOnNavMesh)
         {
             dieuHuongNavMesh.velocity = Vector3.zero;
@@ -99,47 +95,11 @@ public class EnemyBodyStatusEffect : MonoBehaviour
 
     public void ThongBaoAIKhiBiDanh(Transform keTanCong = null)
     {
-        if (keTanCong == null || enemyAIs == null) return;
-
-        for (int i = 0; i < enemyAIs.Length; i++)
-        {
-            if (enemyAIs[i] != null)
-            {
-                enemyAIs[i].SetTarget(keTanCong);
-            }
-        }
-    }
-
-    private void SetEnemyAIsStun(bool stunnedState)
-    {
-        if (enemyAIs == null) return;
-
-        for (int i = 0; i < enemyAIs.Length; i++)
-        {
-            if (enemyAIs[i] != null)
-            {
-                enemyAIs[i].SetStunState(stunnedState);
-            }
-        }
-    }
-
-    private void SetEnemyAIsSpeedMultiplier(float multiplier)
-    {
-        if (enemyAIs == null) return;
-
-        for (int i = 0; i < enemyAIs.Length; i++)
-        {
-            if (enemyAIs[i] != null)
-            {
-                enemyAIs[i].SetExternalSpeedMultiplier(multiplier);
-            }
-        }
+        if (keTanCong == null) return;
     }
 
     private void CapNhatTocDoDiChuyen()
     {
-        SetEnemyAIsSpeedMultiplier(dangBiChoang ? 0f : heSoTocDoHienTai);
-
         if (dieuHuongNavMesh == null || !dieuHuongNavMesh.enabled) return;
 
         LuuTocDoGocNeuChuaCo();
@@ -175,8 +135,6 @@ public class EnemyBodyStatusEffect : MonoBehaviour
             thoiGianConLaiChoang = 0f;
             thoiGianConLaiLamCham = 0f;
             heSoTocDoHienTai = 1f;
-            SetEnemyAIsStun(false);
-            SetEnemyAIsSpeedMultiplier(1f);
             CapNhatGocNghiengKhiChoang(deltaThoiGian);
             return;
         }
@@ -196,7 +154,6 @@ public class EnemyBodyStatusEffect : MonoBehaviour
             if (thoiGianConLaiChoang <= 0f)
             {
                 dangBiChoang = false;
-                SetEnemyAIsStun(false);
                 if (dieuHuongNavMesh != null && dieuHuongNavMesh.enabled && dieuHuongNavMesh.isOnNavMesh)
                 {
                     dieuHuongNavMesh.isStopped = false;

@@ -201,20 +201,6 @@ public class DamageDealer : MonoBehaviour
         XuLyVaCham(collision.collider, diemCham, laVaChamLienTuc: true);
     }
 
-    private void ThongBaoNguonSatThuongChoAI(GameObject mucTieuObj)
-    {
-        if (mucTieuObj == null || chuSoHuu == null) return;
-
-        EnemyAIBase[] targetAIs = mucTieuObj.transform.root.GetComponentsInChildren<EnemyAIBase>(true);
-        for (int i = 0; i < targetAIs.Length; i++)
-        {
-            if (targetAIs[i] != null)
-            {
-                targetAIs[i].SetTarget(chuSoHuu.root);
-            }
-        }
-    }
-
     private bool XuLyVaCham(Collider colliderVaCham, Vector3 diemVaCham, bool laVaChamLienTuc)
     {
         if (daBiHuyHoacHoanTat || colliderVaCham == null) return false;
@@ -282,7 +268,6 @@ public class DamageDealer : MonoBehaviour
                 satThuongHienThi = Mathf.Max(0f, mauTruoc - mauSau);
             }
 
-            ThongBaoNguonSatThuongChoAI(doiTuongVaCham);
             HienThiDamagePopupTaiCollider(heThongMau, colliderVaCham, satThuongHienThi, diemVaCham, trungDau);
             daGaySatThuong = true;
             thoiDiemTrungTheoMucTieu[targetId] = Time.time + thoiGianHoi;

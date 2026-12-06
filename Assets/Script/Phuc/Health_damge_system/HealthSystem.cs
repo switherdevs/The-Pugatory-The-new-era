@@ -125,8 +125,6 @@ public class HealthSystem : MonoBehaviour
 
     private Animator animator;
     private CharacterController characterController;
-    private EnemyAIBase[] enemyAIs;
-    private EnemyAlarmSystem[] enemyAlarms;
 
     public LoaiDoiTuong Phe => loaiDoiTuong;
     public float MauHienTai => mauHienTai;
@@ -175,8 +173,6 @@ public class HealthSystem : MonoBehaviour
 
         animator = GetComponentInChildren<Animator>();
         characterController = GetComponent<CharacterController>();
-        enemyAIs = GetComponentsInChildren<EnemyAIBase>(true);
-        enemyAlarms = GetComponentsInChildren<EnemyAlarmSystem>(true);
 
         if (loaiDoiTuong == LoaiDoiTuong.NguoiChoi && gameOverController == null)
         {
@@ -261,17 +257,6 @@ public class HealthSystem : MonoBehaviour
         }
         else
         {
-            if (loaiDoiTuong == LoaiDoiTuong.QuaiVat && enemyAlarms != null)
-            {
-                for (int i = 0; i < enemyAlarms.Length; i++)
-                {
-                    if (enemyAlarms[i] != null)
-                    {
-                        enemyAlarms[i].TriggerWoundedAlert();
-                    }
-                }
-            }
-
             if (daChanBangGiap && amThanhGiapChan != null)
             {
                 PhatAmThanh(amThanhGiapChan);
@@ -345,28 +330,6 @@ public class HealthSystem : MonoBehaviour
 
         onChet?.Invoke();
 
-        if (enemyAlarms != null)
-        {
-            for (int i = 0; i < enemyAlarms.Length; i++)
-            {
-                if (enemyAlarms[i] != null)
-                {
-                    enemyAlarms[i].enabled = false;
-                }
-            }
-        }
-
-        if (enemyAIs != null)
-        {
-            for (int i = 0; i < enemyAIs.Length; i++)
-            {
-                if (enemyAIs[i] != null)
-                {
-                    enemyAIs[i].enabled = false;
-                }
-            }
-        }
-
         if (characterController != null)
         {
             characterController.enabled = false;
@@ -381,7 +344,7 @@ public class HealthSystem : MonoBehaviour
         for (int i = 0; i < cacScriptKhac.Length; i++)
         {
             MonoBehaviour mb = cacScriptKhac[i];
-            if (mb == null || mb == this || mb is GameOverController || mb is EnemyAIBase || mb is EnemyAlarmSystem) continue;
+            if (mb == null || mb == this || mb is GameOverController) continue;
             string tenType = mb.GetType().Name.ToLowerInvariant();
             bool laScriptDieuKhien =
                 tenType.Contains("attack") ||

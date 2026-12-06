@@ -32,10 +32,10 @@ public class EnemySpawner : MonoBehaviour
     [SerializeField] private bool spawnOnStart = false;
 
     [Header("2. Cấu Hình Quái (2 Loại Enemy)")]
-    [Tooltip("Prefab của loại quái thứ 1 (cần có MeleeEnemyAI hoặc RangedEnemyAI).")]
+    [Tooltip("Prefab của loại quái thứ 1 (cần có QuaiVatDieuKhien).")]
     [SerializeField] private GameObject enemyPrefab1;
 
-    [Tooltip("Prefab của loại quái thứ 2 (cần có MeleeEnemyAI hoặc RangedEnemyAI).")]
+    [Tooltip("Prefab của loại quái thứ 2 (cần có QuaiVatDieuKhien).")]
     [SerializeField] private GameObject enemyPrefab2;
 
     [Tooltip("Cách chọn loại quái khi spawn: chỉ Loại 1, chỉ Loại 2, xen kẽ cả 2, hoặc ngẫu nhiên cả 2.")]
@@ -85,7 +85,7 @@ public class EnemySpawner : MonoBehaviour
     [Tooltip("Chọn Layer của quái vật để quét chính xác và tối ưu hiệu năng.")]
     [SerializeField] private LayerMask enemyLayer = ~0;
 
-    [Tooltip("Nếu bật, chỉ đếm các đối tượng có gắn AI quái (EnemyAIBase, MeleeEnemyAI, RangedEnemyAI) hoặc do Spawner sinh ra, tránh đếm nhầm tường/đồ vật.")]
+    [Tooltip("Nếu bật, chỉ đếm các đối tượng có gắn AI quái (QuaiVatDieuKhien) hoặc do Spawner sinh ra, tránh đếm nhầm tường/đồ vật.")]
     [SerializeField] private bool filterOnlyValidEnemyComponents = true;
 
     [Tooltip("Chu kỳ quét lại số lượng quái và cập nhật UI (giây).")]
@@ -429,8 +429,8 @@ public class EnemySpawner : MonoBehaviour
         SpawnedEnemyTracker tracker = col.GetComponentInParent<SpawnedEnemyTracker>();
         if (tracker != null) return tracker.transform;
 
-        EnemyAIBase aiBase = col.GetComponentInParent<EnemyAIBase>();
-        if (aiBase != null) return aiBase.transform;
+        QuaiVatDieuKhien dieuKhien = col.GetComponentInParent<QuaiVatDieuKhien>();
+        if (dieuKhien != null) return dieuKhien.transform;
 
         if (filterOnlyValidEnemyComponents)
         {
@@ -569,15 +569,6 @@ public class EnemySpawner : MonoBehaviour
         if (playerTarget == null || enemyObject == null)
         {
             return;
-        }
-
-        EnemyAIBase[] enemyAIs = enemyObject.GetComponentsInChildren<EnemyAIBase>(true);
-        for (int i = 0; i < enemyAIs.Length; i++)
-        {
-            if (enemyAIs[i] != null)
-            {
-                enemyAIs[i].SetTarget(playerTarget);
-            }
         }
     }
 

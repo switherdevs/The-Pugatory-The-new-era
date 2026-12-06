@@ -805,7 +805,7 @@ public class HealingGun : MonoBehaviour
                 return false;
             }
 
-            if (t.GetComponent<MeleeEnemyAI>() != null || t.GetComponent<RangedEnemyAI>() != null) return true;
+            if (t.GetComponent<QuaiVatDieuKhien>() != null) return true;
             t = t.parent;
         }
 
