@@ -43,8 +43,6 @@ public class QuaiVatDieuKhien : MonoBehaviour
     private int chiSoDiemTuanTra = 0;
     private float boDemThoiGianNghi = 0f;
     private bool dangDiVeDiemCuoiKhiMatDau = false;
-    private int soLanBiKetKhiTruyDuoi = 0;
-    private float thoiDiemChuyenTimKiemKhiBiChan = 0f;
 
     public TrangThaiAI TrangThaiHienTai => trangThaiHienTai;
 
@@ -124,7 +122,6 @@ public class QuaiVatDieuKhien : MonoBehaviour
         trangThaiHienTai = TrangThaiAI.NghiNgoi;
         DongBoTrangThaiDropdown();
         dangDiVeDiemCuoiKhiMatDau = false;
-        soLanBiKetKhiTruyDuoi = 0;
 
         if (boTanCong != null)
         {
@@ -138,6 +135,7 @@ public class QuaiVatDieuKhien : MonoBehaviour
             boBaoDong.enabled = false;
         }
 
+        boTimDuong?.DungAgent();
         if (boDiChuyen != null)
         {
             boDiChuyen.DungDiChuyen();
@@ -247,143 +245,67 @@ public class QuaiVatDieuKhien : MonoBehaviour
 
         if (boTimDuong != null && boTimDuong.DaToiDiem(diemDich))
         {
+            boTimDuong.DungAgent();
             boDiChuyen.DungDiChuyen();
-            boTimDuong.ResetTheoDoiKet();
             return true;
         }
 
-        Vector3 dichThucTe = new Vector3(diemDich.x, transform.position.y, diemDich.z);
-        Vector3 huongDi = boTimDuong != null
-            ? boTimDuong.LayHuongDiDen(dichThucTe)
-            : (dichThucTe - transform.position).normalized;
-
-        if (huongDi.sqrMagnitude <= 0.001f)
+        if (boTimDuong != null && boTimDuong.Agent != null && boTimDuong.Agent.enabled && boTimDuong.Agent.isOnNavMesh)
         {
-            Vector3 huongThang = dichThucTe - transform.position;
-            huongThang.y = 0f;
-            if (huongThang.sqrMagnitude > 0.01f)
+            boTimDuong.DatDichAgent(diemDich, tocDo);
+            Vector3 huongAgent = boTimDuong.HuongDiHienTai;
+            if (huongAgent.sqrMagnitude > 0.001f)
             {
-                huongDi = huongThang.normalized;
-            }
-            else
-            {
+                if (boTimDuong.CoHuongDiAnToanKhongVuc(huongAgent, out Vector3 huongAnToan))
+                {
+                    boDiChuyen.DatDiChuyen(huongAnToan, tocDo);
+                    return true;
+                }
+                boTimDuong.DungAgent();
                 boDiChuyen.DungDiChuyen();
                 return false;
-            }
-        }
-
-        if (boTimDuong != null)
-        {
-            if (!boTimDuong.CoHuongDiAnToanKhongVuc(huongDi, out Vector3 huongAnToanVuc))
-            {
-                boDiChuyen.DungDiChuyen();
-                if (kiemTraKet && boTimDuong.CapNhatVaKiemTraBiKet(true, dichThucTe, out bool doiDiem))
-                {
-                    if (doiDiem && chiSoDiemTuanTraHienTai >= 0)
-                    {
-                        boTimDuong.DanhDauDiemTuanTraTamBoQua(chiSoDiemTuanTraHienTai);
-                        chuyenDiemTuanTra = true;
-                    }
-                }
-                return false;
-            }
-            huongDi = huongAnToanVuc;
-        }
-
-        float heSoTocDo = 1f;
-        if (boTimDuong != null)
-        {
-            huongDi = boTimDuong.ApDungNeTranhDongDoiVaNhuongDuong(
-                huongDi,
-                tocDo,
-                trangThaiHienTai == TrangThaiAI.TruyDuoi,
-                out heSoTocDo
-            );
-
-            if (huongDi.sqrMagnitude <= 0.001f)
-            {
-                Vector3 huongThang = dichThucTe - transform.position;
-                huongThang.y = 0f;
-                if (huongThang.sqrMagnitude > 0.01f &&
-                    boTimDuong.CoHuongDiAnToanKhongVuc(huongThang.normalized, out Vector3 huongThangAnToan))
-                {
-                    huongDi = huongThangAnToan;
-                    heSoTocDo = Mathf.Max(0.45f, heSoTocDo);
-                }
-                else
-                {
-                    boDiChuyen.DungDiChuyen();
-                    return false;
-                }
-            }
-            else if (!boTimDuong.CoHuongDiAnToanKhongVuc(huongDi, out Vector3 huongSauNeAnToan))
-            {
-                boDiChuyen.DungDiChuyen();
-                return false;
-            }
-            else
-            {
-                huongDi = huongSauNeAnToan;
-            }
-        }
-
-        float tocDoThucTe = tocDo * heSoTocDo;
-        if (tocDoThucTe <= 0.01f)
-        {
-            boDiChuyen.DungDiChuyen();
-            if (xoayVeHuongDich)
-            {
-                boDiChuyen.XoayVeHuong(dichThucTe);
             }
             return true;
         }
 
-        boDiChuyen.DatDiChuyen(huongDi, tocDoThucTe);
-
-        if (kiemTraKet && boTimDuong != null)
+        Vector3 huongThang = diemDich - transform.position;
+        huongThang.y = 0f;
+        if (huongThang.sqrMagnitude <= 0.01f)
         {
-            if (boTimDuong.CapNhatVaKiemTraBiKet(true, dichThucTe, out bool doiDiem))
-            {
-                if (doiDiem && chiSoDiemTuanTraHienTai >= 0)
-                {
-                    boTimDuong.DanhDauDiemTuanTraTamBoQua(chiSoDiemTuanTraHienTai);
-                    chuyenDiemTuanTra = true;
-                }
-            }
+            boDiChuyen.DungDiChuyen();
+            return false;
         }
 
+        Vector3 dir = huongThang.normalized;
+        if (boTimDuong != null && !boTimDuong.CoHuongDiAnToanKhongVuc(dir, out dir))
+        {
+            boDiChuyen.DungDiChuyen();
+            return false;
+        }
+
+        boDiChuyen.DatDiChuyen(dir, tocDo);
         return true;
     }
 
     private void XuLyNghiNgoi()
     {
-        if (boTimDuong != null) boTimDuong.ResetTheoDoiKet();
+        boTimDuong?.DungAgent();
         if (boDiChuyen != null) boDiChuyen.DungDiChuyen();
     }
 
     private void XuLyTuanTra()
     {
-        if (boTimDuong != null && boTimDuong.DangTamNgungDoHetDiem)
-        {
-            if (boDiChuyen != null) boDiChuyen.DungDiChuyen();
-            return;
-        }
-
         if (dangDiVeDiemCuoiKhiMatDau && boPhatHien != null)
         {
             Vector3 diemCuoi = boPhatHien.ViTriCuoiCungThayMucTieu;
-            Vector3 diemCuoiHopLe = boTimDuong != null ? boTimDuong.ChuanHoaDichTheoMatDat(diemCuoi, false) : new Vector3(diemCuoi.x, transform.position.y, diemCuoi.z);
+            Vector3 diemCuoiHopLe = boTimDuong != null ? boTimDuong.ChuanHoaDichTheoMatDat(diemCuoi, false) : diemCuoi;
             if (boTimDuong == null || boTimDuong.DaToiDiem(diemCuoiHopLe))
             {
                 dangDiVeDiemCuoiKhiMatDau = false;
             }
             else
             {
-                bool diDuoc = ApDungLenhDiChuyenDuyNhat(diemCuoiHopLe, tocDoTuanTra, out _, xoayVeHuongDich: true, kiemTraKet: true, chiSoDiemTuanTraHienTai: -1);
-                if (!diDuoc && boTimDuong != null && boTimDuong.KhongCoDuongToiDich)
-                {
-                    dangDiVeDiemCuoiKhiMatDau = false;
-                }
+                ApDungLenhDiChuyenDuyNhat(diemCuoiHopLe, tocDoTuanTra, out _);
                 return;
             }
         }
@@ -394,6 +316,7 @@ public class QuaiVatDieuKhien : MonoBehaviour
             {
                 if (boTimDuong != null && boTimDuong.DaToiDiem(boBaoDong.DiemNhiemVuDaChot))
                 {
+                    boTimDuong?.DungAgent();
                     boDiChuyen?.DungDiChuyen();
                     boBaoDong.DanhDauDaToiDiemQuanSatDongDoi();
                     return;
@@ -401,14 +324,11 @@ public class QuaiVatDieuKhien : MonoBehaviour
 
                 if (!boBaoDong.DangQuanSatTaiCho)
                 {
-                    bool diDuoc = ApDungLenhDiChuyenDuyNhat(boBaoDong.DiemNhiemVuDaChot, tocDoTruyDuoi, out _, xoayVeHuongDich: true, kiemTraKet: true, chiSoDiemTuanTraHienTai: -1);
-                    if (!diDuoc && boTimDuong != null && boTimDuong.KhongCoDuongToiDich)
-                    {
-                        boBaoDong.HuyNhiemVuBaoDong();
-                    }
+                    ApDungLenhDiChuyenDuyNhat(boBaoDong.DiemNhiemVuDaChot, tocDoTruyDuoi, out _);
                     return;
                 }
 
+                boTimDuong?.DungAgent();
                 boDiChuyen?.DungDiChuyen();
                 return;
             }
@@ -417,26 +337,24 @@ public class QuaiVatDieuKhien : MonoBehaviour
             {
                 if (boTimDuong != null && boTimDuong.DaToiDiem(boBaoDong.DiemNhiemVuDaChot))
                 {
+                    boTimDuong?.DungAgent();
                     boDiChuyen?.DungDiChuyen();
                     return;
                 }
 
-                bool diDuoc = ApDungLenhDiChuyenDuyNhat(boBaoDong.DiemNhiemVuDaChot, tocDoTruyDuoi, out _, xoayVeHuongDich: true, kiemTraKet: true, chiSoDiemTuanTraHienTai: -1);
-                if (!diDuoc && boTimDuong != null && boTimDuong.KhongCoDuongToiDich)
-                {
-                    boBaoDong.HuyNhiemVuBaoDong();
-                }
+                ApDungLenhDiChuyenDuyNhat(boBaoDong.DiemNhiemVuDaChot, tocDoTruyDuoi, out _);
                 return;
             }
         }
 
-        if (!LayDiemTuanTraHienTai(out Vector3 viTriDich, out int chiSoDiem))
+        if (!LayDiemTuanTraHienTai(out Vector3 viTriDich, out _))
         {
             TaoDanhSachDiemTuanTraTuDong();
-            if (!LayDiemTuanTraHienTai(out viTriDich, out chiSoDiem))
+            if (!LayDiemTuanTraHienTai(out viTriDich, out _))
             {
                 trangThaiHienTai = TrangThaiAI.NghiNgoi;
                 DongBoTrangThaiDropdown();
+                boTimDuong?.DungAgent();
                 if (boDiChuyen != null) boDiChuyen.DungDiChuyen();
                 return;
             }
@@ -444,8 +362,8 @@ public class QuaiVatDieuKhien : MonoBehaviour
 
         if (boTimDuong != null && boTimDuong.DaToiDiem(viTriDich))
         {
+            boTimDuong.DungAgent();
             boDiChuyen.DungDiChuyen();
-            boTimDuong.ResetTheoDoiKet();
             boDemThoiGianNghi = Mathf.Max(0.1f, thoiGianDungTaiDiem) * Random.Range(0.7f, 1.35f);
             ChuyenSangDiemTuanTraKeTiep();
             trangThaiHienTai = TrangThaiAI.NghiNgoi;
@@ -453,98 +371,38 @@ public class QuaiVatDieuKhien : MonoBehaviour
             return;
         }
 
-        ApDungLenhDiChuyenDuyNhat(viTriDich, tocDoTuanTra, out bool chuyenDiem, xoayVeHuongDich: true, kiemTraKet: true, chiSoDiemTuanTraHienTai: chiSoDiem);
-        if (chuyenDiem)
-        {
-            if (!ChuyenSangDiemTuanTraHopLeKeTiep())
-            {
-                boTimDuong?.KichHoatTamNgungKhiHetDiemTuanTra();
-                boDiChuyen.DungDiChuyen();
-                trangThaiHienTai = TrangThaiAI.NghiNgoi;
-                DongBoTrangThaiDropdown();
-            }
-        }
+        ApDungLenhDiChuyenDuyNhat(viTriDich, tocDoTuanTra, out _);
     }
 
     private void XuLyTruyDuoi()
     {
         if (boPhatHien == null || boPhatHien.MucTieuHienTai == null)
         {
-            soLanBiKetKhiTruyDuoi = 0;
-            if (boTimDuong != null) boTimDuong.ResetTheoDoiKet();
+            boTimDuong?.DungAgent();
             trangThaiHienTai = TrangThaiAI.TuanTra;
             DongBoTrangThaiDropdown();
             return;
         }
 
         Transform mucTieu = boPhatHien.MucTieuHienTai;
-        bool hoTroTamXa = boTanCong != null && boTanCong.LoaiTanCong != QuaiVatTanCong.KieuTanCong.CanChien;
-        bool quaiCanChienThuan = boTanCong == null || boTanCong.LoaiTanCong == QuaiVatTanCong.KieuTanCong.CanChien;
+        bool laQuaiTamXa = boTanCong != null && boTanCong.LoaiTanCong == QuaiVatTanCong.KieuTanCong.TamXa;
 
-        if (boTanCong != null && boTanCong.DaVaoVungTranhCanChien(mucTieu))
-        {
-            soLanBiKetKhiTruyDuoi = 0;
-            if (boTimDuong != null) boTimDuong.ResetTheoDoiKet();
-            if (boDiChuyen != null)
-            {
-                boDiChuyen.DungDiChuyen();
-                boDiChuyen.XoayVeHuong(mucTieu.position);
-            }
-            boTanCong.ThuTanCong(mucTieu, boTimDuong);
-            return;
-        }
-
-        bool dungChienThuatTamXa = boTanCong != null &&
-                                  (boTanCong.LaQuaiTamXaUuTien() || boTanCong.DangOVungChienDauTamXa(mucTieu, boTimDuong));
-
-        if (dungChienThuatTamXa && boTimDuong != null)
+        if (laQuaiTamXa && boTimDuong != null)
         {
             if (boTimDuong.CoTheBanTrungMucTieu(mucTieu, boTanCong, transform.position))
             {
-                if (boDiChuyen != null)
-                {
-                    boDiChuyen.DungDiChuyen();
-                    boDiChuyen.XoayVeHuong(mucTieu.position);
-                }
+                boTimDuong.DungAgent();
+                boDiChuyen?.DungDiChuyen();
+                boDiChuyen?.XoayVeHuong(mucTieu.position);
                 boTanCong.ThuTanCong(mucTieu, boTimDuong);
                 return;
             }
 
             if (boTimDuong.ThuTimViTriBanTrungMucTieu(mucTieu, boTanCong, boTanCong.TamDanhTamXa, out Vector3 viTriBanTrung))
             {
-                if (!boTimDuong.DaToiDiem(viTriBanTrung))
-                {
-                    bool diDuocBan = ApDungLenhDiChuyenDuyNhat(viTriBanTrung, tocDoTruyDuoi, out _, xoayVeHuongDich: true, kiemTraKet: true, chiSoDiemTuanTraHienTai: -1);
-                    if (diDuocBan) return;
-                }
+                ApDungLenhDiChuyenDuyNhat(viTriBanTrung, tocDoTruyDuoi, out _);
+                return;
             }
-
-            if (boTimDuong.ThuTimHoacGiuViTriNup(mucTieu, boTanCong, boTanCong.TamDanhTamXa, boTanCong.MinimumSafeDistance, out Vector3 viTriBan))
-            {
-                if (!boTimDuong.DaToiDiem(viTriBan))
-                {
-                    bool diDuocNup = ApDungLenhDiChuyenDuyNhat(viTriBan, tocDoTruyDuoi, out _, xoayVeHuongDich: true, kiemTraKet: true, chiSoDiemTuanTraHienTai: -1);
-                    if (diDuocNup) return;
-                    boTimDuong.HuyViTriNupHienTai(0.4f);
-                }
-                else if (boTimDuong.CoTheBanTrungMucTieu(mucTieu, boTanCong, transform.position))
-                {
-                    if (boDiChuyen != null)
-                    {
-                        boDiChuyen.DungDiChuyen();
-                        boDiChuyen.XoayVeHuong(mucTieu.position);
-                    }
-                    if (!boTanCong.ThuTanCong(mucTieu, boTimDuong))
-                    {
-                        boTimDuong.HuyViTriNupHienTai(0.35f);
-                    }
-                    return;
-                }
-            }
-
-            Vector3 diemTienGanPlayer = boTimDuong.ChuanHoaDichTheoMatDat(mucTieu.position, boPhatHien.MucTieuDangTrenKhong);
-            ApDungLenhDiChuyenDuyNhat(diemTienGanPlayer, tocDoTruyDuoi, out _, xoayVeHuongDich: true, kiemTraKet: true, chiSoDiemTuanTraHienTai: -1);
-            return;
         }
 
         Vector3 diemTheoDoi = boPhatHien.TocDoMucTieu > 4.5f
@@ -553,103 +411,14 @@ public class QuaiVatDieuKhien : MonoBehaviour
 
         Vector3 dichHopLe = boTimDuong != null
             ? boTimDuong.ChuanHoaDichTheoMatDat(diemTheoDoi, boPhatHien.MucTieuDangTrenKhong)
-            : new Vector3(diemTheoDoi.x, transform.position.y, diemTheoDoi.z);
+            : diemTheoDoi;
 
-        if (boTimDuong != null)
-        {
-            dichHopLe = boTimDuong.TinhDiemTruyDuoiCoGianCach(mucTieu, dichHopLe);
-        }
-
-        Vector3 dichCuoiCung = dichHopLe;
-        if (Time.time < thoiDiemChuyenTimKiemKhiBiChan && boTimDuong != null && boTimDuong.LayDiemTimKiemQuanhKhuVuc(dichHopLe, out Vector3 diemTim))
-        {
-            dichCuoiCung = diemTim;
-        }
-
-        bool diDuoc = ApDungLenhDiChuyenDuyNhat(dichCuoiCung, tocDoTruyDuoi, out _, xoayVeHuongDich: true, kiemTraKet: true, chiSoDiemTuanTraHienTai: -1);
-
-        if (boTimDuong != null && boTimDuong.KhongCoDuongToiDich)
-        {
-            if (boTanCong != null && boTanCong.CoTheTanCongMucTieu(mucTieu, boTimDuong))
-            {
-                boDiChuyen?.DungDiChuyen();
-                boDiChuyen?.XoayVeHuong(mucTieu.position);
-                boTanCong.ThuTanCong(mucTieu, boTimDuong);
-                return;
-            }
-
-            if (boTimDuong.CoDiemTiepCanGanNhat && !boTimDuong.DaToiDiem(boTimDuong.DiemTiepCanGanNhat))
-            {
-                if (ApDungLenhDiChuyenDuyNhat(boTimDuong.DiemTiepCanGanNhat, tocDoTruyDuoi, out _, xoayVeHuongDich: true, kiemTraKet: true, chiSoDiemTuanTraHienTai: -1))
-                {
-                    return;
-                }
-            }
-
-            if (boTimDuong.LayDiemTimKiemQuanhKhuVuc(dichHopLe, out Vector3 diemVongKhuVuc) && !boTimDuong.DaToiDiem(diemVongKhuVuc))
-            {
-                if (ApDungLenhDiChuyenDuyNhat(diemVongKhuVuc, tocDoTruyDuoi, out _, xoayVeHuongDich: true, kiemTraKet: true, chiSoDiemTuanTraHienTai: -1))
-                {
-                    return;
-                }
-            }
-
-            if (quaiCanChienThuan)
-            {
-                Vector3 huongDuPhong = boTimDuong.HuongDiHienTai;
-                if (huongDuPhong.sqrMagnitude <= 0.001f)
-                {
-                    Vector3 huongTrucTiep = mucTieu.position - transform.position;
-                    huongTrucTiep.y = 0f;
-                    if (huongTrucTiep.sqrMagnitude > 0.01f &&
-                        boTimDuong.CoHuongDiAnToanKhongVuc(huongTrucTiep.normalized, out Vector3 huongTrucTiepAnToan))
-                    {
-                        huongDuPhong = huongTrucTiepAnToan;
-                    }
-                }
-
-                if (huongDuPhong.sqrMagnitude > 0.001f && boDiChuyen != null)
-                {
-                    boDiChuyen.DatDiChuyen(huongDuPhong.normalized, tocDoTruyDuoi);
-                    boDiChuyen.XoayVeHuong(mucTieu.position);
-                }
-                else if (boDiChuyen != null)
-                {
-                    boDiChuyen.DungDiChuyen();
-                    boDiChuyen.XoayVeHuong(mucTieu.position);
-                }
-                return;
-            }
-
-            if (!hoTroTamXa)
-            {
-                return;
-            }
-        }
-
-        if (!diDuoc && boTimDuong != null && !boTimDuong.DangBiDongDoiChanDuong && !boTimDuong.DangNhuongDuongChoDongDoi)
-        {
-            boTimDuong.VoHieuHoaTuyenDuongHienTai(ghiNhanDiemLoi: true, thoiGianChoTinhLai: 0.1f);
-            if (boTimDuong.CapNhatVaKiemTraBiKet(true, dichHopLe, out bool biKetLau))
-            {
-                soLanBiKetKhiTruyDuoi++;
-                if (biKetLau || soLanBiKetKhiTruyDuoi >= 2)
-                {
-                    soLanBiKetKhiTruyDuoi = 0;
-                    thoiDiemChuyenTimKiemKhiBiChan = Time.time + 1.5f;
-                }
-            }
-        }
-        else if (diDuoc)
-        {
-            soLanBiKetKhiTruyDuoi = 0;
-        }
+        ApDungLenhDiChuyenDuyNhat(dichHopLe, tocDoTruyDuoi, out _);
     }
 
     private void XuLyTanCong()
     {
-        soLanBiKetKhiTruyDuoi = 0;
-        if (boTimDuong != null) boTimDuong.ResetTheoDoiKet();
+        boTimDuong?.DungAgent();
         if (boDiChuyen != null) boDiChuyen.DungDiChuyen();
 
         if (boPhatHien == null || boPhatHien.MucTieuHienTai == null)
@@ -681,12 +450,6 @@ public class QuaiVatDieuKhien : MonoBehaviour
         chiSoDiemTuanTra = Random.Range(0, soDiem);
     }
 
-    private int LayTongSoDiemTuanTra()
-    {
-        if (cacDiemTuanTra != null && cacDiemTuanTra.Length > 0) return cacDiemTuanTra.Length;
-        return cacDiemTuDong != null ? cacDiemTuDong.Length : 0;
-    }
-
     private bool LayDiemTuanTraHienTai(out Vector3 diem, out int chiSoTraVe)
     {
         diem = transform.position;
@@ -697,7 +460,7 @@ public class QuaiVatDieuKhien : MonoBehaviour
             for (int i = 0; i < cacDiemTuanTra.Length; i++)
             {
                 int idx = (chiSoDiemTuanTra + i) % cacDiemTuanTra.Length;
-                if (cacDiemTuanTra[idx] != null && (boTimDuong == null || !boTimDuong.LaDiemTuanTraTamBoQua(idx)))
+                if (cacDiemTuanTra[idx] != null)
                 {
                     chiSoDiemTuanTra = idx;
                     chiSoTraVe = idx;
@@ -715,36 +478,9 @@ public class QuaiVatDieuKhien : MonoBehaviour
 
         if (cacDiemTuDong != null && cacDiemTuDong.Length > 0)
         {
-            for (int i = 0; i < cacDiemTuDong.Length; i++)
-            {
-                int idx = (chiSoDiemTuanTra + i) % cacDiemTuDong.Length;
-                if (boTimDuong == null || !boTimDuong.LaDiemTuanTraTamBoQua(idx))
-                {
-                    chiSoDiemTuanTra = idx;
-                    chiSoTraVe = idx;
-                    diem = cacDiemTuDong[idx];
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        return false;
-    }
-
-    private bool ChuyenSangDiemTuanTraHopLeKeTiep()
-    {
-        int tong = LayTongSoDiemTuanTra();
-        if (tong <= 0) return false;
-
-        for (int i = 1; i <= tong; i++)
-        {
-            int idx = (chiSoDiemTuanTra + i) % tong;
-            if (boTimDuong == null || !boTimDuong.LaDiemTuanTraTamBoQua(idx))
-            {
-                chiSoDiemTuanTra = idx;
-                return true;
-            }
+            chiSoTraVe = chiSoDiemTuanTra;
+            diem = cacDiemTuDong[chiSoDiemTuanTra];
+            return true;
         }
 
         return false;
@@ -752,7 +488,9 @@ public class QuaiVatDieuKhien : MonoBehaviour
 
     private void ChuyenSangDiemTuanTraKeTiep()
     {
-        int tong = LayTongSoDiemTuanTra();
+        int tong = cacDiemTuanTra != null && cacDiemTuanTra.Length > 0
+            ? cacDiemTuanTra.Length
+            : (cacDiemTuDong != null ? cacDiemTuDong.Length : 0);
         if (tong <= 0) return;
         chiSoDiemTuanTra = (chiSoDiemTuanTra + 1) % tong;
     }
@@ -765,70 +503,22 @@ public class QuaiVatDieuKhien : MonoBehaviour
         int soDiem = Mathf.Max(2, soDiemTuanTraTuDong);
         float banKinh = Mathf.Max(1f, banKinhTuanTraTuDong);
 
-        bool dungDiemGan = cacDiemTuanTra != null && cacDiemTuanTra.Length > 0;
         Gizmos.color = Color.cyan;
-
-        if (dungDiemGan)
+        for (int i = 0; i < soDiem; i++)
         {
-            Vector3? diemTruoc = null;
-            Vector3? diemDau = null;
-
-            for (int i = 0; i < cacDiemTuanTra.Length; i++)
-            {
-                Transform pt = cacDiemTuanTra[i];
-                if (pt == null) continue;
-
-                Gizmos.DrawSphere(pt.position + Vector3.up * 0.25f, 0.22f);
-                if (!diemDau.HasValue) diemDau = pt.position;
-                if (diemTruoc.HasValue)
-                {
-                    Gizmos.DrawLine(diemTruoc.Value + Vector3.up * 0.25f, pt.position + Vector3.up * 0.25f);
-                }
-                diemTruoc = pt.position;
-            }
-
-            if (diemTruoc.HasValue && diemDau.HasValue)
-            {
-                Gizmos.DrawLine(diemTruoc.Value + Vector3.up * 0.25f, diemDau.Value + Vector3.up * 0.25f);
-            }
-        }
-        else
-        {
-            Vector3[] pts = cacDiemTuDong != null && cacDiemTuDong.Length > 0 ? cacDiemTuDong : null;
-            for (int i = 0; i < soDiem; i++)
-            {
-                float g1 = (360f / soDiem) * i * Mathf.Deg2Rad;
-                float g2 = (360f / soDiem) * ((i + 1) % soDiem) * Mathf.Deg2Rad;
-
-                Vector3 p1 = pts != null && i < pts.Length
-                    ? pts[i]
-                    : goc + new Vector3(Mathf.Cos(g1) * banKinh, 0f, Mathf.Sin(g1) * banKinh);
-
-                int nextIdx = (i + 1) % soDiem;
-                Vector3 p2 = pts != null && nextIdx < pts.Length
-                    ? pts[nextIdx]
-                    : goc + new Vector3(Mathf.Cos(g2) * banKinh, 0f, Mathf.Sin(g2) * banKinh);
-
-                Gizmos.DrawSphere(p1 + Vector3.up * 0.25f, 0.2f);
-                Gizmos.DrawLine(p1 + Vector3.up * 0.25f, p2 + Vector3.up * 0.25f);
-            }
+            float g1 = (360f / soDiem) * i * Mathf.Deg2Rad;
+            float g2 = (360f / soDiem) * ((i + 1) % soDiem) * Mathf.Deg2Rad;
+            Vector3 p1 = goc + new Vector3(Mathf.Cos(g1) * banKinh, 0f, Mathf.Sin(g1) * banKinh);
+            Vector3 p2 = goc + new Vector3(Mathf.Cos(g2) * banKinh, 0f, Mathf.Sin(g2) * banKinh);
+            Gizmos.DrawSphere(p1 + Vector3.up * 0.25f, 0.2f);
+            Gizmos.DrawLine(p1 + Vector3.up * 0.25f, p2 + Vector3.up * 0.25f);
         }
 
-        Vector3 huongVe = Vector3.zero;
         if (boTimDuong != null && boTimDuong.HuongDiHienTai.sqrMagnitude > 0.001f)
-        {
-            huongVe = boTimDuong.HuongDiHienTai.normalized;
-        }
-        else if (Application.isPlaying && trangThaiHienTai != TrangThaiAI.NghiNgoi)
-        {
-            huongVe = transform.forward;
-        }
-
-        if (huongVe.sqrMagnitude > 0.001f)
         {
             Gizmos.color = Color.green;
             Vector3 batDau = transform.position + Vector3.up * 0.6f;
-            Gizmos.DrawLine(batDau, batDau + huongVe * 1.8f);
+            Gizmos.DrawLine(batDau, batDau + boTimDuong.HuongDiHienTai.normalized * 1.8f);
         }
     }
 }
