@@ -150,7 +150,7 @@ Transform:
   m_GameObject: {fileID: 1102997134967797866}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: -0.5, z: 1}
+  m_LocalPosition: {x: 0, y: -1, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -965,6 +965,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 03d46412f47830e4c99553b0b731b2ff, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::QuaiVatDieuKhien
+  trangThaiHienThiInspector: 1
   cacDiemTuanTra: []
   banKinhTuanTraTuDong: 5
   soDiemTuanTraTuDong: 4
@@ -1047,56 +1048,43 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2f7334503083a9a45baaba7c17b1d138, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::QuaiVatTimDuong
-  lopTuongVatCan:
-    serializedVersion: 2
-    m_Bits: 32768
-  khoangCachKiemTraVatCan: 1.8
-  banKinhKiemTra: 0.4
+  navMeshAreaMask: -1
+  banKinhLayMauNavMesh: 3
+  doLechDoCaoNavMeshToiDa: 1.25
+  tagTuongVatCan: Wall
   doCaoKiemTra: 0.8
-  tanSuatCapNhatDuongDi: 0.15
-  gocQuetNeVatCan: 45
   nguongToiDich: 0.6
-  kiemTraMatDatPhiaTruoc: 1
-  lopMatDatHopLe:
-    serializedVersion: 2
-    m_Bits: 128
-  khoangCachDiemKiemTraMatDat: 3.78
-  chieuCaoDiemKiemTraMatDat: 1.2
-  khoangCachRaycastMatDat: 50
-  nguongChenhLechTangThap: 1.2
-  doDocToiDaMatDat: 55
-  suDungPathfindingVaVaoNha: 1
-  kichThuocOLuoiAStar: 0.75
-  banKinhLuoiAStar: 16
-  gioiHanNutAStar: 650
+  tanSuatCapNhatDuongDi: 0.12
   nguongDichChuyenTinhLaiDuong: 1.5
-  thoiGianChoTinhLaiDuong: 0.35
-  soDiemQuetVienNha: 24
+  thoiGianChoTinhLaiDuong: 0.3
   batChongMacKet: 1
-  thoiGianPhatHienMacKet: 1.8
+  thoiGianPhatHienMacKet: 1.5
   quangDuongToiThieuKhongKet: 0.35
   soLanThuTimDuongKhiKet: 2
   thoiGianBoQuaDiemLoi: 12
   thoiGianChoThuLaiKhiHetDiem: 4
   uuTienNupSauTuong: 1
-  banKinhTimViTriNup: 7.5
-  soHuongQuetViTriNup: 12
+  banKinhTimViTriNup: 10
+  soHuongQuetViTriNup: 14
   thoiGianChoDoiViTriNup: 2.5
-  doCaoKiemTraNup: 1
   batNeTranhDongDoi: 1
   lopDongDoiQuaiVat:
     serializedVersion: 2
     m_Bits: 2048
   banKinhPhatHienDongDoi: 3.2
-  khoangCachAnToanDongDoi: 1.35
-  thoiGianDuDoanVaCham: 0.75
+  khoangCachLyTuongDongDoi: 2
+  heSoTocDoGiamToiDa: 0.45
+  heSoTocDoTangToiDa: 1.25
   tanSuatCapNhatDongDoi: 0.1
-  thoiGianGiuQuyenNhuongDuong: 0.65
-  heSoTocDoKhiNhuongDuong: 0.4
-  thoiGianTamDungChoToiDa: 0.7
+  batDoVucPhiaTruoc: 1
+  lopMatDatVuc:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  khoangCachDoPhiaTruoc: 0.75
+  doSauVucToiDa: 50
+  nguongChenhCaoTangThap: 1.6
   batDebugDuongDi: 1
   cheDoHienThiGizmos: 0
-  hienThiVungNeTuongTrongScene: 1
   heThongMauCuaQuai: {fileID: 0}
   boChieuCao: {fileID: 0}
 --- !u!114 &7768066365879324068
@@ -1111,7 +1099,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7f03a01b0cec1334b97d191812881d9e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::QuaiVatPhatHien
-  lopNguoiChoi: 0
+  lopNguoiChoi:
+    serializedVersion: 2
+    m_Bits: 1024
   locTheoThe: 1
   theNguoiChoi: Player
   tamPhatHien: 30
@@ -1170,17 +1160,17 @@ MonoBehaviour:
   doCaoDiemDau: 1.75
   doLechChanTheoY: 0
   banKinhKiemTraThan: 0.45
-  chieuCaoBuocLenToiDa: 0.45
+  chieuCaoBuocLenToiDa: 0.5
   khoangCachKiemTraPhiaTruoc: 0.65
-  doSauMatBac: 0.55
+  doSauMatBac: 2
   doDocToiDa: 50
   khoangCachKiemTraDatSauBac: 0.8
   lopMatDat:
     serializedVersion: 2
-    m_Bits: 4294967295
+    m_Bits: 128
   lopVatCan:
     serializedVersion: 2
-    m_Bits: 128
+    m_Bits: 32768
   neoDiemDau: {fileID: 1381437456715562134}
   neoDiemChan: {fileID: 2331487444917179772}
   batDebugGizmos: 1

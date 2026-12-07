@@ -20,84 +20,42 @@ public class QuaiVatTanCong : MonoBehaviour
     }
 
     [Header("1. Kieu Tan Cong & Thong So Chung")]
-    [Tooltip("Chon kieu tan cong cua quai vat.")]
     [SerializeField] private KieuTanCong kieuTanCong = KieuTanCong.CanChien;
-
-    [Tooltip("Sat thuong gay ra moi lan tan cong.")]
     [SerializeField] private float satThuong = 15f;
-
-    [Tooltip("Thoi gian cho giua cac lan tan cong (giay).")]
     [SerializeField] private float thoiGianHoiChieu = 1.5f;
-
-    [Tooltip("Tham chieu HealthSystem cua quai (de trong se tu tim tren object).")]
     [SerializeField] private HealthSystem heThongMauCuaQuai;
-
-    [Tooltip("Tham chieu QuaiVatChieuCao cua quai (de trong se tu tim tren object).")]
     [SerializeField] private QuaiVatChieuCao boChieuCao;
 
     [Header("2. Fire Points & Che Do Khai Hoa (Can Chien & Tam Xa)")]
-    [Tooltip("Danh sach cac Fire Point cho don danh can chien hoac projectile.")]
     [SerializeField] private Transform[] firePoints;
-
-    [Tooltip("Che do khai hoa: Sequential (lan luot), Random (ngau nhien), Simultaneous (cung luc), BurstGroups (theo nhom).")]
     [SerializeField] private CheDoChonFirePoint cheDoChonFirePoint = CheDoChonFirePoint.Sequential;
-
-    [Tooltip("Khoang thoi gian giua cac lan ban lien tiep trong che do Sequential (giay).")]
     [SerializeField] private float khoangCachGiuaCacLanBanSequential = 0.15f;
-
-    [Tooltip("So luong Fire Point trong moi nhom khai hoa cho che do BurstGroups.")]
     [Min(1)]
     [SerializeField] private int soFirePointMoiNhomBurst = 2;
-
-    [Tooltip("Thoi gian nghi giua cac nhom khai hoa trong che do BurstGroups (giay).")]
     [SerializeField] private float thoiGianNghiGiuaCacNhomBurst = 0.25f;
 
     [Header("3. Thiet Lap Can Chien (Melee) & Vung Tranh Nguoi Choi")]
-    [Tooltip("Tam danh can chien (met).")]
-    [SerializeField] private float tamDanhCanChien = 2.2f;
-
-    [Tooltip("Vung tranh nguoi choi cho quai can chien: khi vao trong pham vi nay, quai dung lai de tan cong thay vi ui vao nguoi choi.")]
+    [SerializeField] private float tamDanhCanChien = 2.5f;
     [SerializeField] private float vungTranhNguoiChoiCanChien = 2.0f;
-
-    [Tooltip("Khong cho phep quai can chien tiep tuc lao/ui vao muc tieu khi da o trong vung tranh/tam danh.")]
-    [SerializeField] private bool dungYenKhiTrongVungTranhCanChien = true;
+    [SerializeField] private bool dungYenKhiTrongVungTranhCanChien = false;
 
     [Header("4. Thiet Lap Tam Xa (Ranged) & Giu Khoang Cach")]
-    [Tooltip("Tam ban tam xa (met).")]
     [SerializeField] private float tamDanhTamXa = 12f;
-
-    [Tooltip("Khoang cach ly tuong giua quai va muc tieu khi chien dau tam xa (Preferred Combat Distance).")]
     [SerializeField] private float preferredCombatDistance = 8.0f;
-
-    [Tooltip("Khoang cach toi thieu can duy tri de tranh bi nguoi choi ap sat (Minimum Safe Distance).")]
     [SerializeField] private float minimumSafeDistance = 4.5f;
-
-    [Tooltip("Vung dem tre (Distance Buffer / Hysteresis) de tranh doi vi tri lien tuc khi nguoi choi nhich nhe.")]
     [SerializeField] private float distanceBuffer = 1.0f;
-
-    [Tooltip("Prefab vien dan co gan DamageDealer.")]
     [SerializeField] private DamageDealer prefabDan;
-
-    [Tooltip("Diem sinh dan (de trong se chon tu Fire Points hoac vi tri quai + do lech).")]
     [SerializeField] private Transform diemBanDan;
-
-    [Tooltip("Do lech vi tri sinh dan neu khong gan Diem Ban Dan hay Fire Point.")]
     [SerializeField] private Vector3 doLechDiemBan = new Vector3(0f, 1.2f, 0.8f);
-
-    [Tooltip("Toc do bay cua vien dan (met/giay).")]
     [SerializeField] private float tocDoDan = 22f;
-
-    [Tooltip("LayerMask tuong/vat can chan duong ban (uu tien dung mask nay; neu = 0 se dung mask tu boTimDuong).")]
     [SerializeField] private LayerMask lopMaskTuongChanBan = 0;
-
-    [Tooltip("Do cao diem ngam tinh tu chan muc tieu (met).")]
     [SerializeField] private float doCaoDiemNgam = 1f;
 
     [Header("5. Hien Thi Tam Danh Trong Scene")]
-    [Tooltip("Bat/tat hien thi tam danh can chien / tam xa va diem ban dan trong Scene view.")]
     [SerializeField] private bool hienThiTamDanhTrongScene = true;
 
     private static readonly RaycastHit[] RaycastBanBuffer = new RaycastHit[16];
+    private readonly List<Transform> firePointHopLeCache = new List<Transform>(16);
 
     private float thoiDiemCoTheTanCongTiepTheo = 0f;
     private int chiSoFirePointHienTai = 0;
@@ -107,6 +65,8 @@ public class QuaiVatTanCong : MonoBehaviour
     private Coroutine coroutineKhaiHoaDangChay;
     private bool dangKhaiHoa = false;
     private Collider[] cacColliderCuaQuai;
+    private Transform mucTieuCache;
+    private HealthSystem mauMucTieuCache;
 
     public KieuTanCong LoaiTanCong => kieuTanCong;
     public float TamDanhCanChien => tamDanhCanChien;
@@ -135,17 +95,23 @@ public class QuaiVatTanCong : MonoBehaviour
     public float DistanceBuffer => distanceBuffer;
     public float VungTranhNguoiChoiCanChien => Mathf.Max(0.1f, vungTranhNguoiChoiCanChien);
 
+    private float TinhKhoangCachCanChienHieuLuc(Transform mucTieu)
+    {
+        if (mucTieu == null) return float.MaxValue;
+
+        Vector3 ngang = mucTieu.position - transform.position;
+        ngang.y = 0f;
+        float kcNgang = ngang.magnitude;
+        float kcTong = Vector3.Distance(transform.position, mucTieu.position);
+        return Mathf.Min(kcNgang, kcTong);
+    }
+
     private void Awake()
     {
-        if (heThongMauCuaQuai == null)
-        {
-            heThongMauCuaQuai = GetComponent<HealthSystem>();
-        }
-        if (boChieuCao == null)
-        {
-            boChieuCao = GetComponent<QuaiVatChieuCao>();
-        }
+        if (heThongMauCuaQuai == null) heThongMauCuaQuai = GetComponent<HealthSystem>();
+        if (boChieuCao == null) boChieuCao = GetComponent<QuaiVatChieuCao>();
         cacColliderCuaQuai = GetComponentsInChildren<Collider>(true);
+        LamMoiCacheFirePoint();
     }
 
     private void OnDisable()
@@ -168,6 +134,20 @@ public class QuaiVatTanCong : MonoBehaviour
         distanceBuffer = Mathf.Max(0f, distanceBuffer);
         tocDoDan = Mathf.Max(0.1f, tocDoDan);
         doCaoDiemNgam = Mathf.Max(0f, doCaoDiemNgam);
+        LamMoiCacheFirePoint();
+    }
+
+    private void LamMoiCacheFirePoint()
+    {
+        firePointHopLeCache.Clear();
+        if (firePoints == null) return;
+        for (int i = 0; i < firePoints.Length; i++)
+        {
+            if (firePoints[i] != null)
+            {
+                firePointHopLeCache.Add(firePoints[i]);
+            }
+        }
     }
 
     public void DungKhaiHoaAnToan()
@@ -186,29 +166,20 @@ public class QuaiVatTanCong : MonoBehaviour
         if (kieuTanCong != KieuTanCong.CanChien && kieuTanCong != KieuTanCong.CaHai) return false;
         if (!dungYenKhiTrongVungTranhCanChien) return false;
 
-        float khoangCach = Vector3.Distance(transform.position, mucTieu.position);
+        float khoangCach = TinhKhoangCachCanChienHieuLuc(mucTieu);
         float nguongTranh = Mathf.Min(tamDanhCanChien, vungTranhNguoiChoiCanChien);
         return khoangCach <= nguongTranh;
     }
 
-    // Chi quai TamXa thuan tuy moi uu tien chien thuat tam xa / nup tuong mac dinh.
-    // Kieu CaHai chi su dung chien thuat tam xa khi he thong xac dinh dang o che do tam xa (ngoai tam can chien va co goc ban).
-    public bool LaQuaiTamXaUuTien()
-    {
-        return kieuTanCong == KieuTanCong.TamXa;
-    }
+    public bool LaQuaiTamXaUuTien() => kieuTanCong == KieuTanCong.TamXa;
 
     public bool DangOVungChienDauTamXa(Transform mucTieu, QuaiVatTimDuong boTimDuong)
     {
-        if (mucTieu == null) return false;
-        if (kieuTanCong == KieuTanCong.CanChien) return false;
+        if (mucTieu == null || kieuTanCong == KieuTanCong.CanChien) return false;
 
         float kc = Vector3.Distance(transform.position, mucTieu.position);
         if (kc > tamDanhTamXa) return false;
-
         if (kieuTanCong == KieuTanCong.TamXa) return true;
-
-        // Voi CaHai: neu da trong tam can chien thi uu tien can chien
         if (kc <= tamDanhCanChien) return false;
 
         return CoItNhatMotFirePointBanDuoc(transform.position, mucTieu, boTimDuong);
@@ -244,28 +215,16 @@ public class QuaiVatTanCong : MonoBehaviour
 
         if (dieuHuongGiuKhoangCachHienTai == -1)
         {
-            if (khoangCach >= minNguong + dem)
-            {
-                dieuHuongMoi = 0;
-            }
+            if (khoangCach >= minNguong + dem) dieuHuongMoi = 0;
         }
         else if (dieuHuongGiuKhoangCachHienTai == 1)
         {
-            if (khoangCach <= lyTuong - dem)
-            {
-                dieuHuongMoi = 0;
-            }
+            if (khoangCach <= lyTuong - dem) dieuHuongMoi = 0;
         }
         else
         {
-            if (khoangCach < minNguong - dem * 0.5f)
-            {
-                dieuHuongMoi = -1;
-            }
-            else if (khoangCach > lyTuong + dem * 0.5f)
-            {
-                dieuHuongMoi = 1;
-            }
+            if (khoangCach < minNguong - dem * 0.5f) dieuHuongMoi = -1;
+            else if (khoangCach > lyTuong + dem * 0.5f) dieuHuongMoi = 1;
         }
 
         if (dieuHuongMoi != dieuHuongGiuKhoangCachHienTai)
@@ -324,16 +283,22 @@ public class QuaiVatTanCong : MonoBehaviour
         Vector3 diemNgam = LayDiemNgamMucTieu(mucTieu);
         Vector3 doLechQuai = viTriQuaiGiaDinh - transform.position;
 
-        List<Transform> cacDiem = LayDanhSachFirePointHopLe();
-        if (cacDiem.Count == 0)
+        if (firePointHopLeCache.Count == 0 && firePoints != null && firePoints.Length > 0)
+        {
+            LamMoiCacheFirePoint();
+        }
+
+        if (firePointHopLeCache.Count == 0)
         {
             Vector3 xuatPhat = LayViTriDuPhong() + doLechQuai;
             return DuongBanKhongBiChan(xuatPhat, diemNgam, mucTieu, boTimDuong);
         }
 
-        for (int i = 0; i < cacDiem.Count; i++)
+        for (int i = 0; i < firePointHopLeCache.Count; i++)
         {
-            Vector3 xuatPhat = cacDiem[i].position + doLechQuai;
+            Transform fp = firePointHopLeCache[i];
+            if (fp == null) continue;
+            Vector3 xuatPhat = fp.position + doLechQuai;
             if (DuongBanKhongBiChan(xuatPhat, diemNgam, mucTieu, boTimDuong))
             {
                 return true;
@@ -348,9 +313,10 @@ public class QuaiVatTanCong : MonoBehaviour
         if (heThongMauCuaQuai != null && heThongMauCuaQuai.DaChet) return false;
         if (mucTieu == null) return false;
 
+        float khoangCachCanChien = TinhKhoangCachCanChienHieuLuc(mucTieu);
         float khoangCach = Vector3.Distance(transform.position, mucTieu.position);
 
-        if ((kieuTanCong == KieuTanCong.CanChien || kieuTanCong == KieuTanCong.CaHai) && khoangCach <= tamDanhCanChien)
+        if ((kieuTanCong == KieuTanCong.CanChien || kieuTanCong == KieuTanCong.CaHai) && khoangCachCanChien <= tamDanhCanChien)
         {
             return true;
         }
@@ -377,9 +343,10 @@ public class QuaiVatTanCong : MonoBehaviour
             return false;
         }
 
+        float khoangCachCanChien = TinhKhoangCachCanChienHieuLuc(mucTieu);
         float khoangCach = Vector3.Distance(transform.position, mucTieu.position);
 
-        if ((kieuTanCong == KieuTanCong.CanChien || kieuTanCong == KieuTanCong.CaHai) && khoangCach <= tamDanhCanChien)
+        if ((kieuTanCong == KieuTanCong.CanChien || kieuTanCong == KieuTanCong.CaHai) && khoangCachCanChien <= tamDanhCanChien)
         {
             thoiDiemCoTheTanCongTiepTheo = Time.time + Mathf.Max(0.1f, thoiGianHoiChieu);
             coroutineKhaiHoaDangChay = StartCoroutine(CoRoutineKhaiHoaCanChien(mucTieu));
@@ -401,56 +368,40 @@ public class QuaiVatTanCong : MonoBehaviour
 
     public Transform LayFirePointKeTiep()
     {
-        List<Transform> hopLe = LayDanhSachFirePointHopLe();
-        if (hopLe.Count == 0)
+        if (firePointHopLeCache.Count == 0 && firePoints != null && firePoints.Length > 0)
         {
-            return null;
+            LamMoiCacheFirePoint();
         }
+        if (firePointHopLeCache.Count == 0) return null;
 
         if (cheDoChonFirePoint == CheDoChonFirePoint.Random)
         {
-            int idx = Random.Range(0, hopLe.Count);
-            return hopLe[idx];
+            int idx = Random.Range(0, firePointHopLeCache.Count);
+            return firePointHopLeCache[idx];
         }
 
-        int chiSo = chiSoFirePointHienTai % hopLe.Count;
-        Transform fp = hopLe[chiSo];
-        chiSoFirePointHienTai = (chiSo + 1) % hopLe.Count;
+        int chiSo = chiSoFirePointHienTai % firePointHopLeCache.Count;
+        Transform fp = firePointHopLeCache[chiSo];
+        chiSoFirePointHienTai = (chiSo + 1) % firePointHopLeCache.Count;
         return fp;
-    }
-
-    private List<Transform> LayDanhSachFirePointHopLe()
-    {
-        List<Transform> ketQua = new List<Transform>();
-        if (firePoints == null) return ketQua;
-
-        for (int i = 0; i < firePoints.Length; i++)
-        {
-            if (firePoints[i] != null)
-            {
-                ketQua.Add(firePoints[i]);
-            }
-        }
-
-        return ketQua;
     }
 
     private Vector3 LayViTriDuPhong()
     {
-        if (diemBanDan != null)
-        {
-            return diemBanDan.position;
-        }
-
+        if (diemBanDan != null) return diemBanDan.position;
         return transform.position + transform.TransformDirection(doLechDiemBan);
     }
 
     private IEnumerator CoRoutineKhaiHoaCanChien(Transform mucTieu)
     {
         dangKhaiHoa = true;
-        List<Transform> cacDiem = LayDanhSachFirePointHopLe();
+        if (firePointHopLeCache.Count == 0 && firePoints != null && firePoints.Length > 0)
+        {
+            LamMoiCacheFirePoint();
+        }
 
-        if (cacDiem.Count == 0)
+        int soDiem = firePointHopLeCache.Count;
+        if (soDiem == 0)
         {
             GaySatThuongCanChienTaiDiem(mucTieu, LayViTriDuPhong());
             KetThucCoroutineKhaiHoa();
@@ -459,26 +410,32 @@ public class QuaiVatTanCong : MonoBehaviour
 
         if (cheDoChonFirePoint == CheDoChonFirePoint.Simultaneous)
         {
-            for (int i = 0; i < cacDiem.Count; i++)
+            for (int i = 0; i < soDiem; i++)
             {
                 if (!KiemTraConHoatDong(mucTieu)) break;
-                GaySatThuongCanChienTaiDiem(mucTieu, cacDiem[i].position);
+                if (firePointHopLeCache[i] != null)
+                {
+                    GaySatThuongCanChienTaiDiem(mucTieu, firePointHopLeCache[i].position);
+                }
             }
         }
         else if (cheDoChonFirePoint == CheDoChonFirePoint.BurstGroups)
         {
             int kichThuocNhom = Mathf.Max(1, soFirePointMoiNhomBurst);
-            for (int i = 0; i < cacDiem.Count; i += kichThuocNhom)
+            for (int i = 0; i < soDiem; i += kichThuocNhom)
             {
-                int ketThuc = Mathf.Min(i + kichThuocNhom, cacDiem.Count);
+                int ketThuc = Mathf.Min(i + kichThuocNhom, soDiem);
                 for (int j = i; j < ketThuc; j++)
                 {
                     if (!KiemTraConHoatDong(mucTieu)) break;
-                    GaySatThuongCanChienTaiDiem(mucTieu, cacDiem[j].position);
+                    if (firePointHopLeCache[j] != null)
+                    {
+                        GaySatThuongCanChienTaiDiem(mucTieu, firePointHopLeCache[j].position);
+                    }
                 }
 
                 if (!KiemTraConHoatDong(mucTieu)) break;
-                if (ketThuc < cacDiem.Count && thoiGianNghiGiuaCacNhomBurst > 0f)
+                if (ketThuc < soDiem && thoiGianNghiGiuaCacNhomBurst > 0f)
                 {
                     yield return new WaitForSeconds(thoiGianNghiGiuaCacNhomBurst);
                 }
@@ -494,8 +451,7 @@ public class QuaiVatTanCong : MonoBehaviour
         }
         else
         {
-            int soBuoc = cacDiem.Count;
-            for (int b = 0; b < soBuoc; b++)
+            for (int b = 0; b < soDiem; b++)
             {
                 if (!KiemTraConHoatDong(mucTieu)) break;
                 Transform fp = LayFirePointKeTiep();
@@ -504,7 +460,7 @@ public class QuaiVatTanCong : MonoBehaviour
                     GaySatThuongCanChienTaiDiem(mucTieu, fp.position);
                 }
 
-                if (b < soBuoc - 1 && khoangCachGiuaCacLanBanSequential > 0f)
+                if (b < soDiem - 1 && khoangCachGiuaCacLanBanSequential > 0f)
                 {
                     yield return new WaitForSeconds(khoangCachGiuaCacLanBanSequential);
                 }
@@ -517,9 +473,13 @@ public class QuaiVatTanCong : MonoBehaviour
     private IEnumerator CoRoutineKhaiHoaTamXa(Transform mucTieu, QuaiVatTimDuong boTimDuong)
     {
         dangKhaiHoa = true;
-        List<Transform> cacDiem = LayDanhSachFirePointHopLe();
+        if (firePointHopLeCache.Count == 0 && firePoints != null && firePoints.Length > 0)
+        {
+            LamMoiCacheFirePoint();
+        }
 
-        if (cacDiem.Count == 0)
+        int soDiem = firePointHopLeCache.Count;
+        if (soDiem == 0)
         {
             Vector3 diemXuatPhat = LayViTriDuPhong();
             Vector3 diemNgam = LayDiemNgamMucTieu(mucTieu);
@@ -533,10 +493,11 @@ public class QuaiVatTanCong : MonoBehaviour
 
         if (cheDoChonFirePoint == CheDoChonFirePoint.Simultaneous)
         {
-            for (int i = 0; i < cacDiem.Count; i++)
+            for (int i = 0; i < soDiem; i++)
             {
                 if (!KiemTraConHoatDong(mucTieu)) break;
-                Vector3 diemXuatPhat = cacDiem[i].position;
+                if (firePointHopLeCache[i] == null) continue;
+                Vector3 diemXuatPhat = firePointHopLeCache[i].position;
                 Vector3 diemNgam = LayDiemNgamMucTieu(mucTieu);
                 if (DuongBanKhongBiChan(diemXuatPhat, diemNgam, mucTieu, boTimDuong))
                 {
@@ -547,13 +508,14 @@ public class QuaiVatTanCong : MonoBehaviour
         else if (cheDoChonFirePoint == CheDoChonFirePoint.BurstGroups)
         {
             int kichThuocNhom = Mathf.Max(1, soFirePointMoiNhomBurst);
-            for (int i = 0; i < cacDiem.Count; i += kichThuocNhom)
+            for (int i = 0; i < soDiem; i += kichThuocNhom)
             {
-                int ketThuc = Mathf.Min(i + kichThuocNhom, cacDiem.Count);
+                int ketThuc = Mathf.Min(i + kichThuocNhom, soDiem);
                 for (int j = i; j < ketThuc; j++)
                 {
                     if (!KiemTraConHoatDong(mucTieu)) break;
-                    Vector3 diemXuatPhat = cacDiem[j].position;
+                    if (firePointHopLeCache[j] == null) continue;
+                    Vector3 diemXuatPhat = firePointHopLeCache[j].position;
                     Vector3 diemNgam = LayDiemNgamMucTieu(mucTieu);
                     if (DuongBanKhongBiChan(diemXuatPhat, diemNgam, mucTieu, boTimDuong))
                     {
@@ -562,7 +524,7 @@ public class QuaiVatTanCong : MonoBehaviour
                 }
 
                 if (!KiemTraConHoatDong(mucTieu)) break;
-                if (ketThuc < cacDiem.Count && thoiGianNghiGiuaCacNhomBurst > 0f)
+                if (ketThuc < soDiem && thoiGianNghiGiuaCacNhomBurst > 0f)
                 {
                     yield return new WaitForSeconds(thoiGianNghiGiuaCacNhomBurst);
                 }
@@ -583,8 +545,7 @@ public class QuaiVatTanCong : MonoBehaviour
         }
         else
         {
-            int soBuoc = cacDiem.Count;
-            for (int b = 0; b < soBuoc; b++)
+            for (int b = 0; b < soDiem; b++)
             {
                 if (!KiemTraConHoatDong(mucTieu)) break;
                 Transform fp = LayFirePointKeTiep();
@@ -598,7 +559,7 @@ public class QuaiVatTanCong : MonoBehaviour
                     }
                 }
 
-                if (b < soBuoc - 1 && khoangCachGiuaCacLanBanSequential > 0f)
+                if (b < soDiem - 1 && khoangCachGiuaCacLanBanSequential > 0f)
                 {
                     yield return new WaitForSeconds(khoangCachGiuaCacLanBanSequential);
                 }
@@ -618,26 +579,30 @@ public class QuaiVatTanCong : MonoBehaviour
     {
         if (!isActiveAndEnabled) return false;
         if (heThongMauCuaQuai != null && heThongMauCuaQuai.DaChet) return false;
-        if (mucTieu == null) return false;
-        return true;
+        return mucTieu != null;
     }
 
-    private Vector3 LayDiemNgamMucTieu(Transform mucTieu)
+    private Vector3 LayDiemNgamMucTieu(Transform mucTieu) => mucTieu.position + Vector3.up * doCaoDiemNgam;
+
+    private HealthSystem LayHealthSystemMucTieu(Transform mucTieu)
     {
-        return mucTieu.position + Vector3.up * doCaoDiemNgam;
+        if (mucTieu != mucTieuCache)
+        {
+            mucTieuCache = mucTieu;
+            mauMucTieuCache = mucTieu != null ? mucTieu.GetComponentInChildren<HealthSystem>() : null;
+        }
+        return mauMucTieuCache;
     }
 
     private void GaySatThuongCanChienTaiDiem(Transform mucTieu, Vector3 viTriDiemDanh)
     {
         if (mucTieu == null) return;
+        float khoangCachNgangMucTieu = new Vector2(mucTieu.position.x - transform.position.x, mucTieu.position.z - transform.position.z).magnitude;
         float khoangCachTuFirePoint = Vector3.Distance(viTriDiemDanh, mucTieu.position);
-        float tamChoPhep = Mathf.Max(tamDanhCanChien + 1.5f, Vector3.Distance(transform.position, viTriDiemDanh) + tamDanhCanChien);
-        if (khoangCachTuFirePoint > tamChoPhep)
-        {
-            return;
-        }
+        float tamChoPhep = Mathf.Max(tamDanhCanChien + 2.0f, Vector3.Distance(transform.position, viTriDiemDanh) + tamDanhCanChien + 1.0f);
+        if (khoangCachTuFirePoint > tamChoPhep && khoangCachNgangMucTieu > tamChoPhep) return;
 
-        HealthSystem mauMucTieu = mucTieu.GetComponentInChildren<HealthSystem>();
+        HealthSystem mauMucTieu = LayHealthSystemMucTieu(mucTieu);
         if (mauMucTieu != null && !mauMucTieu.DaChet)
         {
             mauMucTieu.NhanSatThuong(satThuong);
@@ -692,14 +657,8 @@ public class QuaiVatTanCong : MonoBehaviour
         if (prefabDan == null) return;
 
         Vector3 huongBan = diemNgam - diemXuatPhat;
-        if (huongBan.sqrMagnitude <= 0.0001f)
-        {
-            huongBan = transform.forward;
-        }
-        else
-        {
-            huongBan.Normalize();
-        }
+        if (huongBan.sqrMagnitude <= 0.0001f) huongBan = transform.forward;
+        else huongBan.Normalize();
 
         Quaternion gocBan = Quaternion.LookRotation(huongBan, Vector3.up);
         DamageDealer danMoi = Instantiate(prefabDan, diemXuatPhat, gocBan);

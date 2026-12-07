@@ -3,69 +3,37 @@ using UnityEngine;
 public class QuaiVatPhatHien : MonoBehaviour
 {
     [Header("1. Loc Muc Tieu Theo Layer & Tag")]
-    [Tooltip("Nhap chi so Layer (0..31) cua nguoi choi (tu tim qua Layer ngay khi vao game).")]
-    [SerializeField] private int lopNguoiChoi = 0;
-
-    [Tooltip("Bat loc them Tag neu muon chi nhan dung Tag nguoi choi.")]
+    [SerializeField] private LayerMask lopNguoiChoi = 0;
     [SerializeField] private bool locTheoThe = true;
-
-    [Tooltip("Nhap Tag cua nguoi choi (vi du: Player).")]
     [SerializeField] private string theNguoiChoi = "Player";
 
     [Header("2. Pham Vi Phat Hien & Mat Dau")]
-    [Tooltip("Khoang cach quai bat dau phat hien nguoi choi (met).")]
     [SerializeField] private float tamPhatHien = 12f;
-
-    [Tooltip("Khoang cach quai mat dau nguoi choi khi dang truy duoi (met).")]
     [SerializeField] private float khoangCachMatDau = 18f;
-
-    [Tooltip("Thoi gian cho truoc khi xac nhan mat dau han (giay).")]
     [SerializeField] private float thoiGianChoMatDau = 1.5f;
-
-    [Tooltip("Chu ky quet muc tieu lai (giay). Khong quet nang moi frame.")]
     [SerializeField] private float chuKyQuet = 0.2f;
-
-    [Tooltip("Do cao tam quet tinh tu chan quai (met).")]
     [SerializeField] private float doCaoTamQuet = 1f;
 
     [Header("3. Theo Doi Nhanh, Bay/Nhay & Ghi Nho Vi Tri")]
-    [Tooltip("Tuong duong Target Detection Range: pham vi theo doi muc tieu (met).")]
     [SerializeField] private float targetDetectionRange = 12f;
-
-    [Tooltip("Tuong duong Target Lost Time: thoi gian toi da giu muc tieu khi khuat tam nhin hoac qua tam (giay).")]
     [SerializeField] private float targetLostTime = 2.0f;
-
-    [Tooltip("Bat/tat ghi nho vi tri cuoi cung nhin thay nguoi choi (Last Known Position Memory).")]
     [SerializeField] private bool lastKnownPositionMemory = true;
-
-    [Tooltip("Thoi gian (giay) giu vi tri cuoi cung da ghi nho sau khi mat muc tieu.")]
     [SerializeField] private float thoiGianGiuViTriGhiNho = 3.0f;
-
-    [Tooltip("Do cao diem theo doi tren nguoi choi de bat ca truong hop bay hoac nhay (met).")]
     [SerializeField] private float doCaoTheoDoiMucTieu = 1.1f;
-
-    [Tooltip("Ho tro theo doi khi nguoi choi bay/nhay hoac di chuyen nhanh.")]
     [SerializeField] private bool hoTroTheoDoiBayNhayVaTocDoCao = true;
-
-    [Tooltip("Goc nhin huong len tren (do, tinh tu mat phang ngang tai tam quet).")]
     [Range(0f, 89f)]
-    [SerializeField] private float gocNhinTren = 65f;
-
-    [Tooltip("Goc nhin huong xuong duoi (do, tinh tu mat phang ngang tai tam quet).")]
+    [SerializeField] private float gocNhinTren = 75f;
     [Range(0f, 89f)]
-    [SerializeField] private float gocNhinDuoi = 45f;
-
-    [Tooltip("Bat/tat kiem tra gioi han goc nhin tren/duoi khi phat hien muc tieu.")]
-    [SerializeField] private bool gioiHanGocNhinTrenDuoi = true;
+    [SerializeField] private float gocNhinDuoi = 75f;
+    [SerializeField] private bool gioiHanGocNhinTrenDuoi = false;
 
     [Header("4. Hien Thi Vung Quet Trong Scene")]
-    [Tooltip("Bat/tat hien thi tam phat hien va tam mat dau trong Scene view.")]
     [SerializeField] private bool hienThiVungQuetTrongScene = true;
-
-    [Tooltip("Tham chieu HealthSystem cua quai (de trong se tu tim tren object).")]
     [SerializeField] private HealthSystem heThongMauCuaQuai;
-
     [SerializeField] private QuaiVatTimDuong boTimDuong;
+
+    private static readonly Collider[] OverlapMucTieuBuffer = new Collider[24];
+    private static readonly RaycastHit[] RaycastDatBuffer = new RaycastHit[8];
 
     private Transform mucTieuHienTai;
     private HealthSystem mauMucTieu;
@@ -91,17 +59,15 @@ public class QuaiVatPhatHien : MonoBehaviour
     public float TocDoMucTieu => coDuLieuVanTocMucTieu ? vanTocMucTieu.magnitude : 0f;
     public bool MucTieuDangTrenKhong => mucTieuDangTrenKhong;
 
+    private void DamBaoThamChieu()
+    {
+        if (heThongMauCuaQuai == null) heThongMauCuaQuai = GetComponent<HealthSystem>();
+        if (boTimDuong == null) boTimDuong = GetComponent<QuaiVatTimDuong>();
+    }
+
     private void Awake()
     {
-        if (heThongMauCuaQuai == null)
-        {
-            heThongMauCuaQuai = GetComponent<HealthSystem>();
-        }
-        if (boTimDuong == null)
-        {
-            boTimDuong = GetComponent<QuaiVatTimDuong>();
-        }
-
+        DamBaoThamChieu();
         thoiDiemQuetTiepTheo = Time.time + Random.Range(0f, Mathf.Max(0.05f, chuKyQuet));
     }
 
@@ -121,16 +87,20 @@ public class QuaiVatPhatHien : MonoBehaviour
 
     private void Start()
     {
+        DamBaoThamChieu();
         if (heThongMauCuaQuai != null && heThongMauCuaQuai.DaChet) return;
         QuetMucTieuTheoLop();
     }
 
     private void Update()
     {
+        DamBaoThamChieu();
+
         if (heThongMauCuaQuai != null && heThongMauCuaQuai.DaChet)
         {
             daPhatHienMucTieu = false;
             mucTieuHienTai = null;
+            mauMucTieu = null;
             coViTriGhiNho = false;
             thoiGianConLaiViTriGhiNho = 0f;
             coDuLieuVanTocMucTieu = false;
@@ -168,16 +138,10 @@ public class QuaiVatPhatHien : MonoBehaviour
 
     public Vector3 LayViTriMucTieuDuDoanNgan(float thoiGianDuDoan = 0.25f)
     {
-        if (mucTieuHienTai == null)
-        {
-            return ViTriCuoiCungThayMucTieu;
-        }
+        if (mucTieuHienTai == null) return ViTriCuoiCungThayMucTieu;
 
         Vector3 pos = mucTieuHienTai.position;
-        if (!hoTroTheoDoiBayNhayVaTocDoCao || !coDuLieuVanTocMucTieu)
-        {
-            return pos;
-        }
+        if (!hoTroTheoDoiBayNhayVaTocDoCao || !coDuLieuVanTocMucTieu) return pos;
 
         float dt = Mathf.Clamp(thoiGianDuDoan, 0f, 0.5f);
         if (dt <= 0.001f) return pos;
@@ -186,6 +150,7 @@ public class QuaiVatPhatHien : MonoBehaviour
         if (ngangVanToc.sqrMagnitude <= 0.04f) return pos;
 
         Vector3 duDoan = pos + ngangVanToc * dt;
+        duDoan.y = pos.y;
         if (boTimDuong != null)
         {
             Vector3 diemXuatPhat = pos + Vector3.up * Mathf.Max(0.4f, doCaoTheoDoiMucTieu * 0.6f);
@@ -199,43 +164,55 @@ public class QuaiVatPhatHien : MonoBehaviour
         return duDoan;
     }
 
+    private Transform LayDoiTuongMucTieuChuan(Collider col)
+    {
+        if (col == null) return null;
+
+        if (locTheoThe && !string.IsNullOrEmpty(theNguoiChoi))
+        {
+            if (col.CompareTag(theNguoiChoi)) return col.transform;
+            if (col.transform.root != null && col.transform.root.CompareTag(theNguoiChoi)) return col.transform.root;
+            return null;
+        }
+
+        return col.transform.root != null ? col.transform.root : col.transform;
+    }
+
     public void QuetMucTieuTheoLop()
     {
         if (heThongMauCuaQuai != null && heThongMauCuaQuai.DaChet) return;
 
-        int chiSoLopHopLe = Mathf.Clamp(lopNguoiChoi, 0, 31);
-        int maskLop = 1 << chiSoLopHopLe;
+        int maskLop = lopNguoiChoi.value != 0 ? lopNguoiChoi.value : ~0;
         Vector3 tamQuet = transform.position + Vector3.up * doCaoTamQuet;
         float banKinhQuet = Mathf.Max(tamPhatHien, khoangCachMatDau, targetDetectionRange);
 
-        Collider[] ketQua = Physics.OverlapSphere(tamQuet, banKinhQuet, maskLop, QueryTriggerInteraction.Ignore);
+        int soHit = Physics.OverlapSphereNonAlloc(tamQuet, banKinhQuet, OverlapMucTieuBuffer, maskLop, QueryTriggerInteraction.Collide);
         Transform ungVienTotNhat = null;
+        HealthSystem mauUngVienTotNhat = null;
         float khoangCachGanNhat = float.MaxValue;
 
-        for (int i = 0; i < ketQua.Length; i++)
+        for (int i = 0; i < soHit; i++)
         {
-            Collider col = ketQua[i];
+            Collider col = OverlapMucTieuBuffer[i];
             if (col == null) continue;
 
-            Transform gocMucTieu = col.transform.root;
-            if (gocMucTieu == transform.root) continue;
+            Transform doiTuongMucTieu = LayDoiTuongMucTieuChuan(col);
+            if (doiTuongMucTieu == null) continue;
+            if (doiTuongMucTieu == transform || doiTuongMucTieu == transform.root || doiTuongMucTieu.IsChildOf(transform)) continue;
 
-            if (locTheoThe && !string.IsNullOrEmpty(theNguoiChoi))
+            HealthSystem hp = doiTuongMucTieu.GetComponentInChildren<HealthSystem>();
+            if (hp == null && doiTuongMucTieu.root != null)
             {
-                if (!col.CompareTag(theNguoiChoi) && !gocMucTieu.CompareTag(theNguoiChoi))
-                {
-                    continue;
-                }
+                hp = doiTuongMucTieu.root.GetComponentInChildren<HealthSystem>();
             }
-
-            HealthSystem hp = gocMucTieu.GetComponentInChildren<HealthSystem>();
             if (hp != null && hp.DaChet) continue;
 
-            float kc = TinhKhoangCachTheoDoi(gocMucTieu.position);
+            float kc = TinhKhoangCachTheoDoi(doiTuongMucTieu.position);
             if (kc < khoangCachGanNhat)
             {
                 khoangCachGanNhat = kc;
-                ungVienTotNhat = gocMucTieu;
+                ungVienTotNhat = doiTuongMucTieu;
+                mauUngVienTotNhat = hp;
             }
         }
 
@@ -243,7 +220,7 @@ public class QuaiVatPhatHien : MonoBehaviour
         {
             bool doiMucTieu = mucTieuHienTai != ungVienTotNhat;
             mucTieuHienTai = ungVienTotNhat;
-            mauMucTieu = mucTieuHienTai.GetComponentInChildren<HealthSystem>();
+            mauMucTieu = mauUngVienTotNhat;
             viTriMucTieuCapNhatLienTuc = mucTieuHienTai.position;
             if (doiMucTieu)
             {
@@ -253,6 +230,11 @@ public class QuaiVatPhatHien : MonoBehaviour
                 coDuLieuVanTocMucTieu = false;
             }
             CapNhatTrangThaiTrenKhong(viTriMucTieuCapNhatLienTuc);
+        }
+        else if (!daPhatHienMucTieu)
+        {
+            mucTieuHienTai = null;
+            mauMucTieu = null;
         }
     }
 
@@ -291,13 +273,24 @@ public class QuaiVatPhatHien : MonoBehaviour
 
         Vector3 diemQuet = viTriMucTieu + Vector3.up * 0.25f;
         int maskDat = boTimDuong != null ? boTimDuong.LayMaskMatDatHopLe() : ~0;
-        int maskKhongTuong = boTimDuong != null ? (~boTimDuong.LayMaskTuongVatCan() & maskDat) : maskDat;
-        if (maskKhongTuong == 0) maskKhongTuong = ~0;
+        int soHit = Physics.RaycastNonAlloc(diemQuet, Vector3.down, RaycastDatBuffer, 8f, maskDat, QueryTriggerInteraction.Ignore);
 
-        if (Physics.Raycast(diemQuet, Vector3.down, out RaycastHit hit, 8f, maskKhongTuong, QueryTriggerInteraction.Ignore))
+        bool coDat = false;
+        float yDatGanNhat = float.MinValue;
+        for (int i = 0; i < soHit; i++)
         {
-            float doCaoKhoiDat = viTriMucTieu.y - hit.point.y;
-            mucTieuDangTrenKhong = doCaoKhoiDat > 0.85f;
+            RaycastHit hit = RaycastDatBuffer[i];
+            if (hit.collider == null || hit.collider.transform.root == transform.root) continue;
+            if (hit.point.y > yDatGanNhat)
+            {
+                yDatGanNhat = hit.point.y;
+                coDat = true;
+            }
+        }
+
+        if (coDat)
+        {
+            mucTieuDangTrenKhong = (viTriMucTieu.y - yDatGanNhat) > 0.85f;
         }
         else
         {
@@ -332,15 +325,11 @@ public class QuaiVatPhatHien : MonoBehaviour
 
         if (khoangCachNgang <= 0.001f)
         {
-            if (doLech.y >= 0f) return gocNhinTren > 0f;
-            return gocNhinDuoi > 0f;
+            return doLech.y >= 0f ? gocNhinTren > 0f : gocNhinDuoi > 0f;
         }
 
         float gocDoc = Mathf.Atan2(doLech.y, khoangCachNgang) * Mathf.Rad2Deg;
-        if (gocDoc >= 0f)
-        {
-            return gocDoc <= gocNhinTren;
-        }
+        if (gocDoc >= 0f) return gocDoc <= gocNhinTren;
 
         return Mathf.Abs(gocDoc) <= gocNhinDuoi;
     }
@@ -376,7 +365,7 @@ public class QuaiVatPhatHien : MonoBehaviour
 
     private void CapNhatTrangThaiPhatHien()
     {
-        if (mucTieuHienTai == null)
+        if (mucTieuHienTai == null || !daPhatHienMucTieu)
         {
             QuetMucTieuTheoLop();
         }
@@ -414,7 +403,7 @@ public class QuaiVatPhatHien : MonoBehaviour
 
         if (!daPhatHienMucTieu)
         {
-            if (khoangCachHienTai <= phamViPhatHienHieuLuc && coTamNhin)
+            if (khoangCachHienTai <= phamViPhatHienHieuLuc)
             {
                 daPhatHienMucTieu = true;
                 thoiGianDaMatMucTieu = 0f;
@@ -439,7 +428,7 @@ public class QuaiVatPhatHien : MonoBehaviour
             }
         }
 
-        if (khoangCachHienTai <= phamViMatDauHieuLuc && coTamNhin)
+        if (khoangCachHienTai <= phamViMatDauHieuLuc)
         {
             thoiGianDaMatMucTieu = 0f;
         }
@@ -458,6 +447,8 @@ public class QuaiVatPhatHien : MonoBehaviour
                         thoiGianConLaiViTriGhiNho = thoiGianGiuViTriGhiNho;
                     }
                 }
+                mucTieuHienTai = null;
+                mauMucTieu = null;
             }
         }
     }

@@ -4,23 +4,13 @@ using UnityEngine;
 public class QuaiVatDiChuyen : MonoBehaviour
 {
     [Header("1. Thiet Lap Vat Ly Di Chuyen")]
-    [Tooltip("Toc do xoay mat cua quai vat (do/giay).")]
     [SerializeField] private float tocDoXoay = 10f;
-
-    [Tooltip("Thoi gian muot khi thay doi van toc (giay).")]
     [SerializeField] private float doMuonVanToc = 0.08f;
-
-    [Tooltip("Tham chieu HealthSystem cua quai (de trong se tu tim tren object).")]
     [SerializeField] private HealthSystem heThongMau;
 
     [Header("2. Ho Tro Buoc Len Bac Them (QuaiVatChieuCao)")]
-    [Tooltip("Tham chieu QuaiVatChieuCao (de trong se tu tim tren object).")]
     [SerializeField] private QuaiVatChieuCao boChieuCao;
-
-    [Tooltip("Toc do noi suy van toc theo truc Y khi buoc len bac them hop le (met/giay).")]
     [SerializeField] private float tocDoBuocBac = 7.5f;
-
-    [Tooltip("He so van toc ngang khi dang buoc len bac them de giu do muot va tranh giat.")]
     [Range(0.4f, 1f)]
     [SerializeField] private float heSoTocDoTrenBac = 0.85f;
 
@@ -29,20 +19,15 @@ public class QuaiVatDiChuyen : MonoBehaviour
     private Vector3 huongDiChuyenOnDinh;
     private float tocDoHienTai;
     private Vector3 vanTocHienTaiSmooth;
+    private bool daXoayThuCongTrongFrame = false;
 
     public Vector3 HuongDiChuyenHienTai => huongDiChuyenMongMuon;
 
     private void Awake()
     {
         khoiVatLy = GetComponent<Rigidbody>();
-        if (heThongMau == null)
-        {
-            heThongMau = GetComponent<HealthSystem>();
-        }
-        if (boChieuCao == null)
-        {
-            boChieuCao = GetComponent<QuaiVatChieuCao>();
-        }
+        if (heThongMau == null) heThongMau = GetComponent<HealthSystem>();
+        if (boChieuCao == null) boChieuCao = GetComponent<QuaiVatChieuCao>();
 
         if (khoiVatLy != null)
         {
@@ -55,6 +40,11 @@ public class QuaiVatDiChuyen : MonoBehaviour
         tocDoXoay = Mathf.Max(0.1f, tocDoXoay);
         doMuonVanToc = Mathf.Max(0.01f, doMuonVanToc);
         tocDoBuocBac = Mathf.Max(0.5f, tocDoBuocBac);
+    }
+
+    private void LateUpdate()
+    {
+        daXoayThuCongTrongFrame = false;
     }
 
     private void FixedUpdate()
@@ -82,7 +72,7 @@ public class QuaiVatDiChuyen : MonoBehaviour
                 ? Vector3.Slerp(huongDiChuyenOnDinh, huongPhang, Mathf.Clamp01(tocDoXoay * 1.5f * Time.fixedDeltaTime)).normalized
                 : huongPhang;
 
-            if (boChieuCao != null && tocDoThucTe > 0.01f)
+            if (boChieuCao != null && tocDoThucTe > 0.01f && Mathf.Abs(vanTocY) <= 3.5f)
             {
                 if (boChieuCao.KiemTraCoTheBuocLenBacThem(huongPhang, out Vector3 diemMatBac, out _))
                 {
@@ -113,10 +103,10 @@ public class QuaiVatDiChuyen : MonoBehaviour
 
         khoiVatLy.linearVelocity = new Vector3(vanTocMoi.x, vanTocY, vanTocMoi.z);
 
-        if (huongDiChuyenOnDinh.sqrMagnitude > 0.001f && tocDoThucTe > 0.01f)
+        if (!daXoayThuCongTrongFrame && huongDiChuyenOnDinh.sqrMagnitude > 0.001f && tocDoThucTe > 0.01f)
         {
             Quaternion gocMucTieu = Quaternion.LookRotation(huongDiChuyenOnDinh, Vector3.up);
-            transform.rotation = Quaternion.Slerp(transform.rotation, gocMucTieu, Mathf.Clamp01(tocDoXoay * Time.fixedDeltaTime));
+            khoiVatLy.MoveRotation(Quaternion.Slerp(khoiVatLy.rotation, gocMucTieu, Mathf.Clamp01(tocDoXoay * Time.fixedDeltaTime)));
         }
     }
 
@@ -151,7 +141,9 @@ public class QuaiVatDiChuyen : MonoBehaviour
         huongNhin.y = 0f;
         if (huongNhin.sqrMagnitude <= 0.0001f) return;
 
-        Quaternion gocMucTieu = Quaternion.LookRotation(huongNhin.normalized, Vector3.up);
+        daXoayThuCongTrongFrame = true;
+        huongDiChuyenOnDinh = huongNhin.normalized;
+        Quaternion gocMucTieu = Quaternion.LookRotation(huongDiChuyenOnDinh, Vector3.up);
         transform.rotation = Quaternion.Slerp(transform.rotation, gocMucTieu, Mathf.Clamp01(tocDoXoay * Time.deltaTime));
     }
 }

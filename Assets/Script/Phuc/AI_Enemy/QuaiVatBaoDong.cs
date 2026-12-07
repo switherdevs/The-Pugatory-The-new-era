@@ -11,24 +11,15 @@ public class QuaiVatBaoDong : MonoBehaviour
     }
 
     [Header("1. Thiet Lap Ban Kinh & Thoi Gian Bao Dong")]
-    [Tooltip("Ban kinh phat tin hieu bao dong toi cac quai khac (met).")]
     [SerializeField] private float banKinhBaoDong = 18f;
-
-    [Tooltip("Thoi gian duy tri nhiem vu bao dong khi khong thay lai muc tieu (giay).")]
     [SerializeField] private float thoiGianDuyTriBaoDong = 6.0f;
-
-    [Tooltip("Thoi gian chong spam tin hieu bao dong giua cac lan kich hoat (giay).")]
     [SerializeField] private float thoiGianChongSpamBaoDong = 2.0f;
 
     [Header("2. Phan Bo Diem Tim Kiem Cho Nhom 2")]
-    [Tooltip("Ban kinh tim kiem xung quanh vi tri nghi van/bi thuong cho nhom tim kiem (met).")]
     [SerializeField] private float banKinhTimKiemNhom2 = 6.5f;
-
-    [Tooltip("Khoang cach dung quan sat quanh quai bi thuong cho 2 quai kiem tra dong doi (met).")]
     [SerializeField] private float banKinhQuanSatDongDoi = 2.2f;
 
     [Header("3. Hien Thi Vung Bao Dong Trong Scene")]
-    [Tooltip("Bat/tat hien thi ban kinh bao dong va diem nhiem vu trong Scene view.")]
     [SerializeField] private bool hienThiBaoDongTrongScene = true;
 
     [Header("4. Tham Chieu Component (De Trong Se Tu Tim)")]
@@ -49,6 +40,7 @@ public class QuaiVatBaoDong : MonoBehaviour
     private float thoiDiemHetHanNhiemVu = 0f;
     private bool dangQuanSatTaiCho = false;
     private float thoiDiemKetThucQuanSat = 0f;
+    private bool daPhatBaoDongChoMucTieuHienTai = false;
 
     public NhiemVuBaoDong NhiemVuHienTai => nhiemVuHienTai;
     public bool CoNhiemVuBaoDongHoatDong => nhiemVuHienTai != NhiemVuBaoDong.KhongCo && Time.time < thoiDiemHetHanNhiemVu;
@@ -91,10 +83,7 @@ public class QuaiVatBaoDong : MonoBehaviour
         HuyNhiemVuBaoDong();
     }
 
-    private void XuLyKhiBiTrungDon(float satThuong, bool daChanBangGiap)
-    {
-        XuLyKhiBiSatThuong(satThuong);
-    }
+    private void XuLyKhiBiTrungDon(float satThuong, bool daChanBangGiap) => XuLyKhiBiSatThuong(satThuong);
 
     private void OnValidate()
     {
@@ -113,12 +102,23 @@ public class QuaiVatBaoDong : MonoBehaviour
             return;
         }
 
-        if (boPhatHien != null && boPhatHien.DaPhatHienMucTieu && boPhatHien.MucTieuHienTai != null)
+        bool dangThayMucTieu = boPhatHien != null && boPhatHien.DaPhatHienMucTieu && boPhatHien.MucTieuHienTai != null;
+        if (dangThayMucTieu)
         {
-            HuyNhiemVuBaoDong();
-            PhatBaoDongKhiPhatHienPlayer(boPhatHien.ViTriCuoiCungThayMucTieu);
+            if (nhiemVuHienTai != NhiemVuBaoDong.KhongCo)
+            {
+                HuyNhiemVuBaoDong();
+            }
+
+            if (!daPhatBaoDongChoMucTieuHienTai && Time.time >= thoiDiemChoPhepBaoDongPhatHienTiep)
+            {
+                daPhatBaoDongChoMucTieuHienTai = true;
+                PhatBaoDongKhiPhatHienPlayer(boPhatHien.ViTriCuoiCungThayMucTieu);
+            }
             return;
         }
+
+        daPhatBaoDongChoMucTieuHienTai = false;
 
         if (nhiemVuHienTai != NhiemVuBaoDong.KhongCo)
         {
@@ -159,12 +159,13 @@ public class QuaiVatBaoDong : MonoBehaviour
     {
         if (heThongMau != null && heThongMau.DaChet) return;
 
+        Vector3 diemHopLe = boTimDuong != null ? boTimDuong.ChuanHoaDichTheoMatDat(diemDich, false) : diemDich;
         nhiemVuHienTai = nhiemVu;
         thoiDiemHetHanNhiemVu = Time.time + Mathf.Max(0.5f, thoiGianDuyTriBaoDong);
 
         if (!coDiemNhiemVu)
         {
-            diemNhiemVuDaChot = diemDich;
+            diemNhiemVuDaChot = diemHopLe;
             coDiemNhiemVu = true;
         }
     }
@@ -202,8 +203,8 @@ public class QuaiVatBaoDong : MonoBehaviour
 
         ungVienTam.Sort((a, b) =>
         {
-            float kcA = Vector3.SqrMagnitude(a.transform.position - tamBaoDong);
-            float kcB = Vector3.SqrMagnitude(b.transform.position - tamBaoDong);
+            float kcA = (a.transform.position - tamBaoDong).sqrMagnitude;
+            float kcB = (b.transform.position - tamBaoDong).sqrMagnitude;
             return kcA.CompareTo(kcB);
         });
 

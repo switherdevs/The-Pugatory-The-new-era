@@ -12,60 +12,40 @@ public class QuaiVatChieuCao : MonoBehaviour
     }
 
     [Header("1. Thong So Chieu Cao & Kich Thuoc Than")]
-    [Tooltip("Tu dong tinh chieu cao va diem chan/dau tu Collider (neu tat se dung gia tri thu cong).")]
     [SerializeField] private bool tuDongLayTuCollider = true;
-
-    [Tooltip("Chieu cao tong the cua quai vat (met).")]
     [SerializeField] private float chieuCaoTongThe = 1.8f;
-
-    [Tooltip("Do cao diem dau (Head Point) tinh tu mat dat/chan quai (met).")]
     [SerializeField] private float doCaoDiemDau = 1.75f;
-
-    [Tooltip("Do lech diem chan (Foot Point) theo truc Y so voi transform.position (met).")]
     [SerializeField] private float doLechChanTheoY = 0f;
-
-    [Tooltip("Ban kinh kiem tra than quai (met).")]
     [SerializeField] private float banKinhKiemTraThan = 0.45f;
 
     [Header("2. Thong So Kiem Tra Bac Them (Step Up)")]
-    [Tooltip("Chieu cao bac them toi da ma quai co the buoc len muot ma (met).")]
     [SerializeField] private float chieuCaoBuocLenToiDa = 0.45f;
-
-    [Tooltip("Khoang cach kiem tra phia truoc chan quai (met).")]
     [SerializeField] private float khoangCachKiemTraPhiaTruoc = 0.65f;
-
-    [Tooltip("Do sau mat tren bac them (Step Top) can kiem tra de dat chan (met).")]
     [SerializeField] private float doSauMatBac = 0.55f;
-
-    [Tooltip("Do doc toi da cho phep cua mat dat / mat bac (do).")]
     [SerializeField] private float doDocToiDa = 50f;
-
-    [Tooltip("Khoang cach kiem tra mat dat phia sau bac (met).")]
     [SerializeField] private float khoangCachKiemTraDatSauBac = 0.8f;
 
     [Header("3. LayerMask & Diem Neo Tuy Chon")]
-    [Tooltip("LayerMask mat dat / mat bac hop le.")]
     [SerializeField] private LayerMask lopMatDat = ~0;
-
-    [Tooltip("LayerMask tuong / vat can cao khong the buoc qua.")]
     [SerializeField] private LayerMask lopVatCan = 0;
-
-    [Tooltip("Transform tuy chon cho Head Point (de trong se tinh tu Collider hoac doCaoDiemDau).")]
     [SerializeField] private Transform neoDiemDau;
-
-    [Tooltip("Transform tuy chon cho Foot Point (de trong se tinh tu Collider hoac doLechChanTheoY).")]
     [SerializeField] private Transform neoDiemChan;
 
     [Header("4. Gizmos Debug")]
     [SerializeField] private bool batDebugGizmos = true;
 
     private static readonly RaycastHit[] HitBuffer = new RaycastHit[12];
-    private static readonly Collider[] OverlapBuffer = new Collider[12];
 
     private Collider[] cacColliderCuaQuai;
     private Rigidbody khoiVatLy;
 
-    // Cache trang thai kiem tra gan nhat (dung cho Gizmos, khong goi Physics trong OnDrawGizmos)
+    private float banKinhThanCache = -1f;
+    private float chieuCaoThanCache = -1f;
+    private float minBoundsYCache;
+    private float maxBoundsYCache;
+    private bool coBoundsCache = false;
+    private float thoiDiemCapNhatBounds = -1f;
+
     private LoaiBacThem trangThaiBacGanNhat = LoaiBacThem.KhongCoBac;
     private Vector3 diemFootGanNhat;
     private Vector3 diemHeadGanNhat;
@@ -86,16 +66,11 @@ public class QuaiVatChieuCao : MonoBehaviour
     {
         get
         {
-            if (neoDiemChan != null)
+            if (neoDiemChan != null) return neoDiemChan.position;
+            if (tuDongLayTuCollider && ThuLayBoundsTong())
             {
-                return neoDiemChan.position;
+                return new Vector3(transform.position.x, minBoundsYCache, transform.position.z);
             }
-
-            if (tuDongLayTuCollider && ThuLayBoundsTong(out Bounds b))
-            {
-                return new Vector3(transform.position.x, b.min.y, transform.position.z);
-            }
-
             return new Vector3(transform.position.x, transform.position.y + doLechChanTheoY, transform.position.z);
         }
     }
@@ -104,18 +79,13 @@ public class QuaiVatChieuCao : MonoBehaviour
     {
         get
         {
-            if (neoDiemDau != null)
-            {
-                return neoDiemDau.position;
-            }
-
+            if (neoDiemDau != null) return neoDiemDau.position;
             Vector3 foot = FootPoint;
-            if (tuDongLayTuCollider && ThuLayBoundsTong(out Bounds b))
+            if (tuDongLayTuCollider && ThuLayBoundsTong())
             {
-                float caoTuFoot = Mathf.Max(0.2f, b.max.y - foot.y);
+                float caoTuFoot = Mathf.Max(0.2f, maxBoundsYCache - foot.y);
                 return new Vector3(transform.position.x, foot.y + caoTuFoot, transform.position.z);
             }
-
             return new Vector3(transform.position.x, foot.y + Mathf.Max(0.2f, doCaoDiemDau), transform.position.z);
         }
     }
@@ -124,6 +94,7 @@ public class QuaiVatChieuCao : MonoBehaviour
     {
         khoiVatLy = GetComponent<Rigidbody>();
         cacColliderCuaQuai = GetComponentsInChildren<Collider>(true);
+        ThuLayBoundsTong();
         diemFootGanNhat = FootPoint;
         diemHeadGanNhat = HeadPoint;
         diemStepCheckGanNhat = diemFootGanNhat + transform.forward * khoangCachKiemTraPhiaTruoc;
@@ -141,61 +112,78 @@ public class QuaiVatChieuCao : MonoBehaviour
         doSauMatBac = Mathf.Max(0.15f, doSauMatBac);
         doDocToiDa = Mathf.Clamp(doDocToiDa, 5f, 85f);
         khoangCachKiemTraDatSauBac = Mathf.Max(0.2f, khoangCachKiemTraDatSauBac);
+        thoiDiemCapNhatBounds = -1f;
     }
 
-    private bool ThuLayBoundsTong(out Bounds boundsTong)
+    private bool ThuLayBoundsTong()
     {
-        boundsTong = default;
+        if (Application.isPlaying && coBoundsCache && Time.time - thoiDiemCapNhatBounds < 0.25f)
+        {
+            return true;
+        }
+
         if (cacColliderCuaQuai == null || cacColliderCuaQuai.Length == 0)
         {
             cacColliderCuaQuai = GetComponentsInChildren<Collider>(true);
         }
 
         bool co = false;
+        float minY = float.MaxValue;
+        float maxY = float.MinValue;
+        float maxExt = 0f;
+        float maxH = 0f;
+
         for (int i = 0; i < cacColliderCuaQuai.Length; i++)
         {
             Collider c = cacColliderCuaQuai[i];
             if (c == null || !c.enabled || c.isTrigger) continue;
 
+            Bounds b = c.bounds;
             if (!co)
             {
-                boundsTong = c.bounds;
+                minY = b.min.y;
+                maxY = b.max.y;
+                maxExt = Mathf.Max(b.extents.x, b.extents.z);
+                maxH = b.size.y;
                 co = true;
             }
             else
             {
-                boundsTong.Encapsulate(c.bounds);
+                if (b.min.y < minY) minY = b.min.y;
+                if (b.max.y > maxY) maxY = b.max.y;
+                float rCol = Mathf.Max(b.extents.x, b.extents.z);
+                if (rCol > maxExt) maxExt = rCol;
+                if (b.size.y > maxH) maxH = b.size.y;
             }
         }
-        return co;
+
+        coBoundsCache = co;
+        thoiDiemCapNhatBounds = Time.time;
+
+        if (!co)
+        {
+            banKinhThanCache = Mathf.Max(0.12f, banKinhKiemTraThan);
+            chieuCaoThanCache = Mathf.Max(0.25f, chieuCaoTongThe);
+            return false;
+        }
+
+        minBoundsYCache = minY;
+        maxBoundsYCache = maxY;
+        banKinhThanCache = Mathf.Max(0.12f, maxExt > 0.05f ? Mathf.Max(banKinhKiemTraThan, maxExt) : banKinhKiemTraThan);
+        chieuCaoThanCache = Mathf.Max(0.25f, maxH > 0.2f ? Mathf.Max(chieuCaoTongThe, maxH) : chieuCaoTongThe);
+        return true;
     }
 
     public float LayBanKinhThanThucTe()
     {
-        float r = banKinhKiemTraThan;
-        if (tuDongLayTuCollider && ThuLayBoundsTong(out Bounds b))
-        {
-            float rBounds = Mathf.Max(b.extents.x, b.extents.z);
-            if (rBounds > 0.05f)
-            {
-                r = Mathf.Max(r, rBounds);
-            }
-        }
-        return Mathf.Max(0.12f, r);
+        if (tuDongLayTuCollider) ThuLayBoundsTong();
+        return banKinhThanCache > 0f ? banKinhThanCache : Mathf.Max(0.12f, banKinhKiemTraThan);
     }
 
     public float LayChieuCaoThanThucTe()
     {
-        float h = chieuCaoTongThe;
-        if (tuDongLayTuCollider && ThuLayBoundsTong(out Bounds b))
-        {
-            float bHeight = b.size.y;
-            if (bHeight > 0.2f)
-            {
-                h = Mathf.Max(h, bHeight);
-            }
-        }
-        return Mathf.Max(0.25f, h);
+        if (tuDongLayTuCollider) ThuLayBoundsTong();
+        return chieuCaoThanCache > 0f ? chieuCaoThanCache : Mathf.Max(0.25f, chieuCaoTongThe);
     }
 
     public bool LaColliderCuaChinhQuai(Collider col)
@@ -213,10 +201,6 @@ public class QuaiVatChieuCao : MonoBehaviour
         return false;
     }
 
-    /// <summary>
-    /// Kiem tra xem quai co the buoc len bac them theo huong ngang cho truoc hay khong.
-    /// Tra ve true chi khi moi dieu kien (do cao <= maxStep, mat bac duong, khoang trong than/dau, dat sau bac) hop le.
-    /// </summary>
     public bool KiemTraCoTheBuocLenBacThem(Vector3 huongNgang, out Vector3 diemMatBacHopLe, out LoaiBacThem loaiKetQua)
     {
         Vector3 dir = new Vector3(huongNgang.x, 0f, huongNgang.z);
@@ -293,14 +277,7 @@ public class QuaiVatChieuCao : MonoBehaviour
 
         if (!timThayMatBac)
         {
-            if (coChanNgang)
-            {
-                loaiKetQua = LoaiBacThem.TuongCaoKhongBuocDuoc;
-                trangThaiBacGanNhat = loaiKetQua;
-                return false;
-            }
-
-            loaiKetQua = LoaiBacThem.KhongCoBac;
+            loaiKetQua = coChanNgang ? LoaiBacThem.TuongCaoKhongBuocDuoc : LoaiBacThem.KhongCoBac;
             trangThaiBacGanNhat = loaiKetQua;
             return false;
         }
@@ -333,11 +310,8 @@ public class QuaiVatChieuCao : MonoBehaviour
                 trangThaiBacGanNhat = loaiKetQua;
                 return false;
             }
-        }
 
-        float yDauSauBuoc = yMatBacTotNhat + chieuCaoThan;
-        if (MaskVatCan != 0)
-        {
+            float yDauSauBuoc = yMatBacTotNhat + chieuCaoThan;
             if (Physics.CheckCapsule(
                 new Vector3(diemStepTopGanNhat.x, yMatBacTotNhat + banKinhThan * 0.5f, diemStepTopGanNhat.z),
                 new Vector3(diemStepTopGanNhat.x, Mathf.Max(yMatBacTotNhat + banKinhThan * 0.6f, yDauSauBuoc), diemStepTopGanNhat.z),
@@ -382,11 +356,6 @@ public class QuaiVatChieuCao : MonoBehaviour
             return false;
         }
 
-        if (MaskVatCan != 0)
-        {
-            Physics.OverlapSphereNonAlloc(diemStepTopGanNhat + Vector3.up * 0.25f, banKinhThan * 0.5f, OverlapBuffer, MaskVatCan, QueryTriggerInteraction.Ignore);
-        }
-
         loaiKetQua = LoaiBacThem.BacThemHopLe;
         trangThaiBacGanNhat = loaiKetQua;
         return true;
@@ -428,18 +397,9 @@ public class QuaiVatChieuCao : MonoBehaviour
         Gizmos.color = Color.yellow;
         Gizmos.DrawWireSphere(stepCheck, 0.09f);
 
-        if (trangThaiBacGanNhat == LoaiBacThem.BacThemHopLe)
-        {
-            Gizmos.color = Color.green;
-        }
-        else if (trangThaiBacGanNhat == LoaiBacThem.TuongCaoKhongBuocDuoc || trangThaiBacGanNhat == LoaiBacThem.QuaDoc)
-        {
-            Gizmos.color = new Color(1f, 0.25f, 0.25f);
-        }
-        else
-        {
-            Gizmos.color = new Color(1f, 0.65f, 0f);
-        }
+        if (trangThaiBacGanNhat == LoaiBacThem.BacThemHopLe) Gizmos.color = Color.green;
+        else if (trangThaiBacGanNhat == LoaiBacThem.TuongCaoKhongBuocDuoc || trangThaiBacGanNhat == LoaiBacThem.QuaDoc) Gizmos.color = new Color(1f, 0.25f, 0.25f);
+        else Gizmos.color = new Color(1f, 0.65f, 0f);
 
         Gizmos.DrawSphere(stepTop, 0.1f);
         Gizmos.DrawLine(stepCheck, stepTop);
