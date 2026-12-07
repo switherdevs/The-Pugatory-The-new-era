@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.AI;
 
 [RequireComponent(typeof(Rigidbody))]
 public class QuaiVatDiChuyen : MonoBehaviour
@@ -8,16 +9,19 @@ public class QuaiVatDiChuyen : MonoBehaviour
     [SerializeField] private float doMuonVanToc = 0.08f;
     [SerializeField] private HealthSystem heThongMau;
 
-    [Header("2. Ho Tro Buoc Len Bac Them (QuaiVatChieuCao)")]
+    [Header("2. Ho Tro Buoc Len Bac & Xuong Cho Thap (QuaiVatChieuCao)")]
     [SerializeField] private QuaiVatChieuCao boChieuCao;
     [SerializeField] private float tocDoBuocBac = 7.5f;
     [Range(0.4f, 1f)]
     [SerializeField] private float heSoTocDoTrenBac = 0.85f;
+    [SerializeField] private float tocDoXuongChoThap = 5.5f;
 
     private Rigidbody khoiVatLy;
+    private NavMeshAgent agent;
     private Vector3 huongDiChuyenMongMuon;
     private Vector3 huongDiChuyenOnDinh;
     private float tocDoHienTai;
+    private bool dangChoPhepXuongThap;
     private Vector3 vanTocHienTaiSmooth;
     private bool daXoayThuCongTrongFrame = false;
 
@@ -26,6 +30,7 @@ public class QuaiVatDiChuyen : MonoBehaviour
     private void Awake()
     {
         khoiVatLy = GetComponent<Rigidbody>();
+        agent = GetComponent<NavMeshAgent>();
         if (heThongMau == null) heThongMau = GetComponent<HealthSystem>();
         if (boChieuCao == null) boChieuCao = GetComponent<QuaiVatChieuCao>();
 
@@ -40,6 +45,7 @@ public class QuaiVatDiChuyen : MonoBehaviour
         tocDoXoay = Mathf.Max(0.1f, tocDoXoay);
         doMuonVanToc = Mathf.Max(0.01f, doMuonVanToc);
         tocDoBuocBac = Mathf.Max(0.5f, tocDoBuocBac);
+        tocDoXuongChoThap = Mathf.Max(0.5f, tocDoXuongChoThap);
     }
 
     private void LateUpdate()
@@ -56,6 +62,8 @@ public class QuaiVatDiChuyen : MonoBehaviour
             huongDiChuyenMongMuon = Vector3.zero;
             huongDiChuyenOnDinh = Vector3.zero;
             tocDoHienTai = 0f;
+            dangChoPhepXuongThap = false;
+            vanTocHienTaiSmooth = Vector3.zero;
             khoiVatLy.linearVelocity = new Vector3(0f, khoiVatLy.linearVelocity.y, 0f);
             enabled = false;
             return;
@@ -64,17 +72,28 @@ public class QuaiVatDiChuyen : MonoBehaviour
         Vector3 huongPhang = new Vector3(huongDiChuyenMongMuon.x, 0f, huongDiChuyenMongMuon.z);
         float tocDoThucTe = tocDoHienTai;
         float vanTocY = khoiVatLy.linearVelocity.y;
+        float thoiGianMuon = Mathf.Max(0.01f, doMuonVanToc);
 
         if (huongPhang.sqrMagnitude > 0.0001f)
         {
             huongPhang.Normalize();
+            float doLechHuong = huongDiChuyenOnDinh.sqrMagnitude > 0.001f
+                ? Vector3.Angle(huongDiChuyenOnDinh, huongPhang)
+                : 0f;
+            float heSoXoayHuong = doLechHuong > 75f ? 2.4f : 1.4f;
+
             huongDiChuyenOnDinh = huongDiChuyenOnDinh.sqrMagnitude > 0.001f
-                ? Vector3.Slerp(huongDiChuyenOnDinh, huongPhang, Mathf.Clamp01(tocDoXoay * 1.5f * Time.fixedDeltaTime)).normalized
+                ? Vector3.Slerp(huongDiChuyenOnDinh, huongPhang, Mathf.Clamp01(tocDoXoay * heSoXoayHuong * Time.fixedDeltaTime)).normalized
                 : huongPhang;
 
-            if (boChieuCao != null && tocDoThucTe > 0.01f && Mathf.Abs(vanTocY) <= 3.5f)
+            if (doLechHuong > 75f)
             {
-                if (boChieuCao.KiemTraCoTheBuocLenBacThem(huongPhang, out Vector3 diemMatBac, out _))
+                thoiGianMuon = Mathf.Min(thoiGianMuon, 0.035f);
+            }
+
+            if (boChieuCao != null && tocDoThucTe > 0.01f)
+            {
+                if (Mathf.Abs(vanTocY) <= 3.5f && boChieuCao.KiemTraCoTheBuocLenBacThem(huongPhang, out Vector3 diemMatBac, out _))
                 {
                     float chenhCao = diemMatBac.y - boChieuCao.FootPoint.y;
                     if (chenhCao > 0.02f && chenhCao <= boChieuCao.ChieuCaoBuocLenToiDa)
@@ -84,6 +103,13 @@ public class QuaiVatDiChuyen : MonoBehaviour
                         tocDoThucTe *= heSoTocDoTrenBac;
                     }
                 }
+                else if (dangChoPhepXuongThap && boChieuCao.KiemTraCoTheXuongChoThapHon(huongPhang, out _, out _))
+                {
+                    if (vanTocY > -tocDoXuongChoThap)
+                    {
+                        vanTocY = Mathf.MoveTowards(vanTocY, -tocDoXuongChoThap, tocDoXuongChoThap * 4f * Time.fixedDeltaTime);
+                    }
+                }
             }
         }
         else
@@ -91,6 +117,8 @@ public class QuaiVatDiChuyen : MonoBehaviour
             huongPhang = Vector3.zero;
             tocDoThucTe = 0f;
             tocDoHienTai = 0f;
+            dangChoPhepXuongThap = false;
+            thoiGianMuon = Mathf.Min(thoiGianMuon, 0.035f);
         }
 
         Vector3 vanTocMucTieu = huongPhang * tocDoThucTe;
@@ -98,10 +126,21 @@ public class QuaiVatDiChuyen : MonoBehaviour
             new Vector3(khoiVatLy.linearVelocity.x, 0f, khoiVatLy.linearVelocity.z),
             vanTocMucTieu,
             ref vanTocHienTaiSmooth,
-            Mathf.Max(0.01f, doMuonVanToc)
+            thoiGianMuon
         );
 
+        if (huongPhang.sqrMagnitude <= 0.0001f && vanTocMoi.sqrMagnitude <= 0.0025f)
+        {
+            vanTocMoi = Vector3.zero;
+            vanTocHienTaiSmooth = Vector3.zero;
+        }
+
         khoiVatLy.linearVelocity = new Vector3(vanTocMoi.x, vanTocY, vanTocMoi.z);
+
+        if (agent != null && agent.enabled && agent.isOnNavMesh)
+        {
+            agent.nextPosition = transform.position;
+        }
 
         if (!daXoayThuCongTrongFrame && huongDiChuyenOnDinh.sqrMagnitude > 0.001f && tocDoThucTe > 0.01f)
         {
@@ -110,7 +149,7 @@ public class QuaiVatDiChuyen : MonoBehaviour
         }
     }
 
-    public void DatDiChuyen(Vector3 huong, float tocDo)
+    public void DatDiChuyen(Vector3 huong, float tocDo, bool choPhepXuongThap = false)
     {
         if (heThongMau != null && heThongMau.DaChet) return;
 
@@ -125,12 +164,19 @@ public class QuaiVatDiChuyen : MonoBehaviour
         }
 
         tocDoHienTai = Mathf.Max(0f, tocDo);
+        dangChoPhepXuongThap = choPhepXuongThap;
     }
 
     public void DungDiChuyen()
     {
         huongDiChuyenMongMuon = Vector3.zero;
         tocDoHienTai = 0f;
+        dangChoPhepXuongThap = false;
+        vanTocHienTaiSmooth = Vector3.zero;
+        if (khoiVatLy != null && !khoiVatLy.isKinematic)
+        {
+            khoiVatLy.linearVelocity = new Vector3(0f, khoiVatLy.linearVelocity.y, 0f);
+        }
     }
 
     public void XoayVeHuong(Vector3 diemMucTieu)

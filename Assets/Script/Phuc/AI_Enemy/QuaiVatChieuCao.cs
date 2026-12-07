@@ -11,6 +11,14 @@ public class QuaiVatChieuCao : MonoBehaviour
         VucHoacThieuKhoangTrong
     }
 
+    public enum LoaiXuongThap
+    {
+        KhongCanXuongThap,
+        XuongThapHopLe,
+        VucSauKhongAnToan,
+        QuaDocHoacThieuKhoangTrong
+    }
+
     [Header("1. Thong So Chieu Cao & Kich Thuoc Than")]
     [SerializeField] private bool tuDongLayTuCollider = true;
     [SerializeField] private float chieuCaoTongThe = 1.8f;
@@ -25,19 +33,23 @@ public class QuaiVatChieuCao : MonoBehaviour
     [SerializeField] private float doDocToiDa = 50f;
     [SerializeField] private float khoangCachKiemTraDatSauBac = 0.8f;
 
-    [Header("3. LayerMask & Diem Neo Tuy Chon")]
+    [Header("3. Thong So Kiem Tra Xuong Cho Thap Hon (Step Down)")]
+    [SerializeField] private float nguongXuongThapToiThieu = 0.25f;
+    [SerializeField] private float chieuCaoXuongThapToiDa = 3.5f;
+    [SerializeField] private float khoangCachKiemTraXuongThap = 0.7f;
+
+    [Header("4. LayerMask & Diem Neo Tuy Chon")]
     [SerializeField] private LayerMask lopMatDat = ~0;
     [SerializeField] private LayerMask lopVatCan = 0;
     [SerializeField] private Transform neoDiemDau;
     [SerializeField] private Transform neoDiemChan;
 
-    [Header("4. Gizmos Debug")]
+    [Header("5. Gizmos Debug")]
     [SerializeField] private bool batDebugGizmos = true;
 
     private static readonly RaycastHit[] HitBuffer = new RaycastHit[12];
 
     private Collider[] cacColliderCuaQuai;
-    private Rigidbody khoiVatLy;
 
     private float banKinhThanCache = -1f;
     private float chieuCaoThanCache = -1f;
@@ -58,9 +70,9 @@ public class QuaiVatChieuCao : MonoBehaviour
     public float BanKinhThan => LayBanKinhThanThucTe();
     public float ChieuCaoThan => LayChieuCaoThanThucTe();
     public float ChieuCaoBuocLenToiDa => chieuCaoBuocLenToiDa;
+    public float ChieuCaoXuongThapToiDa => chieuCaoXuongThapToiDa;
     public int MaskMatDat => lopMatDat.value != 0 ? lopMatDat.value : ~0;
     public int MaskVatCan => lopVatCan.value;
-    public Rigidbody KhoiVatLy => khoiVatLy;
 
     public Vector3 FootPoint
     {
@@ -92,7 +104,6 @@ public class QuaiVatChieuCao : MonoBehaviour
 
     private void Awake()
     {
-        khoiVatLy = GetComponent<Rigidbody>();
         cacColliderCuaQuai = GetComponentsInChildren<Collider>(true);
         ThuLayBoundsTong();
         diemFootGanNhat = FootPoint;
@@ -112,6 +123,9 @@ public class QuaiVatChieuCao : MonoBehaviour
         doSauMatBac = Mathf.Max(0.15f, doSauMatBac);
         doDocToiDa = Mathf.Clamp(doDocToiDa, 5f, 85f);
         khoangCachKiemTraDatSauBac = Mathf.Max(0.2f, khoangCachKiemTraDatSauBac);
+        nguongXuongThapToiThieu = Mathf.Clamp(nguongXuongThapToiThieu, 0.05f, 2.0f);
+        chieuCaoXuongThapToiDa = Mathf.Max(nguongXuongThapToiThieu + 0.1f, chieuCaoXuongThapToiDa);
+        khoangCachKiemTraXuongThap = Mathf.Max(0.2f, khoangCachKiemTraXuongThap);
         thoiDiemCapNhatBounds = -1f;
     }
 
@@ -358,6 +372,88 @@ public class QuaiVatChieuCao : MonoBehaviour
 
         loaiKetQua = LoaiBacThem.BacThemHopLe;
         trangThaiBacGanNhat = loaiKetQua;
+        return true;
+    }
+
+    public bool KiemTraCoTheXuongChoThapHon(Vector3 huongNgang, out Vector3 diemMatDatThap, out LoaiXuongThap loaiKetQua)
+    {
+        Vector3 dir = new Vector3(huongNgang.x, 0f, huongNgang.z);
+        if (dir.sqrMagnitude <= 0.0001f)
+        {
+            dir = transform.forward;
+            dir.y = 0f;
+            if (dir.sqrMagnitude <= 0.0001f) dir = Vector3.forward;
+        }
+        dir.Normalize();
+
+        Vector3 foot = FootPoint;
+        float distCheck = Mathf.Max(0.25f, khoangCachKiemTraXuongThap);
+        float minDrop = Mathf.Max(0.05f, nguongXuongThapToiThieu);
+        float maxDrop = Mathf.Max(minDrop + 0.1f, chieuCaoXuongThapToiDa);
+
+        Vector3 diemKiemTra = new Vector3(foot.x, foot.y + 0.25f, foot.z) + dir * distCheck;
+        diemMatDatThap = foot;
+
+        int soHit = Physics.RaycastNonAlloc(
+            diemKiemTra,
+            Vector3.down,
+            HitBuffer,
+            maxDrop + 0.5f,
+            MaskMatDat,
+            QueryTriggerInteraction.Ignore
+        );
+
+        bool coHit = false;
+        float yDatTotNhat = float.MinValue;
+        Vector3 normalTotNhat = Vector3.up;
+        Vector3 pointTotNhat = diemKiemTra;
+
+        for (int i = 0; i < soHit; i++)
+        {
+            RaycastHit h = HitBuffer[i];
+            if (h.collider == null || h.collider.isTrigger || LaColliderCuaChinhQuai(h.collider)) continue;
+            if (h.point.y <= foot.y - minDrop && h.point.y > yDatTotNhat)
+            {
+                yDatTotNhat = h.point.y;
+                normalTotNhat = h.normal;
+                pointTotNhat = h.point;
+                coHit = true;
+            }
+        }
+
+        if (!coHit)
+        {
+            loaiKetQua = LoaiXuongThap.VucSauKhongAnToan;
+            return false;
+        }
+
+        float doSauXuong = foot.y - yDatTotNhat;
+        if (doSauXuong > maxDrop)
+        {
+            loaiKetQua = LoaiXuongThap.VucSauKhongAnToan;
+            return false;
+        }
+
+        if (Vector3.Angle(normalTotNhat, Vector3.up) > doDocToiDa)
+        {
+            loaiKetQua = LoaiXuongThap.QuaDocHoacThieuKhoangTrong;
+            return false;
+        }
+
+        float banKinhThan = LayBanKinhThanThucTe();
+        if (MaskVatCan != 0 && Physics.CheckCapsule(
+            new Vector3(pointTotNhat.x, pointTotNhat.y + banKinhThan * 0.5f, pointTotNhat.z),
+            new Vector3(pointTotNhat.x, pointTotNhat.y + Mathf.Max(banKinhThan * 0.6f, LayChieuCaoThanThucTe()), pointTotNhat.z),
+            banKinhThan * 0.85f,
+            MaskVatCan,
+            QueryTriggerInteraction.Ignore))
+        {
+            loaiKetQua = LoaiXuongThap.QuaDocHoacThieuKhoangTrong;
+            return false;
+        }
+
+        diemMatDatThap = pointTotNhat;
+        loaiKetQua = LoaiXuongThap.XuongThapHopLe;
         return true;
     }
 

@@ -1064,13 +1064,11 @@ MonoBehaviour:
   tocDoTuanTra: 5
   thoiGianDungTaiDiem: 1.5
   tocDoTruyDuoi: 10
-  hienThiDuongDiTrongScene: 1
   boDiChuyen: {fileID: 0}
   boPhatHien: {fileID: 0}
   boTimDuong: {fileID: 0}
   boTanCong: {fileID: 0}
   boBaoDong: {fileID: 0}
-  boChieuCao: {fileID: 0}
   heThongMau: {fileID: 0}
 --- !u!114 &6311651488654641989
 MonoBehaviour:
@@ -1128,6 +1126,7 @@ MonoBehaviour:
   boChieuCao: {fileID: 0}
   tocDoBuocBac: 7.5
   heSoTocDoTrenBac: 0.85
+  tocDoXuongChoThap: 5.5
 --- !u!114 &4823586836198591317
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1143,15 +1142,25 @@ MonoBehaviour:
   agent: {fileID: 8435902485880420785, guid: 096355f66305ca94792b64b8ca3fcfee, type: 3}
   banKinhLayMauNavMesh: 3
   tagTuongVatCan: Wall
+  lopVatCanTruocMat:
+    serializedVersion: 2
+    m_Bits: 32768
+  khoangCachKiemTraVatCanTruocMat: 3
+  khoangCachGiuKhoangCachTuong: 3
   doCaoKiemTra: 0.8
   nguongToiDich: 0.6
+  banKinhNeQuaiKhac: 1.65
+  lucNeQuaiKhac: 1.35
   tanSuatCapNhatDich: 0.12
   nguongDichChuyenTinhLai: 1.2
+  thoiGianKetDeDoiHuong: 0.85
+  nguongQuangDuongToiThieuKhongKet: 0.14
   uuTienNupSauTuong: 1
   banKinhTimViTriNup: 10
   soHuongQuetViTriNup: 14
   thoiGianChoDoiViTriNup: 2.5
   batDoVucPhiaTruoc: 1
+  choPhepXuongChoThapHon: 1
   lopMatDatVuc:
     serializedVersion: 2
     m_Bits: 4294967295
@@ -1159,6 +1168,9 @@ MonoBehaviour:
   doSauVucToiDa: 50
   nguongChenhCaoTangThap: 1.6
   batDebugDuongDi: 1
+  hienThiDuongDiBangLineRenderer: 1
+  doRongDuongLine: 0.08
+  doCaoVeDuong: 0.35
   cheDoHienThiGizmos: 0
   heThongMauCuaQuai: {fileID: 0}
   boChieuCao: {fileID: 0}
@@ -1240,6 +1252,9 @@ MonoBehaviour:
   doSauMatBac: 2
   doDocToiDa: 50
   khoangCachKiemTraDatSauBac: 0.8
+  nguongXuongThapToiThieu: 0.25
+  chieuCaoXuongThapToiDa: 3.5
+  khoangCachKiemTraXuongThap: 0.7
   lopMatDat:
     serializedVersion: 2
     m_Bits: 128
