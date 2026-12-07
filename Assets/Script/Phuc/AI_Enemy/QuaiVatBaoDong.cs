@@ -39,6 +39,7 @@ public class QuaiVatBaoDong : MonoBehaviour
 
     private static readonly List<QuaiVatBaoDong> tatCaQuaiBaoDong = new List<QuaiVatBaoDong>();
     private static readonly HashSet<QuaiVatBaoDong> quaiDaDuocPhanCongTrongDot = new HashSet<QuaiVatBaoDong>();
+    private static readonly List<QuaiVatBaoDong> ungVienTam = new List<QuaiVatBaoDong>(16);
     private static float thoiDiemChoPhepBaoDongPhatHienTiep = 0f;
     private static float thoiDiemChoPhepBaoDongBiThuongTiep = 0f;
 
@@ -72,6 +73,7 @@ public class QuaiVatBaoDong : MonoBehaviour
         if (heThongMau != null)
         {
             heThongMau.onChet.AddListener(XuLyKhiBiChet);
+            heThongMau.onBiTrungDonChiTiet += XuLyKhiBiTrungDon;
         }
     }
 
@@ -83,9 +85,15 @@ public class QuaiVatBaoDong : MonoBehaviour
         if (heThongMau != null)
         {
             heThongMau.onChet.RemoveListener(XuLyKhiBiChet);
+            heThongMau.onBiTrungDonChiTiet -= XuLyKhiBiTrungDon;
         }
 
         HuyNhiemVuBaoDong();
+    }
+
+    private void XuLyKhiBiTrungDon(float satThuong, bool daChanBangGiap)
+    {
+        XuLyKhiBiSatThuong(satThuong);
     }
 
     private void OnValidate()
@@ -177,7 +185,7 @@ public class QuaiVatBaoDong : MonoBehaviour
         quaiDaDuocPhanCongTrongDot.Add(this);
 
         Vector3 tamBaoDong = transform.position;
-        List<QuaiVatBaoDong> danhSachUngVien = new List<QuaiVatBaoDong>();
+        ungVienTam.Clear();
 
         for (int i = 0; i < tatCaQuaiBaoDong.Count; i++)
         {
@@ -188,21 +196,21 @@ public class QuaiVatBaoDong : MonoBehaviour
             float kc = Vector3.Distance(tamBaoDong, quaiKhac.transform.position);
             if (kc <= banKinhBaoDong)
             {
-                danhSachUngVien.Add(quaiKhac);
+                ungVienTam.Add(quaiKhac);
             }
         }
 
-        danhSachUngVien.Sort((a, b) =>
+        ungVienTam.Sort((a, b) =>
         {
             float kcA = Vector3.SqrMagnitude(a.transform.position - tamBaoDong);
             float kcB = Vector3.SqrMagnitude(b.transform.position - tamBaoDong);
             return kcA.CompareTo(kcB);
         });
 
-        int soLuongKiemTra = Mathf.Min(2, danhSachUngVien.Count);
+        int soLuongKiemTra = Mathf.Min(2, ungVienTam.Count);
         for (int i = 0; i < soLuongKiemTra; i++)
         {
-            QuaiVatBaoDong quaiKiemTra = danhSachUngVien[i];
+            QuaiVatBaoDong quaiKiemTra = ungVienTam[i];
             quaiDaDuocPhanCongTrongDot.Add(quaiKiemTra);
 
             float goc = i == 0 ? 0f : 180f;
@@ -211,13 +219,13 @@ public class QuaiVatBaoDong : MonoBehaviour
         }
 
         int chiSoTimKiem = 0;
-        for (int i = soLuongKiemTra; i < danhSachUngVien.Count; i++)
+        for (int i = soLuongKiemTra; i < ungVienTam.Count; i++)
         {
-            QuaiVatBaoDong quaiTimKiem = danhSachUngVien[i];
+            QuaiVatBaoDong quaiTimKiem = ungVienTam[i];
             quaiDaDuocPhanCongTrongDot.Add(quaiTimKiem);
 
-            float gocRad = (UnityEngine.Random.Range(0f, 360f) + chiSoTimKiem * 67f) * Mathf.Deg2Rad;
-            float banKinhPhanBo = UnityEngine.Random.Range(banKinhTimKiemNhom2 * 0.45f, banKinhTimKiemNhom2);
+            float gocRad = (Random.Range(0f, 360f) + chiSoTimKiem * 67f) * Mathf.Deg2Rad;
+            float banKinhPhanBo = Random.Range(banKinhTimKiemNhom2 * 0.45f, banKinhTimKiemNhom2);
             Vector3 diemTim = tamBaoDong + new Vector3(Mathf.Cos(gocRad) * banKinhPhanBo, 0f, Mathf.Sin(gocRad) * banKinhPhanBo);
             chiSoTimKiem++;
 
@@ -247,8 +255,8 @@ public class QuaiVatBaoDong : MonoBehaviour
             if (kc > banKinhBaoDong) continue;
 
             quaiDaDuocPhanCongTrongDot.Add(quaiKhac);
-            float gocRad = (UnityEngine.Random.Range(0f, 360f) + chiSo * 73f) * Mathf.Deg2Rad;
-            float banKinhPhanBo = UnityEngine.Random.Range(1.5f, Mathf.Max(2.0f, banKinhTimKiemNhom2 * 0.75f));
+            float gocRad = (Random.Range(0f, 360f) + chiSo * 73f) * Mathf.Deg2Rad;
+            float banKinhPhanBo = Random.Range(1.5f, Mathf.Max(2.0f, banKinhTimKiemNhom2 * 0.75f));
             Vector3 diemNghiVanPhanBo = viTriNghiVan + new Vector3(Mathf.Cos(gocRad) * banKinhPhanBo, 0f, Mathf.Sin(gocRad) * banKinhPhanBo);
             chiSo++;
 

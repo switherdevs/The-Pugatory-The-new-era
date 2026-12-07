@@ -125,6 +125,37 @@ RectTransform:
   m_AnchoredPosition: {x: -5, y: 0}
   m_SizeDelta: {x: -20, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
+--- !u!1 &1102997134967797866
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2331487444917179772}
+  m_Layer: 11
+  m_Name: Chan
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2331487444917179772
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1102997134967797866}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: -0.5, z: 1}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 3993516737363370426}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1624741091362713136
 GameObject:
   m_ObjectHideFlags: 0
@@ -630,6 +661,7 @@ GameObject:
   - component: {fileID: 4823586836198591317}
   - component: {fileID: 7768066365879324068}
   - component: {fileID: 4903729460556091767}
+  - component: {fileID: 8002905889456693500}
   m_Layer: 11
   m_Name: Enemy_Melete
   m_TagString: Enemy
@@ -657,6 +689,7 @@ Transform:
   - {fileID: 3210549699346154192}
   - {fileID: 2988329846955209933}
   - {fileID: 4087221208165847536}
+  - {fileID: 2331487444917179772}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!33 &6729333586138332676
@@ -944,6 +977,7 @@ MonoBehaviour:
   boTimDuong: {fileID: 0}
   boTanCong: {fileID: 0}
   boBaoDong: {fileID: 0}
+  boChieuCao: {fileID: 0}
   heThongMau: {fileID: 0}
 --- !u!114 &6311651488654641989
 MonoBehaviour:
@@ -961,6 +995,7 @@ MonoBehaviour:
   satThuong: 15
   thoiGianHoiChieu: 1.5
   heThongMauCuaQuai: {fileID: 0}
+  boChieuCao: {fileID: 0}
   firePoints: []
   cheDoChonFirePoint: 0
   khoangCachGiuaCacLanBanSequential: 0.15
@@ -977,7 +1012,9 @@ MonoBehaviour:
   diemBanDan: {fileID: 0}
   doLechDiemBan: {x: 0, y: 1.2, z: 0.8}
   tocDoDan: 22
-  lopTuongChanBan: 0
+  lopMaskTuongChanBan:
+    serializedVersion: 2
+    m_Bits: 0
   doCaoDiemNgam: 1
   hienThiTamDanhTrongScene: 1
 --- !u!114 &8028707688501190921
@@ -995,6 +1032,9 @@ MonoBehaviour:
   tocDoXoay: 10
   doMuonVanToc: 0.08
   heThongMau: {fileID: 0}
+  boChieuCao: {fileID: 0}
+  tocDoBuocBac: 7.5
+  heSoTocDoTrenBac: 0.85
 --- !u!114 &4823586836198591317
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1007,7 +1047,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2f7334503083a9a45baaba7c17b1d138, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::QuaiVatTimDuong
-  lopTuongVatCan: 0
+  lopTuongVatCan:
+    serializedVersion: 2
+    m_Bits: 32768
   khoangCachKiemTraVatCan: 1.8
   banKinhKiemTra: 0.4
   doCaoKiemTra: 0.8
@@ -1041,8 +1083,22 @@ MonoBehaviour:
   soHuongQuetViTriNup: 12
   thoiGianChoDoiViTriNup: 2.5
   doCaoKiemTraNup: 1
+  batNeTranhDongDoi: 1
+  lopDongDoiQuaiVat:
+    serializedVersion: 2
+    m_Bits: 2048
+  banKinhPhatHienDongDoi: 3.2
+  khoangCachAnToanDongDoi: 1.35
+  thoiGianDuDoanVaCham: 0.75
+  tanSuatCapNhatDongDoi: 0.1
+  thoiGianGiuQuyenNhuongDuong: 0.65
+  heSoTocDoKhiNhuongDuong: 0.4
+  thoiGianTamDungChoToiDa: 0.7
+  batDebugDuongDi: 1
+  cheDoHienThiGizmos: 0
   hienThiVungNeTuongTrongScene: 1
   heThongMauCuaQuai: {fileID: 0}
+  boChieuCao: {fileID: 0}
 --- !u!114 &7768066365879324068
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1097,6 +1153,37 @@ MonoBehaviour:
   boPhatHien: {fileID: 0}
   boTimDuong: {fileID: 0}
   heThongMau: {fileID: 0}
+--- !u!114 &8002905889456693500
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5385758869426860017}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cc83c1b0e2058294886f447d3fab2505, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::QuaiVatChieuCao
+  tuDongLayTuCollider: 1
+  chieuCaoTongThe: 1.8
+  doCaoDiemDau: 1.75
+  doLechChanTheoY: 0
+  banKinhKiemTraThan: 0.45
+  chieuCaoBuocLenToiDa: 0.45
+  khoangCachKiemTraPhiaTruoc: 0.65
+  doSauMatBac: 0.55
+  doDocToiDa: 50
+  khoangCachKiemTraDatSauBac: 0.8
+  lopMatDat:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  lopVatCan:
+    serializedVersion: 2
+    m_Bits: 128
+  neoDiemDau: {fileID: 1381437456715562134}
+  neoDiemChan: {fileID: 2331487444917179772}
+  batDebugGizmos: 1
 --- !u!1 &6061792329822364036
 GameObject:
   m_ObjectHideFlags: 0
