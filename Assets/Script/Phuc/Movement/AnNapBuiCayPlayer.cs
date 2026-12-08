@@ -17,7 +17,7 @@ public class AnNapBuiCayPlayer : MonoBehaviour
     [Tooltip("Bán kính kiểm tra chạm trực tiếp với quái để quái phát hiện dù Player đang trong bụi.")]
     [SerializeField] private float banKinhChamQuai = 1.35f;
 
-    [Tooltip("Layer của quái vật (để 0 nếu muốn quét mọi layer rồi lọc theo QuaiVatDieuKhien / HealthSystem).")]
+    [Tooltip("Layer của quái vật (để 0 nếu muốn quét mọi layer rồi lọc theo AI / HealthSystem).")]
     [SerializeField] private LayerMask layerQuaiVat = 0;
 
     [Tooltip("Tự động nhận biết nút chuột trái/phải hoặc phím tấn công để kích hoạt lộ diện khi tấn công.")]
@@ -288,7 +288,7 @@ public class AnNapBuiCayPlayer : MonoBehaviour
             if (col == null) continue;
             if (col.transform.root == transform.root) continue;
 
-            if (col.GetComponentInParent<QuaiVatDieuKhien>() != null)
+            if (col.GetComponentInParent<EnemyAI>() != null || col.GetComponentInParent<EnemyTargetSensor>() != null)
             {
                 return true;
             }

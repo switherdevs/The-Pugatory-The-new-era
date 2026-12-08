@@ -791,21 +791,23 @@ public class HealingGun : MonoBehaviour
 
     private bool IsEnemyTarget(GameObject target)
     {
-        if (string.IsNullOrWhiteSpace(enemyTag)) return false;
+        if (target == null) return false;
 
         Transform t = target.transform;
         while (t != null)
         {
-            try
+            if (!string.IsNullOrWhiteSpace(enemyTag))
             {
-                if (t.gameObject.CompareTag(enemyTag)) return true;
-            }
-            catch (UnityException)
-            {
-                return false;
+                try
+                {
+                    if (t.gameObject.CompareTag(enemyTag)) return true;
+                }
+                catch (UnityException)
+                {
+                }
             }
 
-            if (t.GetComponent<QuaiVatDieuKhien>() != null) return true;
+            if (t.GetComponent<EnemyAI>() != null || t.GetComponent<EnemyTargetSensor>() != null) return true;
             t = t.parent;
         }
 

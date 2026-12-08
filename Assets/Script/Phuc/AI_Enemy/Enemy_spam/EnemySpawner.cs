@@ -32,10 +32,10 @@ public class EnemySpawner : MonoBehaviour
     [SerializeField] private bool spawnOnStart = false;
 
     [Header("2. Cấu Hình Quái (2 Loại Enemy)")]
-    [Tooltip("Prefab của loại quái thứ 1 (cần có QuaiVatDieuKhien).")]
+    [Tooltip("Prefab của loại quái thứ 1.")]
     [SerializeField] private GameObject enemyPrefab1;
 
-    [Tooltip("Prefab của loại quái thứ 2 (cần có QuaiVatDieuKhien).")]
+    [Tooltip("Prefab của loại quái thứ 2.")]
     [SerializeField] private GameObject enemyPrefab2;
 
     [Tooltip("Cách chọn loại quái khi spawn: chỉ Loại 1, chỉ Loại 2, xen kẽ cả 2, hoặc ngẫu nhiên cả 2.")]
@@ -85,7 +85,7 @@ public class EnemySpawner : MonoBehaviour
     [Tooltip("Chọn Layer của quái vật để quét chính xác và tối ưu hiệu năng.")]
     [SerializeField] private LayerMask enemyLayer = ~0;
 
-    [Tooltip("Nếu bật, chỉ đếm các đối tượng có gắn AI quái (QuaiVatDieuKhien) hoặc do Spawner sinh ra, tránh đếm nhầm tường/đồ vật.")]
+    [Tooltip("Nếu bật, chỉ đếm các đối tượng có gắn AI quái hoặc do Spawner sinh ra, tránh đếm nhầm tường/đồ vật.")]
     [SerializeField] private bool filterOnlyValidEnemyComponents = true;
 
     [Tooltip("Chu kỳ quét lại số lượng quái và cập nhật UI (giây).")]
@@ -429,8 +429,11 @@ public class EnemySpawner : MonoBehaviour
         SpawnedEnemyTracker tracker = col.GetComponentInParent<SpawnedEnemyTracker>();
         if (tracker != null) return tracker.transform;
 
-        QuaiVatDieuKhien dieuKhien = col.GetComponentInParent<QuaiVatDieuKhien>();
-        if (dieuKhien != null) return dieuKhien.transform;
+        EnemyAI enemyAI = col.GetComponentInParent<EnemyAI>();
+        if (enemyAI != null) return enemyAI.transform;
+
+        EnemyTargetSensor sensor = col.GetComponentInParent<EnemyTargetSensor>();
+        if (sensor != null) return sensor.transform;
 
         if (filterOnlyValidEnemyComponents)
         {

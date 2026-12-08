@@ -1220,14 +1220,11 @@ GameObject:
   - component: {fileID: 4618786813368656840}
   - component: {fileID: 5698659331178520103}
   - component: {fileID: 8270770454042304058}
-  - component: {fileID: 6411102126496856212}
-  - component: {fileID: 2367610461043714058}
-  - component: {fileID: 1125731543833260960}
-  - component: {fileID: 1516399667381480933}
-  - component: {fileID: 7139903455251273900}
-  - component: {fileID: -1677530630904277483}
-  - component: {fileID: 2699366817698255324}
   - component: {fileID: 8435902485880420785}
+  - component: {fileID: 2294373819791865277}
+  - component: {fileID: 3704230223775957390}
+  - component: {fileID: 1914825531948018221}
+  - component: {fileID: 3669644613202193255}
   m_Layer: 11
   m_Name: Enemy_TamXa
   m_TagString: Enemy
@@ -1324,7 +1321,7 @@ CapsuleCollider:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 7970778191977250164}
-  m_Material: {fileID: 0}
+  m_Material: {fileID: 13400000, guid: 82599365330c283498fe330d70608017, type: 2}
   m_IncludeLayers:
     serializedVersion: 2
     m_Bits: 0
@@ -1518,224 +1515,9 @@ Rigidbody:
   m_ImplicitTensor: 1
   m_UseGravity: 1
   m_IsKinematic: 0
-  m_Interpolate: 0
+  m_Interpolate: 1
   m_Constraints: 112
   m_CollisionDetection: 0
---- !u!114 &6411102126496856212
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7970778191977250164}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: b875baa54064851449692999acc3718d, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::QuaiVatDiChuyen
-  tocDoXoay: 20
-  doMuonVanToc: 0.08
-  heThongMau: {fileID: 0}
-  boChieuCao: {fileID: 0}
-  tocDoBuocBac: 7.5
-  lucDayNheLenCauThang: 20
-  heSoTocDoTrenBac: 1
-  tocDoXuongChoThap: 5.5
---- !u!114 &2367610461043714058
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7970778191977250164}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 03d46412f47830e4c99553b0b731b2ff, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::QuaiVatDieuKhien
-  trangThaiHienThiInspector: 1
-  cacDiemTuanTra: []
-  banKinhTuanTraTuDong: 5
-  soDiemTuanTraTuDong: 4
-  tocDoTuanTra: 5
-  thoiGianDungTaiDiem: 1.5
-  tocDoTruyDuoi: 10
-  boDiChuyen: {fileID: 0}
-  boPhatHien: {fileID: 0}
-  boTimDuong: {fileID: 0}
-  boTanCong: {fileID: 0}
-  boBaoDong: {fileID: 0}
-  heThongMau: {fileID: 0}
---- !u!114 &1125731543833260960
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7970778191977250164}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7f03a01b0cec1334b97d191812881d9e, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::QuaiVatPhatHien
-  lopNguoiChoi:
-    serializedVersion: 2
-    m_Bits: 1024
-  locTheoThe: 1
-  theNguoiChoi: Player
-  tamPhatHien: 40
-  khoangCachMatDau: 40
-  thoiGianChoMatDau: 1.5
-  chuKyQuet: 0.2
-  doCaoTamQuet: 1
-  targetDetectionRange: 40
-  targetLostTime: 2
-  lastKnownPositionMemory: 1
-  thoiGianGiuViTriGhiNho: 3
-  doCaoTheoDoiMucTieu: 1.1
-  hoTroTheoDoiBayNhayVaTocDoCao: 1
-  gocNhinCanhQuatNgang: 110
-  locMucTieuTheoCanhQuatNgang: 0
-  gocNhinTren: 70
-  gocNhinDuoi: 70
-  gioiHanGocNhinTrenDuoi: 1
-  hienThiVungQuetTrongScene: 1
-  hienThiCanhQuatVision: 1
-  heThongMauCuaQuai: {fileID: 0}
-  boTimDuong: {fileID: 0}
---- !u!114 &1516399667381480933
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7970778191977250164}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 670abe0dbf37904429dea3554367a9cc, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::QuaiVatTanCong
-  kieuTanCong: 1
-  satThuong: 15
-  thoiGianHoiChieu: 1.5
-  heThongMauCuaQuai: {fileID: 0}
-  boChieuCao: {fileID: 0}
-  firePoints:
-  - {fileID: 1636860712242782183}
-  - {fileID: 1083784036295114054}
-  cheDoChonFirePoint: 0
-  khoangCachGiuaCacLanBanSequential: 0.15
-  soFirePointMoiNhomBurst: 2
-  thoiGianNghiGiuaCacNhomBurst: 0.25
-  tamDanhCanChien: 2.2
-  vungTranhNguoiChoiCanChien: 2
-  dungYenKhiTrongVungTranhCanChien: 1
-  tamDanhTamXa: 30
-  preferredCombatDistance: 30
-  minimumSafeDistance: 0.5
-  distanceBuffer: 1
-  prefabDan: {fileID: -8954995994249200839, guid: 813b087e44860dd40842bc726684752e, type: 3}
-  diemBanDan: {fileID: 1083784036295114054}
-  doLechDiemBan: {x: 0, y: 1.2, z: 0.8}
-  tocDoDan: 22
-  lopMaskTuongChanBan:
-    serializedVersion: 2
-    m_Bits: 32768
-  doCaoDiemNgam: 1
-  hienThiTamDanhTrongScene: 1
---- !u!114 &7139903455251273900
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7970778191977250164}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 2f7334503083a9a45baaba7c17b1d138, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::QuaiVatTimDuong
-  agent: {fileID: 8435902485880420785}
-  banKinhLayMauNavMesh: 3
-  tagTuongVatCan: Wall
-  doCaoKiemTra: 0.8
-  nguongToiDich: 0.6
-  khoangCachGiuTuong: 0.65
-  tanSuatCapNhatDich: 0.12
-  nguongDichChuyenTinhLai: 1.2
-  nguongChenhLechDoCaoLayMau: 2.2
-  uuTienNupSauTuong: 1
-  banKinhTimViTriNup: 10
-  soHuongQuetViTriNup: 12
-  thoiGianChoDoiViTriNup: 2.5
-  batDoVucPhiaTruoc: 1
-  choPhepXuongChoThapHon: 1
-  lopMatDatVuc:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  khoangCachDoPhiaTruoc: 0.75
-  doSauVucToiDa: 50
-  nguongChenhCaoTangThap: 1.6
-  batDebugDuongDi: 1
-  cheDoHienThiGizmos: 0
-  heThongMauCuaQuai: {fileID: 0}
-  boChieuCao: {fileID: 0}
---- !u!114 &-1677530630904277483
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7970778191977250164}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 292824a0d0aa4b14bbbb8dc466393577, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::QuaiVatBaoDong
-  banKinhBaoDong: 18
-  thoiGianDuyTriBaoDong: 6
-  thoiGianChongSpamBaoDong: 2
-  banKinhTimKiemNhom2: 6.5
-  banKinhQuanSatDongDoi: 2.2
-  hienThiBaoDongTrongScene: 1
-  boDieuKhien: {fileID: 0}
-  boPhatHien: {fileID: 0}
-  boTimDuong: {fileID: 0}
-  heThongMau: {fileID: 0}
---- !u!114 &2699366817698255324
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7970778191977250164}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: cc83c1b0e2058294886f447d3fab2505, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::QuaiVatChieuCao
-  tuDongLayTuCollider: 1
-  chieuCaoTongThe: 1.8
-  doCaoDiemDau: 1.75
-  doLechChanTheoY: 0
-  banKinhKiemTraThan: 0.45
-  chieuCaoBuocLenToiDa: 2.5
-  khoangCachKiemTraPhiaTruoc: 0.65
-  doSauMatBac: 0.55
-  doDocToiDa: 50
-  khoangCachKiemTraDatSauBac: 0.8
-  nguongXuongThapToiThieu: 0.25
-  chieuCaoXuongThapToiDa: 3.5
-  khoangCachKiemTraXuongThap: 0.7
-  lopMatDat:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  lopVatCan:
-    serializedVersion: 2
-    m_Bits: 128
-  neoDiemDau: {fileID: 6043279391175060498}
-  neoDiemChan: {fileID: 5956234388338007638}
-  batDebugGizmos: 1
 --- !u!195 &8435902485880420785
 NavMeshAgent:
   m_ObjectHideFlags: 0
@@ -1746,11 +1528,11 @@ NavMeshAgent:
   m_Enabled: 1
   m_AgentTypeID: 0
   m_Radius: 0.5
-  m_Speed: 3.5
-  m_Acceleration: 12
+  m_Speed: 10
+  m_Acceleration: 28
   avoidancePriority: 50
-  m_AngularSpeed: 320
-  m_StoppingDistance: 0.6
+  m_AngularSpeed: 1000
+  m_StoppingDistance: 0.5
   m_AutoTraverseOffMeshLink: 1
   m_AutoBraking: 1
   m_AutoRepath: 1
@@ -1758,6 +1540,84 @@ NavMeshAgent:
   m_BaseOffset: 0
   m_WalkableMask: 4294967295
   m_ObstacleAvoidanceType: 4
+--- !u!114 &2294373819791865277
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7970778191977250164}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: acdaf722ac9749849897cde4f93634fe, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyTargetSensor
+  detectionRange: 50
+  loseTargetRange: 30
+  eyeHeight: 1.6
+  senseInterval: 0.15
+  useVisionCone: 1
+  visionAngle: 110
+--- !u!114 &3704230223775957390
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7970778191977250164}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dbd5bc36a6e42c34fa9b3bf412a29de8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyNavMover
+  repathInterval: 0.2
+  destinationThreshold: 0.5
+  sampleRadius: 2
+--- !u!114 &1914825531948018221
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7970778191977250164}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 47898994677c7f640b8521951a0e36c3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyRangedAttack
+  firePoints:
+  - {fileID: 1636860712242782183}
+  - {fileID: 1083784036295114054}
+  projectilePrefab: {fileID: 1788540390887508892, guid: 813b087e44860dd40842bc726684752e, type: 3}
+  preferredMinDistance: 6
+  preferredMaxDistance: 12
+  attackCooldown: 1.5
+  projectileSpeed: 18
+  damage: 8
+--- !u!114 &3669644613202193255
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7970778191977250164}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 41f46db414a1a5342b591cbd55ebbc10, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyAI
+  fallbackAttackRange: 2
+  stateCheckInterval: 0.1
+  returnThreshold: 0.5
+  enableRandomPatrol: 1
+  patrolRadius: 6
+  patrolMinWaitTime: 1
+  patrolMaxWaitTime: 3
+  chaseSpeed: 25
+  state: 0
+  lockStateFromInspector: 0
+  showPathLineRenderer: 1
+  pathLineWidth: 0.08
 --- !u!1 &8434614588089063268
 GameObject:
   m_ObjectHideFlags: 0
