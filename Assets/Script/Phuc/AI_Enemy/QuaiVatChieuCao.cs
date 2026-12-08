@@ -27,15 +27,15 @@ public class QuaiVatChieuCao : MonoBehaviour
     [SerializeField] private float banKinhKiemTraThan = 0.45f;
 
     [Header("2. Thong So Kiem Tra Bac Them (Step Up)")]
-    [SerializeField] private float chieuCaoBuocLenToiDa = 0.45f;
-    [SerializeField] private float khoangCachKiemTraPhiaTruoc = 0.65f;
-    [SerializeField] private float doSauMatBac = 0.55f;
-    [SerializeField] private float doDocToiDa = 50f;
-    [SerializeField] private float khoangCachKiemTraDatSauBac = 0.8f;
+    [SerializeField] private float chieuCaoBuocLenToiDa = 0.55f;
+    [SerializeField] private float khoangCachKiemTraPhiaTruoc = 0.75f;
+    [SerializeField] private float doSauMatBac = 0.45f;
+    [SerializeField] private float doDocToiDa = 55f;
+    [SerializeField] private float khoangCachKiemTraDatSauBac = 0.9f;
 
     [Header("3. Thong So Kiem Tra Xuong Cho Thap Hon (Step Down)")]
-    [SerializeField] private float nguongXuongThapToiThieu = 0.25f;
-    [SerializeField] private float chieuCaoXuongThapToiDa = 3.5f;
+    [SerializeField] private float nguongXuongThapToiThieu = 0.15f;
+    [SerializeField] private float chieuCaoXuongThapToiDa = 5.0f;
     [SerializeField] private float khoangCachKiemTraXuongThap = 0.7f;
 
     [Header("4. LayerMask & Diem Neo Tuy Chon")]
@@ -238,7 +238,7 @@ public class QuaiVatChieuCao : MonoBehaviour
         diemHeadGanNhat = head;
         diemStepCheckGanNhat = foot + dir * distCheck;
         diemStepTopGanNhat = diemStepCheckGanNhat;
-        diemMatDatSauBacGanNhat = diemStepCheckGanNhat;
+        diemMatDatSauBacGanNhat = diemStepTopGanNhat;
         coMatDatSauBacGanNhat = false;
         diemMatBacHopLe = foot;
 
@@ -278,7 +278,7 @@ public class QuaiVatChieuCao : MonoBehaviour
             RaycastHit h = HitBuffer[i];
             if (h.collider == null || LaColliderCuaChinhQuai(h.collider)) continue;
             float deltaY = h.point.y - foot.y;
-            if (deltaY > 0.03f && deltaY <= maxStep + 0.02f)
+            if (deltaY > 0.015f && deltaY <= maxStep + 0.03f)
             {
                 if (h.point.y > yMatBacTotNhat)
                 {

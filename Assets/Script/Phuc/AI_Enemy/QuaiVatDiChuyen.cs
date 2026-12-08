@@ -5,16 +5,16 @@ using UnityEngine.AI;
 public class QuaiVatDiChuyen : MonoBehaviour
 {
     [Header("1. Thiet Lap Vat Ly Di Chuyen")]
-    [SerializeField] private float tocDoXoay = 10f;
-    [SerializeField] private float doMuonVanToc = 0.08f;
+    [SerializeField] private float tocDoXoay = 12f;
+    [SerializeField] private float doMuonVanToc = 0.06f;
     [SerializeField] private HealthSystem heThongMau;
 
     [Header("2. Ho Tro Buoc Len Bac & Xuong Cho Thap (QuaiVatChieuCao)")]
     [SerializeField] private QuaiVatChieuCao boChieuCao;
-    [SerializeField] private float tocDoBuocBac = 7.5f;
+    [SerializeField] private float tocDoBuocBac = 9.0f;
     [Range(0.4f, 1f)]
-    [SerializeField] private float heSoTocDoTrenBac = 0.85f;
-    [SerializeField] private float tocDoXuongChoThap = 5.5f;
+    [SerializeField] private float heSoTocDoTrenBac = 0.9f;
+    [SerializeField] private float tocDoXuongChoThap = 7.5f;
 
     private Rigidbody khoiVatLy;
     private NavMeshAgent agent;
@@ -93,21 +93,26 @@ public class QuaiVatDiChuyen : MonoBehaviour
 
             if (boChieuCao != null && tocDoThucTe > 0.01f)
             {
-                if (Mathf.Abs(vanTocY) <= 3.5f && boChieuCao.KiemTraCoTheBuocLenBacThem(huongPhang, out Vector3 diemMatBac, out _))
+                if (Mathf.Abs(vanTocY) <= 4.5f && boChieuCao.KiemTraCoTheBuocLenBacThem(huongPhang, out Vector3 diemMatBac, out _))
                 {
                     float chenhCao = diemMatBac.y - boChieuCao.FootPoint.y;
-                    if (chenhCao > 0.02f && chenhCao <= boChieuCao.ChieuCaoBuocLenToiDa)
+                    if (chenhCao > 0.015f && chenhCao <= boChieuCao.ChieuCaoBuocLenToiDa)
                     {
-                        float vanTocNangCanThiet = Mathf.Clamp(chenhCao / Mathf.Max(0.04f, Time.fixedDeltaTime * 3.5f), 0.5f, tocDoBuocBac);
+                        float vanTocNangCanThiet = Mathf.Clamp(chenhCao / Mathf.Max(0.03f, Time.fixedDeltaTime * 2.5f), 0.75f, tocDoBuocBac);
                         vanTocY = Mathf.Max(vanTocY, vanTocNangCanThiet);
                         tocDoThucTe *= heSoTocDoTrenBac;
                     }
                 }
-                else if (dangChoPhepXuongThap && boChieuCao.KiemTraCoTheXuongChoThapHon(huongPhang, out _, out _))
+                else if (boChieuCao.KiemTraCoTheXuongChoThapHon(huongPhang, out Vector3 diemDatThap, out _))
                 {
-                    if (vanTocY > -tocDoXuongChoThap)
+                    float doSauBacXuong = boChieuCao.FootPoint.y - diemDatThap.y;
+                    if (dangChoPhepXuongThap || (doSauBacXuong > 0.05f && doSauBacXuong <= 0.75f))
                     {
-                        vanTocY = Mathf.MoveTowards(vanTocY, -tocDoXuongChoThap, tocDoXuongChoThap * 4f * Time.fixedDeltaTime);
+                        float vanTocHaCanThiet = -Mathf.Clamp(doSauBacXuong * 8f, 1.5f, tocDoXuongChoThap);
+                        if (vanTocY > vanTocHaCanThiet)
+                        {
+                            vanTocY = Mathf.MoveTowards(vanTocY, vanTocHaCanThiet, tocDoXuongChoThap * 6f * Time.fixedDeltaTime);
+                        }
                     }
                 }
             }

@@ -35,7 +35,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 180, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0, y: 1.45}
+  m_AnchoredPosition: {x: 0, y: 3}
   m_SizeDelta: {x: 160, y: 20}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &6044433449260448870
@@ -1142,19 +1142,11 @@ MonoBehaviour:
   agent: {fileID: 8435902485880420785, guid: 096355f66305ca94792b64b8ca3fcfee, type: 3}
   banKinhLayMauNavMesh: 3
   tagTuongVatCan: Wall
-  lopVatCanTruocMat:
-    serializedVersion: 2
-    m_Bits: 32768
-  khoangCachKiemTraVatCanTruocMat: 3
-  khoangCachGiuKhoangCachTuong: 3
   doCaoKiemTra: 0.8
   nguongToiDich: 0.6
-  banKinhNeQuaiKhac: 1.65
-  lucNeQuaiKhac: 1.35
   tanSuatCapNhatDich: 0.12
   nguongDichChuyenTinhLai: 1.2
-  thoiGianKetDeDoiHuong: 0.85
-  nguongQuangDuongToiThieuKhongKet: 0.14
+  nguongChenhLechDoCaoLayMau: 2.2
   uuTienNupSauTuong: 1
   banKinhTimViTriNup: 10
   soHuongQuetViTriNup: 14
@@ -1168,9 +1160,6 @@ MonoBehaviour:
   doSauVucToiDa: 50
   nguongChenhCaoTangThap: 1.6
   batDebugDuongDi: 1
-  hienThiDuongDiBangLineRenderer: 1
-  doRongDuongLine: 0.08
-  doCaoVeDuong: 0.35
   cheDoHienThiGizmos: 0
   heThongMauCuaQuai: {fileID: 0}
   boChieuCao: {fileID: 0}
@@ -1191,21 +1180,24 @@ MonoBehaviour:
     m_Bits: 1024
   locTheoThe: 1
   theNguoiChoi: Player
-  tamPhatHien: 30
-  khoangCachMatDau: 30
+  tamPhatHien: 40
+  khoangCachMatDau: 40
   thoiGianChoMatDau: 1.5
   chuKyQuet: 0.2
   doCaoTamQuet: 1
-  targetDetectionRange: 30
+  targetDetectionRange: 40
   targetLostTime: 2
   lastKnownPositionMemory: 1
   thoiGianGiuViTriGhiNho: 3
   doCaoTheoDoiMucTieu: 1.1
   hoTroTheoDoiBayNhayVaTocDoCao: 1
+  gocNhinCanhQuatNgang: 110
+  locMucTieuTheoCanhQuatNgang: 0
   gocNhinTren: 70
   gocNhinDuoi: 70
   gioiHanGocNhinTrenDuoi: 1
   hienThiVungQuetTrongScene: 1
+  hienThiCanhQuatVision: 1
   heThongMauCuaQuai: {fileID: 0}
   boTimDuong: {fileID: 0}
 --- !u!114 &4903729460556091767
@@ -1275,10 +1267,10 @@ NavMeshAgent:
   m_AgentTypeID: 0
   m_Radius: 0.5
   m_Speed: 3.5
-  m_Acceleration: 8
+  m_Acceleration: 12
   avoidancePriority: 50
-  m_AngularSpeed: 120
-  m_StoppingDistance: 0
+  m_AngularSpeed: 320
+  m_StoppingDistance: 0.5
   m_AutoTraverseOffMeshLink: 1
   m_AutoBraking: 1
   m_AutoRepath: 1
