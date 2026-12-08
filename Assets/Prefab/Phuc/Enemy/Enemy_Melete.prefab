@@ -1125,7 +1125,8 @@ MonoBehaviour:
   heThongMau: {fileID: 0}
   boChieuCao: {fileID: 0}
   tocDoBuocBac: 7.5
-  heSoTocDoTrenBac: 0.85
+  lucDayNheLenCauThang: 20
+  heSoTocDoTrenBac: 1
   tocDoXuongChoThap: 5.5
 --- !u!114 &4823586836198591317
 MonoBehaviour:
@@ -1144,6 +1145,7 @@ MonoBehaviour:
   tagTuongVatCan: Wall
   doCaoKiemTra: 0.8
   nguongToiDich: 0.6
+  khoangCachGiuTuong: 0.65
   tanSuatCapNhatDich: 0.12
   nguongDichChuyenTinhLai: 1.2
   nguongChenhLechDoCaoLayMau: 2.2

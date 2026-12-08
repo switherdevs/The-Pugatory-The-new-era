@@ -24,7 +24,7 @@ public class QuaiVatTimDuong : MonoBehaviour
 
     [Header("1. NavMeshAgent & Vat Can")]
     [SerializeField] private NavMeshAgent agent;
-    [SerializeField] private float banKinhLayMauNavMesh = 3.5f;
+    [SerializeField] private float banKinhLayMauNavMesh = 2.0f;
     [TagDropdown]
     [SerializeField] private string tagTuongVatCan = "Wall";
     [SerializeField] private float doCaoKiemTra = 0.9f;
@@ -34,11 +34,11 @@ public class QuaiVatTimDuong : MonoBehaviour
     [Header("2. Cap Nhat Dich & Map Rong")]
     [SerializeField] private float tanSuatCapNhatDich = 0.15f;
     [SerializeField] private float nguongDichChuyenTinhLai = 1.0f;
-    [SerializeField] private float nguongChenhLechDoCaoLayMau = 5.0f;
+    [SerializeField] private float nguongChenhLechDoCaoLayMau = 3.5f;
 
     [Header("3. Tim Vi Tri Ban (Cho Quai Tam Xa)")]
     [SerializeField] private bool uuTienNupSauTuong = true;
-    [SerializeField] private float banKinhTimViTriNup = 11f;
+    [SerializeField] private float banKinhTimViTriNup = 9f;
     [SerializeField] private int soHuongQuetViTriNup = 16;
     [SerializeField] private float thoiGianChoDoiViTriNup = 2.0f;
 
@@ -61,6 +61,7 @@ public class QuaiVatTimDuong : MonoBehaviour
     private static readonly RaycastHit[] RaycastBanTrungBuffer = new RaycastHit[16];
 
     private Collider[] cacColliderCuaQuai;
+    private NavMeshPath duongTamKiemTra;
     private Vector3 dichDaDat = Vector3.zero;
     private bool coDichDaDat = false;
     private float thoiDiemCapNhatTiepTheo = 0f;
@@ -88,25 +89,27 @@ public class QuaiVatTimDuong : MonoBehaviour
             if (agent == null || !agent.enabled || !agent.isOnNavMesh) return Vector3.zero;
             if (agent.pathStatus == NavMeshPathStatus.PathInvalid) return Vector3.zero;
 
-            if (agent.pathStatus == NavMeshPathStatus.PathPartial && agent.hasPath && agent.path.corners.Length > 0)
+            if (agent.hasPath && agent.path.corners.Length > 1)
             {
-                Vector3 nutCuoi = agent.path.corners[agent.path.corners.Length - 1];
-                Vector3 huongNutCuoi = nutCuoi - transform.position;
-                huongNutCuoi.y = 0f;
-                if (huongNutCuoi.sqrMagnitude > 0.04f)
+                Vector3[] corners = agent.path.corners;
+                for (int i = 1; i < corners.Length; i++)
                 {
-                    return huongNutCuoi.normalized;
+                    Vector3 huongNut = corners[i] - transform.position;
+                    huongNut.y = 0f;
+                    if (huongNut.sqrMagnitude > 0.09f)
+                    {
+                        return huongNut.normalized;
+                    }
                 }
-                return Vector3.zero;
             }
-
-            Vector3 v = agent.desiredVelocity;
-            v.y = 0f;
-            if (v.sqrMagnitude > 0.001f) return v.normalized;
 
             Vector3 toTarget = agent.steeringTarget - transform.position;
             toTarget.y = 0f;
-            return toTarget.sqrMagnitude > 0.001f ? toTarget.normalized : Vector3.zero;
+            if (toTarget.sqrMagnitude > 0.0025f) return toTarget.normalized;
+
+            Vector3 v = agent.desiredVelocity;
+            v.y = 0f;
+            return v.sqrMagnitude > 0.001f ? v.normalized : Vector3.zero;
         }
     }
 
@@ -121,6 +124,7 @@ public class QuaiVatTimDuong : MonoBehaviour
             {
                 if (!agent.hasPath || agent.path.corners.Length == 0) return true;
                 Vector3 nutCuoi = agent.path.corners[agent.path.corners.Length - 1];
+                if (nutCuoi.y > transform.position.y + 0.25f) return false;
                 Vector3 lech = nutCuoi - transform.position;
                 lech.y = 0f;
                 return lech.sqrMagnitude <= Mathf.Max(0.35f, nguongToiDich) * Mathf.Max(0.35f, nguongToiDich);
@@ -134,6 +138,7 @@ public class QuaiVatTimDuong : MonoBehaviour
     private void DamBaoAgent()
     {
         if (agent == null) agent = GetComponent<NavMeshAgent>();
+        if (duongTamKiemTra == null) duongTamKiemTra = new NavMeshPath();
         if (agent != null)
         {
             agent.stoppingDistance = Mathf.Max(0.1f, nguongToiDich);
@@ -142,27 +147,61 @@ public class QuaiVatTimDuong : MonoBehaviour
         }
     }
 
+    private bool CoDuongDiCungVungNavMesh(Vector3 diemDich)
+    {
+        if (agent == null || !agent.enabled || !agent.isOnNavMesh) return false;
+        if (duongTamKiemTra == null) duongTamKiemTra = new NavMeshPath();
+
+        if (!NavMesh.CalculatePath(transform.position, diemDich, agent.areaMask, duongTamKiemTra))
+        {
+            return false;
+        }
+
+        if (duongTamKiemTra.status == NavMeshPathStatus.PathInvalid)
+        {
+            return false;
+        }
+
+        if (duongTamKiemTra.corners != null && duongTamKiemTra.corners.Length > 0)
+        {
+            Vector3 nutCuoi = duongTamKiemTra.corners[duongTamKiemTra.corners.Length - 1];
+            float chenhYSoVoiQuai = Mathf.Abs(nutCuoi.y - transform.position.y);
+            float chenhYSoVoiDich = Mathf.Abs(nutCuoi.y - diemDich.y);
+            float nguongGioiHan = Mathf.Max(nguongChenhLechDoCaoLayMau, 4.0f);
+            if (chenhYSoVoiDich > nguongGioiHan && chenhYSoVoiQuai > nguongGioiHan)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     public void DongBoViTriVoiTheThuc()
     {
         if (agent == null || !agent.enabled) return;
 
         bool biKeoHoacDichChuyenManh = daKhoiTaoViTriDongBo &&
-            Vector3.Distance(viTriDongBoTruocDo, transform.position) > Mathf.Max(1.2f, banKinhLayMauNavMesh * 0.6f);
+            Vector3.Distance(viTriDongBoTruocDo, transform.position) > Mathf.Max(2.5f, banKinhLayMauNavMesh);
 
         if (!agent.isOnNavMesh || biKeoHoacDichChuyenManh)
         {
-            float rGan = Mathf.Max(1.5f, banKinhLayMauNavMesh);
+            float rGan = Mathf.Clamp(Mathf.Max(0.65f, banKinhLayMauNavMesh * 0.45f), 0.65f, 1.25f);
             if (NavMesh.SamplePosition(transform.position, out NavMeshHit hit, rGan, agent.areaMask))
             {
-                agent.Warp(hit.position);
-                if (biKeoHoacDichChuyenManh)
+                if (Mathf.Abs(hit.position.y - transform.position.y) <= Mathf.Max(2.0f, nguongChenhLechDoCaoLayMau * 0.75f))
                 {
-                    coDichDaDat = false;
-                    thoiDiemCapNhatTiepTheo = 0f;
+                    agent.Warp(hit.position);
+                    if (biKeoHoacDichChuyenManh)
+                    {
+                        coDichDaDat = false;
+                        coViTriNupHopLe = false;
+                        thoiDiemCapNhatTiepTheo = 0f;
+                    }
+                    viTriDongBoTruocDo = transform.position;
+                    daKhoiTaoViTriDongBo = true;
+                    return;
                 }
-                viTriDongBoTruocDo = transform.position;
-                daKhoiTaoViTriDongBo = true;
-                return;
             }
         }
 
@@ -385,7 +424,9 @@ public class QuaiVatTimDuong : MonoBehaviour
             return true;
         }
 
-        float banKinhQuet = Mathf.Clamp(Mathf.Max(tamBanToiDa * 0.85f, banKinhTimViTriNup), 4.0f, 18.0f);
+        float banKinhQuet = Mathf.Clamp(Mathf.Min(tamBanToiDa * 0.55f, banKinhTimViTriNup), 2.0f, 6.5f);
+        float banKinhSampleAnToan = Mathf.Clamp(Mathf.Max(0.5f, banKinhLayMauNavMesh * 0.45f), 0.5f, 1.0f);
+        float nguongChenhYAnToan = Mathf.Clamp(nguongChenhLechDoCaoLayMau * 0.65f, 1.2f, 2.5f);
         float diemTotNhat = float.MinValue;
         Vector3 ungVienTotNhat = Vector3.zero;
         bool timThay = false;
@@ -396,9 +437,11 @@ public class QuaiVatTimDuong : MonoBehaviour
         {
             float gocRad = (gocLechQuetRieng + i * (360f / soVong) * chieuQuetUuTien) * Mathf.Deg2Rad;
             float r = banKinhQuet * (0.25f + 0.75f * ((i % 4) / 3f));
-            Vector3 ungVien = transform.position + new Vector3(Mathf.Cos(gocRad) * r, mucTieu.position.y - transform.position.y, Mathf.Sin(gocRad) * r);
+            Vector3 ungVien = transform.position + new Vector3(Mathf.Cos(gocRad) * r, 0f, Mathf.Sin(gocRad) * r);
 
-            if (!NavMesh.SamplePosition(ungVien, out NavMeshHit hit, Mathf.Max(0.75f, banKinhLayMauNavMesh), mask)) continue;
+            if (!NavMesh.SamplePosition(ungVien, out NavMeshHit hit, banKinhSampleAnToan, mask)) continue;
+            if (Mathf.Abs(hit.position.y - transform.position.y) > nguongChenhYAnToan) continue;
+            if (!CoDuongDiCungVungNavMesh(hit.position)) continue;
 
             float kcMucTieu = Vector3.Distance(
                 new Vector3(hit.position.x, 0f, hit.position.z),
@@ -714,10 +757,12 @@ public class QuaiVatTimDuong : MonoBehaviour
         agent.speed = Mathf.Max(0.1f, tocDo);
 
         bool mucTieuCaoHon = viTriDich.y > transform.position.y + 0.5f;
-        bool dichThayDoi = !coDichDaDat || Vector3.Distance(dichDaDat, viTriDich) > Mathf.Max(0.2f, nguongDichChuyenTinhLai);
+        float nguongTinhLai = mucTieuCaoHon ? Mathf.Min(nguongDichChuyenTinhLai, 0.45f) : Mathf.Max(0.2f, nguongDichChuyenTinhLai);
+        float nhipCapNhat = mucTieuCaoHon ? Mathf.Min(tanSuatCapNhatDich, 0.08f) : Mathf.Max(0.05f, tanSuatCapNhatDich);
+        bool dichThayDoi = !coDichDaDat || Vector3.Distance(dichDaDat, viTriDich) > nguongTinhLai;
         if (Time.time >= thoiDiemCapNhatTiepTheo || dichThayDoi)
         {
-            thoiDiemCapNhatTiepTheo = Time.time + Mathf.Max(0.05f, tanSuatCapNhatDich);
+            thoiDiemCapNhatTiepTheo = Time.time + nhipCapNhat;
             Vector3 diemNav = ChuanHoaDichTheoMatDat(viTriDich, mucTieuCaoHon);
             dichDaDat = diemNav;
             coDichDaDat = true;
@@ -758,8 +803,8 @@ public class QuaiVatTimDuong : MonoBehaviour
     public Vector3 ChuanHoaDichTheoMatDat(Vector3 viTriMucTieu, bool mucTieuTrenKhong = false)
     {
         int mask = agent != null ? agent.areaMask : NavMesh.AllAreas;
-        float banKinhMau = Mathf.Max(1.0f, banKinhLayMauNavMesh);
-        float nguongY = mucTieuTrenKhong ? Mathf.Max(nguongChenhLechDoCaoLayMau, 8.0f) : nguongChenhLechDoCaoLayMau;
+        float banKinhMau = Mathf.Clamp(Mathf.Max(0.55f, banKinhLayMauNavMesh * 0.6f), 0.55f, 1.5f);
+        float nguongY = Mathf.Clamp(nguongChenhLechDoCaoLayMau * 0.7f, 1.2f, 2.8f);
 
         if (NavMesh.SamplePosition(viTriMucTieu, out NavMeshHit hit, banKinhMau, mask))
         {
@@ -772,7 +817,7 @@ public class QuaiVatTimDuong : MonoBehaviour
 
         Vector3 diemQuetDat = viTriMucTieu + Vector3.up * 0.5f;
         int maskDat = LayMaskMatDatHopLe();
-        int soHit = Physics.RaycastNonAlloc(diemQuetDat, Vector3.down, RaycastVucBuffer, 25f, maskDat, QueryTriggerInteraction.Ignore);
+        int soHit = Physics.RaycastNonAlloc(diemQuetDat, Vector3.down, RaycastVucBuffer, 12f, maskDat, QueryTriggerInteraction.Ignore);
         float yDat = float.MinValue;
         bool coDat = false;
 
@@ -780,7 +825,7 @@ public class QuaiVatTimDuong : MonoBehaviour
         {
             RaycastHit h = RaycastVucBuffer[i];
             if (h.collider == null || h.collider.isTrigger || LaColliderCuaChinhQuai(h.collider)) continue;
-            if (h.point.y > yDat)
+            if (Mathf.Abs(h.point.y - viTriMucTieu.y) <= nguongY && h.point.y > yDat)
             {
                 yDat = h.point.y;
                 coDat = true;
@@ -790,13 +835,15 @@ public class QuaiVatTimDuong : MonoBehaviour
         if (coDat)
         {
             Vector3 diemTrenDat = new Vector3(viTriMucTieu.x, yDat + 0.1f, viTriMucTieu.z);
-            if (NavMesh.SamplePosition(diemTrenDat, out NavMeshHit hitDat, banKinhMau * 1.5f, mask))
+            if (NavMesh.SamplePosition(diemTrenDat, out NavMeshHit hitDat, banKinhMau, mask) &&
+                Mathf.Abs(hitDat.position.y - yDat) <= 1.2f)
             {
                 return hitDat.position;
             }
         }
 
-        if (NavMesh.SamplePosition(viTriMucTieu, out NavMeshHit hitRong, banKinhMau * 2.5f, mask))
+        if (NavMesh.SamplePosition(viTriMucTieu, out NavMeshHit hitRong, banKinhMau * 1.15f, mask) &&
+            Mathf.Abs(hitRong.position.y - viTriMucTieu.y) <= nguongY)
         {
             return hitRong.position;
         }

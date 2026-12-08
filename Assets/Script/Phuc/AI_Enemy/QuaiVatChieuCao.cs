@@ -215,6 +215,40 @@ public class QuaiVatChieuCao : MonoBehaviour
         return false;
     }
 
+    private bool ThuTimMatBacTaiDiem(Vector3 diemKiemTra, float mocChanY, float caoKiemTraBac, float maxStep, int maskKiemTraBac, out float yMatBac, out Vector3 normalMatBac)
+    {
+        yMatBac = float.MinValue;
+        normalMatBac = Vector3.up;
+        bool timThay = false;
+
+        int soHit = Physics.RaycastNonAlloc(
+            new Vector3(diemKiemTra.x, mocChanY + caoKiemTraBac, diemKiemTra.z),
+            Vector3.down,
+            HitBuffer,
+            caoKiemTraBac + 0.25f,
+            maskKiemTraBac,
+            QueryTriggerInteraction.Ignore
+        );
+
+        for (int i = 0; i < soHit; i++)
+        {
+            RaycastHit h = HitBuffer[i];
+            if (h.collider == null || LaColliderCuaChinhQuai(h.collider)) continue;
+            float deltaY = h.point.y - mocChanY;
+            if (deltaY > 0.015f && deltaY <= maxStep + 0.03f)
+            {
+                if (h.point.y > yMatBac)
+                {
+                    yMatBac = h.point.y;
+                    normalMatBac = h.normal;
+                    timThay = true;
+                }
+            }
+        }
+
+        return timThay;
+    }
+
     public bool KiemTraCoTheBuocLenBacThem(Vector3 huongNgang, out Vector3 diemMatBacHopLe, out LoaiBacThem loaiKetQua)
     {
         Vector3 dir = new Vector3(huongNgang.x, 0f, huongNgang.z);
@@ -233,6 +267,7 @@ public class QuaiVatChieuCao : MonoBehaviour
         float banKinhThan = LayBanKinhThanThucTe();
         float maxStep = Mathf.Max(0.05f, chieuCaoBuocLenToiDa);
         float distCheck = Mathf.Max(0.2f, khoangCachKiemTraPhiaTruoc);
+        float distGan = Mathf.Clamp(banKinhThan + 0.22f, 0.25f, distCheck);
 
         diemFootGanNhat = foot;
         diemHeadGanNhat = head;
@@ -260,31 +295,34 @@ public class QuaiVatChieuCao : MonoBehaviour
             );
         }
 
-        int soHitBac = Physics.RaycastNonAlloc(
-            new Vector3(diemStepCheckGanNhat.x, foot.y + caoKiemTraBac, diemStepCheckGanNhat.z),
-            Vector3.down,
-            HitBuffer,
-            caoKiemTraBac + 0.25f,
-            maskKiemTraBac,
-            QueryTriggerInteraction.Ignore
-        );
+        Vector3 trucNgang = Vector3.Cross(Vector3.up, dir).normalized;
+        float offsetNgang = Mathf.Max(0.12f, banKinhThan * 0.55f);
+
+        Vector3[] cacDiemKiemTra =
+        {
+            foot + dir * distGan,
+            foot + dir * distGan - trucNgang * offsetNgang,
+            foot + dir * distGan + trucNgang * offsetNgang,
+            foot + dir * distCheck,
+            foot + dir * distCheck - trucNgang * offsetNgang,
+            foot + dir * distCheck + trucNgang * offsetNgang
+        };
 
         bool timThayMatBac = false;
         float yMatBacTotNhat = float.MinValue;
         Vector3 normalMatBacTotNhat = Vector3.up;
+        Vector3 diemDiemBacTotNhat = diemStepCheckGanNhat;
 
-        for (int i = 0; i < soHitBac; i++)
+        for (int i = 0; i < cacDiemKiemTra.Length; i++)
         {
-            RaycastHit h = HitBuffer[i];
-            if (h.collider == null || LaColliderCuaChinhQuai(h.collider)) continue;
-            float deltaY = h.point.y - foot.y;
-            if (deltaY > 0.015f && deltaY <= maxStep + 0.03f)
+            if (ThuTimMatBacTaiDiem(cacDiemKiemTra[i], foot.y, caoKiemTraBac, maxStep, maskKiemTraBac, out float yBac, out Vector3 nBac))
             {
-                if (h.point.y > yMatBacTotNhat)
+                if (!timThayMatBac || yBac > yMatBacTotNhat)
                 {
-                    yMatBacTotNhat = h.point.y;
-                    normalMatBacTotNhat = h.normal;
                     timThayMatBac = true;
+                    yMatBacTotNhat = yBac;
+                    normalMatBacTotNhat = nBac;
+                    diemDiemBacTotNhat = cacDiemKiemTra[i];
                 }
             }
         }
@@ -297,7 +335,7 @@ public class QuaiVatChieuCao : MonoBehaviour
         }
 
         float doCaoBac = yMatBacTotNhat - foot.y;
-        diemStepTopGanNhat = new Vector3(diemStepCheckGanNhat.x, yMatBacTotNhat, diemStepCheckGanNhat.z);
+        diemStepTopGanNhat = new Vector3(diemDiemBacTotNhat.x, yMatBacTotNhat, diemDiemBacTotNhat.z);
         diemMatBacHopLe = diemStepTopGanNhat;
 
         if (doCaoBac > maxStep)

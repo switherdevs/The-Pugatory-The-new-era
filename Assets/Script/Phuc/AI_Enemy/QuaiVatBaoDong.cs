@@ -160,6 +160,8 @@ public class QuaiVatBaoDong : MonoBehaviour
         if (heThongMau != null && heThongMau.DaChet) return;
 
         Vector3 diemHopLe = boTimDuong != null ? boTimDuong.ChuanHoaDichTheoMatDat(diemDich, false) : diemDich;
+        if (Mathf.Abs(diemHopLe.y - transform.position.y) > 3.5f) return;
+
         nhiemVuHienTai = nhiemVu;
         thoiDiemHetHanNhiemVu = Time.time + Mathf.Max(0.5f, thoiGianDuyTriBaoDong);
 
@@ -193,6 +195,7 @@ public class QuaiVatBaoDong : MonoBehaviour
             QuaiVatBaoDong quaiKhac = tatCaQuaiBaoDong[i];
             if (!LaQuaiHopLeDeNhanBaoDong(quaiKhac)) continue;
             if (quaiDaDuocPhanCongTrongDot.Contains(quaiKhac)) continue;
+            if (Mathf.Abs(quaiKhac.transform.position.y - tamBaoDong.y) > 3.5f) continue;
 
             float kc = Vector3.Distance(tamBaoDong, quaiKhac.transform.position);
             if (kc <= banKinhBaoDong)
@@ -226,7 +229,7 @@ public class QuaiVatBaoDong : MonoBehaviour
             quaiDaDuocPhanCongTrongDot.Add(quaiTimKiem);
 
             float gocRad = (Random.Range(0f, 360f) + chiSoTimKiem * 67f) * Mathf.Deg2Rad;
-            float banKinhPhanBo = Random.Range(banKinhTimKiemNhom2 * 0.45f, banKinhTimKiemNhom2);
+            float banKinhPhanBo = Random.Range(banKinhTimKiemNhom2 * 0.35f, Mathf.Min(banKinhTimKiemNhom2, 4.5f));
             Vector3 diemTim = tamBaoDong + new Vector3(Mathf.Cos(gocRad) * banKinhPhanBo, 0f, Mathf.Sin(gocRad) * banKinhPhanBo);
             chiSoTimKiem++;
 
@@ -251,13 +254,14 @@ public class QuaiVatBaoDong : MonoBehaviour
             QuaiVatBaoDong quaiKhac = tatCaQuaiBaoDong[i];
             if (!LaQuaiHopLeDeNhanBaoDong(quaiKhac)) continue;
             if (quaiDaDuocPhanCongTrongDot.Contains(quaiKhac)) continue;
+            if (Mathf.Abs(quaiKhac.transform.position.y - tamBaoDong.y) > 3.5f) continue;
 
             float kc = Vector3.Distance(tamBaoDong, quaiKhac.transform.position);
             if (kc > banKinhBaoDong) continue;
 
             quaiDaDuocPhanCongTrongDot.Add(quaiKhac);
             float gocRad = (Random.Range(0f, 360f) + chiSo * 73f) * Mathf.Deg2Rad;
-            float banKinhPhanBo = Random.Range(1.5f, Mathf.Max(2.0f, banKinhTimKiemNhom2 * 0.75f));
+            float banKinhPhanBo = Random.Range(1.2f, Mathf.Clamp(banKinhTimKiemNhom2 * 0.65f, 1.5f, 4.0f));
             Vector3 diemNghiVanPhanBo = viTriNghiVan + new Vector3(Mathf.Cos(gocRad) * banKinhPhanBo, 0f, Mathf.Sin(gocRad) * banKinhPhanBo);
             chiSo++;
 

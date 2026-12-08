@@ -272,7 +272,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &3973041900057949136
 RectTransform:
   m_ObjectHideFlags: 0
@@ -339,9 +339,9 @@ MonoBehaviour:
   m_HandleRect: {fileID: 0}
   m_Direction: 0
   m_MinValue: 0
-  m_MaxValue: 1
+  m_MaxValue: 100
   m_WholeNumbers: 0
-  m_Value: 0
+  m_Value: 100
   m_OnValueChanged:
     m_PersistentCalls:
       m_Calls: []
@@ -1244,7 +1244,7 @@ Transform:
   m_GameObject: {fileID: 7970778191977250164}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 9.324752, y: 6.143527, z: -145.97311}
+  m_LocalPosition: {x: -25.111435, y: 6.143527, z: -163.48723}
   m_LocalScale: {x: 1, y: 1.2, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -1538,7 +1538,8 @@ MonoBehaviour:
   heThongMau: {fileID: 0}
   boChieuCao: {fileID: 0}
   tocDoBuocBac: 7.5
-  heSoTocDoTrenBac: 0.85
+  lucDayNheLenCauThang: 20
+  heSoTocDoTrenBac: 1
   tocDoXuongChoThap: 5.5
 --- !u!114 &2367610461043714058
 MonoBehaviour:

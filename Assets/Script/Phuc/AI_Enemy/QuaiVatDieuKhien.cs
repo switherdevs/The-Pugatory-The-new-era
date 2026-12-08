@@ -160,7 +160,7 @@ public class QuaiVatDieuKhien : MonoBehaviour
         }
 
         float delta = Vector3.Distance(viTriFrameTruoc, transform.position);
-        if (delta > 1.25f)
+        if (delta > 2.5f)
         {
             boTimDuong?.DongBoViTriVoiTheThuc();
             huongBeTuongTuanTra = Vector3.zero;
@@ -277,7 +277,8 @@ public class QuaiVatDieuKhien : MonoBehaviour
 
             if (boTimDuong.Agent.isOnNavMesh)
             {
-                if (boTimDuong.DuongDiBiChanHoacKhongHopLe)
+                bool dangHuongLenCao = diemDich.y > transform.position.y + 0.35f;
+                if (boTimDuong.DuongDiBiChanHoacKhongHopLe && !dangHuongLenCao)
                 {
                     if (cheDoTuanTraTranhTuong)
                     {
@@ -300,6 +301,13 @@ public class QuaiVatDieuKhien : MonoBehaviour
                 }
 
                 Vector3 huongAgent = boTimDuong.HuongDiHienTai;
+                if (huongAgent.sqrMagnitude <= 0.001f && dangHuongLenCao)
+                {
+                    Vector3 fallbackLenCao = diemDich - transform.position;
+                    fallbackLenCao.y = 0f;
+                    if (fallbackLenCao.sqrMagnitude > 0.01f) huongAgent = fallbackLenCao.normalized;
+                }
+
                 if (huongAgent.sqrMagnitude > 0.001f)
                 {
                     if (cheDoTuanTraTranhTuong)
@@ -490,8 +498,19 @@ public class QuaiVatDieuKhien : MonoBehaviour
         {
             if (boTimDuong.CoTheBanTrungMucTieu(mucTieu, boTanCong, transform.position))
             {
-                boTimDuong.DungAgent();
-                boDiChuyen?.DungDiChuyen();
+                int dieuHuongKhoangCach = boTanCong.TinhDieuHuongKhoangCachTamXa(mucTieu, out Vector3 diemMucTieuKhoangCach);
+                if (dieuHuongKhoangCach != 0)
+                {
+                    bool mucTieuCaoHonKhoangCach = diemMucTieuKhoangCach.y > transform.position.y + 0.5f || boPhatHien.MucTieuDangTrenKhong;
+                    Vector3 dichKhoangCach = boTimDuong.ChuanHoaDichTheoMatDat(diemMucTieuKhoangCach, mucTieuCaoHonKhoangCach);
+                    ApDungLenhDiChuyenDuyNhat(dichKhoangCach, tocDoTruyDuoi, cheDoTuanTraTranhTuong: false);
+                }
+                else
+                {
+                    boTimDuong.DungAgent();
+                    boDiChuyen?.DungDiChuyen();
+                }
+
                 boDiChuyen?.XoayVeHuong(mucTieu.position);
                 boTanCong.ThuTanCong(mucTieu, boTimDuong);
                 return;
