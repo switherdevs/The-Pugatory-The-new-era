@@ -27,15 +27,50 @@ public class EnemyTargetSensor : MonoBehaviour
     [Range(10f, 360f)]
     [SerializeField] private float visionAngle = 110f;
 
+    [Header("Vertical Vision (Up / Down)")]
+    [Tooltip("Bat de quai co goc nhin tren duoi (nhin len cao hoac xuong thap), giup thay Player o tang khac / cau thang / doc.")]
+    [SerializeField] private bool useVerticalVisionCone = true;
+    [Tooltip("Tong goc nhin theo chieu tren duoi (do). Vi du 150 = +/-75 do so voi phuong ngang.")]
+    [Range(10f, 360f)]
+    [SerializeField] private float verticalVisionAngle = 150f;
+
+    [Header("Head Look")]
+    [Tooltip("Transform phan dau cua quai. De trong se tu dong tim child co ten chua 'Head'.")]
+    [SerializeField] private Transform head;
+    [SerializeField] private bool rotateHeadWhenTargetFound = true;
+    [SerializeField] private float headTurnSpeed = 10f;
+    [Range(0f, 90f)]
+    [SerializeField] private float maxHeadUpAngle = 65f;
+    [Range(0f, 90f)]
+    [SerializeField] private float maxHeadDownAngle = 65f;
+    [Range(0f, 180f)]
+    [SerializeField] private float maxHeadYawAngle = 85f;
+
+    [Header("Gizmos")]
+    [Tooltip("Bat/tat hien thi Gizmos cua Sensor trong Scene.")]
+    [SerializeField] private bool showGizmos = true;
+    [Tooltip("Bat de hien thi Gizmos ngay ca khi khong chon quai (huu ich khi canh nhieu quai cung luc).")]
+    [SerializeField] private bool showGizmosAlways = false;
+
     private static Transform s_cachedPlayer;
 
     private Transform player;
     private LayerMask obstacleMask;
     private float nextSenseTime;
+    private Quaternion headInitialLocalRot = Quaternion.identity;
+    private bool hasHeadInitialLocalRot;
 
     public Transform CurrentTarget { get; private set; }
     public bool HasLineOfSight { get; private set; }
     public float DistanceToPlayer { get; private set; } = float.MaxValue;
+
+    /// <summary>
+    /// World position where the player was last confirmed (set the instant CurrentTarget
+    /// is cleared). EnemyAI uses this to walk to the last known spot instead of abandoning
+    /// the chase immediately when the sensor drops the target.
+    /// </summary>
+    public Vector3 LastKnownPosition { get; private set; }
+    public bool HasLastKnownPosition { get; private set; }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStaticCache()
@@ -47,10 +82,34 @@ public class EnemyTargetSensor : MonoBehaviour
 
     private void Awake()
     {
+        AutoAssignHead();
         CachePlayer();
         BuildObstacleMask();
         // Stagger raycast timing across many enemies so they don't all sense on the same frame.
         nextSenseTime = Time.time + Random.Range(0f, senseInterval);
+    }
+
+    private void AutoAssignHead()
+    {
+        if (head == null)
+        {
+            Transform[] children = GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < children.Length; i++)
+            {
+                if (children[i] != null && children[i] != transform &&
+                    children[i].name.ToLowerInvariant().Contains("head"))
+                {
+                    head = children[i];
+                    break;
+                }
+            }
+        }
+
+        if (head != null && !hasHeadInitialLocalRot)
+        {
+            headInitialLocalRot = head.localRotation;
+            hasHeadInitialLocalRot = true;
+        }
     }
 
     private void CachePlayer()
@@ -77,13 +136,18 @@ public class EnemyTargetSensor : MonoBehaviour
 
     private void Update()
     {
+        if (head == null)
+        {
+            AutoAssignHead();
+        }
+
         if (player == null)
         {
             CachePlayer();
             if (player == null)
             {
-                CurrentTarget = null;
-                HasLineOfSight = false;
+                ClearTarget();
+                UpdateHeadLook();
                 return;
             }
             BuildObstacleMask();
@@ -93,7 +157,7 @@ public class EnemyTargetSensor : MonoBehaviour
 
         if (CurrentTarget == null)
         {
-            if (DistanceToPlayer <= detectionRange && IsWithinVisionCone() && TryCheckLineOfSight())
+            if (DistanceToPlayer <= detectionRange && IsWithinVisionCone() && IsWithinVerticalVisionCone() && TryCheckLineOfSight())
             {
                 CurrentTarget = player;
             }
@@ -102,14 +166,91 @@ public class EnemyTargetSensor : MonoBehaviour
         {
             if (DistanceToPlayer > loseTargetRange)
             {
-                CurrentTarget = null;
-                HasLineOfSight = false;
+                ClearTarget();
             }
             else
             {
                 TryCheckLineOfSight();
             }
         }
+
+        UpdateHeadLook();
+    }
+
+    private void UpdateHeadLook()
+    {
+        if (!rotateHeadWhenTargetFound || head == null)
+        {
+            return;
+        }
+
+        if (!hasHeadInitialLocalRot)
+        {
+            headInitialLocalRot = head.localRotation;
+            hasHeadInitialLocalRot = true;
+        }
+
+        float step = Mathf.Clamp01(Mathf.Max(0.1f, headTurnSpeed) * Time.deltaTime);
+
+        if (CurrentTarget != null)
+        {
+            Vector3 targetAimPoint = CurrentTarget.position + Vector3.up * (eyeHeight * 0.5f);
+            Vector3 worldDir = targetAimPoint - head.position;
+            if (worldDir.sqrMagnitude > 0.0001f)
+            {
+                Transform refSpace = head.parent != null ? head.parent : transform;
+                Vector3 localDir = refSpace.InverseTransformDirection(worldDir.normalized);
+                if (localDir.sqrMagnitude > 0.0001f)
+                {
+                    Quaternion desiredLocalRot = Quaternion.LookRotation(localDir.normalized, Vector3.up);
+                    Vector3 euler = desiredLocalRot.eulerAngles;
+
+                    float pitch = NormalizeAngle(euler.x);
+                    float yaw = NormalizeAngle(euler.y);
+
+                    // In Unity left-handed space, negative X pitch tilts forward/upward and positive X tilts downward.
+                    pitch = Mathf.Clamp(pitch, -maxHeadUpAngle, maxHeadDownAngle);
+                    yaw = Mathf.Clamp(yaw, -maxHeadYawAngle, maxHeadYawAngle);
+
+                    Quaternion clampedLocalRot = Quaternion.Euler(pitch, yaw, 0f) * headInitialLocalRot;
+                    head.localRotation = Quaternion.Slerp(head.localRotation, clampedLocalRot, step);
+                    return;
+                }
+            }
+        }
+
+        head.localRotation = Quaternion.Slerp(head.localRotation, headInitialLocalRot, step);
+    }
+
+    private static float NormalizeAngle(float angle)
+    {
+        while (angle > 180f) angle -= 360f;
+        while (angle < -180f) angle += 360f;
+        return angle;
+    }
+
+    /// <summary>
+    /// Drops the current target while recording where it was last seen, so callers can
+    /// investigate that spot instead of forgetting the chase outright.
+    /// </summary>
+    private void ClearTarget()
+    {
+        if (CurrentTarget != null)
+        {
+            LastKnownPosition = CurrentTarget.position;
+            HasLastKnownPosition = true;
+        }
+        CurrentTarget = null;
+        HasLineOfSight = false;
+    }
+
+    /// <summary>
+    /// Call once the investigate point has been consumed (reached or given up on), so a
+    /// fresh acquisition later starts clean.
+    /// </summary>
+    public void ConsumeLastKnownPosition()
+    {
+        HasLastKnownPosition = false;
     }
 
     private bool IsWithinVisionCone()
@@ -135,6 +276,31 @@ public class EnemyTargetSensor : MonoBehaviour
 
         float angle = Vector3.Angle(forward.normalized, toPlayer.normalized);
         return angle <= visionAngle * 0.5f;
+    }
+
+    private bool IsWithinVerticalVisionCone()
+    {
+        if (!useVerticalVisionCone || player == null)
+        {
+            return true;
+        }
+
+        Vector3 origin = transform.position + Vector3.up * eyeHeight;
+        Vector3 targetPoint = player.position + Vector3.up * (eyeHeight * 0.5f);
+        Vector3 toPlayer = targetPoint - origin;
+        if (toPlayer.sqrMagnitude < 0.0001f)
+        {
+            return true;
+        }
+
+        Vector3 horizontalDir = new Vector3(toPlayer.x, 0f, toPlayer.z);
+        if (horizontalDir.sqrMagnitude < 0.0001f)
+        {
+            return true;
+        }
+
+        float verticalAngleDelta = Vector3.Angle(horizontalDir.normalized, toPlayer.normalized);
+        return verticalAngleDelta <= verticalVisionAngle * 0.5f;
     }
 
     /// <summary>
@@ -165,28 +331,78 @@ public class EnemyTargetSensor : MonoBehaviour
         return HasLineOfSight;
     }
 
+    private void OnDrawGizmos()
+    {
+        if (!showGizmos || !showGizmosAlways) return;
+        DrawSensorGizmos(alphaScale: 0.55f);
+    }
+
     private void OnDrawGizmosSelected()
     {
-        Gizmos.color = new Color(1f, 0.6f, 0f, 0.5f);
-        Gizmos.DrawWireSphere(transform.position, detectionRange);
-        Gizmos.color = new Color(1f, 0f, 0f, 0.3f);
-        Gizmos.DrawWireSphere(transform.position, loseTargetRange);
+        if (!showGizmos) return;
+        DrawSensorGizmos(alphaScale: 1f);
+    }
+
+    private void DrawSensorGizmos(float alphaScale)
+    {
+        float s = Mathf.Clamp01(alphaScale);
+
+        Gizmos.color = new Color(1f, 0.6f, 0f, 0.55f * s);
+        DrawHorizontalCircleGizmo(transform.position, detectionRange, 48);
+
+        Gizmos.color = new Color(1f, 0.15f, 0.15f, 0.4f * s);
+        DrawHorizontalCircleGizmo(transform.position, loseTargetRange, 48);
+
+        Vector3 eyeOrigin = transform.position + Vector3.up * eyeHeight;
+        Gizmos.color = new Color(0.2f, 1f, 0.6f, 0.85f * s);
+        Gizmos.DrawSphere(eyeOrigin, 0.12f);
+        Gizmos.DrawLine(transform.position, eyeOrigin);
+
+        if (head != null)
+        {
+            Gizmos.color = new Color(1f, 0.45f, 0.85f, 0.9f * s);
+            Gizmos.DrawWireSphere(head.position, 0.14f);
+            Gizmos.DrawLine(head.position, head.position + head.forward * 1.2f);
+        }
 
         if (useVisionCone)
         {
-            DrawVisionConeGizmo();
+            DrawVisionConeGizmo(s);
+        }
+
+        if (useVerticalVisionCone)
+        {
+            DrawVerticalVisionGizmo(eyeOrigin, s);
         }
     }
 
-    private void DrawVisionConeGizmo()
+    private static void DrawHorizontalCircleGizmo(Vector3 center, float radius, int segments)
     {
-        Vector3 origin = transform.position + Vector3.up * 0.1f;
+        if (radius <= 0.01f) return;
+
+        int safeSegments = Mathf.Max(12, segments);
+        float step = (Mathf.PI * 2f) / safeSegments;
+        Vector3 basePos = new Vector3(center.x, center.y + 0.06f, center.z);
+
+        Vector3 prev = basePos + new Vector3(Mathf.Cos(0f) * radius, 0f, Mathf.Sin(0f) * radius);
+        for (int i = 1; i <= safeSegments; i++)
+        {
+            float rad = i * step;
+            Vector3 next = basePos + new Vector3(Mathf.Cos(rad) * radius, 0f, Mathf.Sin(rad) * radius);
+            Gizmos.DrawLine(prev, next);
+            prev = next;
+        }
+    }
+
+    private void DrawVisionConeGizmo(float alphaScale)
+    {
+        Vector3 origin = transform.position + Vector3.up * 0.12f;
         float halfAngle = visionAngle * 0.5f;
 
         Vector3 leftDir = Quaternion.Euler(0f, -halfAngle, 0f) * transform.forward;
         Vector3 rightDir = Quaternion.Euler(0f, halfAngle, 0f) * transform.forward;
 
-        Gizmos.color = new Color(1f, 0.9f, 0.1f, 0.85f);
+        Gizmos.color = new Color(1f, 0.9f, 0.1f, 0.9f * alphaScale);
         Gizmos.DrawLine(origin, origin + leftDir * detectionRange);
         Gizmos.DrawLine(origin, origin + rightDir * detectionRange);
 
@@ -200,6 +416,42 @@ public class EnemyTargetSensor : MonoBehaviour
             Vector3 nextPoint = origin + dir * detectionRange;
             Gizmos.DrawLine(prevPoint, nextPoint);
             prevPoint = nextPoint;
+        }
+    }
+
+    private void DrawVerticalVisionGizmo(Vector3 eyeOrigin, float alphaScale)
+    {
+        float halfVertical = verticalVisionAngle * 0.5f;
+        Vector3 forwardFlat = new Vector3(transform.forward.x, 0f, transform.forward.z);
+        if (forwardFlat.sqrMagnitude < 0.0001f)
+        {
+            forwardFlat = Vector3.forward;
+        }
+        forwardFlat.Normalize();
+
+        Vector3 rightAxis = Vector3.Cross(Vector3.up, forwardFlat).normalized;
+        float rayLength = Mathf.Max(0.1f, detectionRange);
+
+        Vector3 upDir = Quaternion.AngleAxis(-halfVertical, rightAxis) * forwardFlat;
+        Vector3 downDir = Quaternion.AngleAxis(halfVertical, rightAxis) * forwardFlat;
+
+        Gizmos.color = new Color(0.25f, 0.95f, 1f, 0.9f * alphaScale);
+        Gizmos.DrawLine(eyeOrigin, eyeOrigin + upDir * rayLength);
+        Gizmos.DrawLine(eyeOrigin, eyeOrigin + downDir * rayLength);
+
+        Gizmos.color = new Color(0.25f, 0.95f, 1f, 0.45f * alphaScale);
+        Gizmos.DrawLine(eyeOrigin, eyeOrigin + forwardFlat * rayLength);
+
+        int segments = 24;
+        Vector3 prevArcPoint = eyeOrigin + upDir * rayLength;
+        for (int i = 1; i <= segments; i++)
+        {
+            float t = (float)i / segments;
+            float currentPitch = Mathf.Lerp(-halfVertical, halfVertical, t);
+            Vector3 dir = Quaternion.AngleAxis(currentPitch, rightAxis) * forwardFlat;
+            Vector3 nextArcPoint = eyeOrigin + dir * rayLength;
+            Gizmos.DrawLine(prevArcPoint, nextArcPoint);
+            prevArcPoint = nextArcPoint;
         }
     }
 }

@@ -66,6 +66,9 @@ public class HealthSystem : MonoBehaviour
     [Tooltip("Bật/tắt chuyển sang Ragdoll khi chết (áp dụng cho cả Quái vật và Người chơi).")]
     [SerializeField] private bool batRagdollKhiChet = true;
 
+    [Tooltip("Khi chết, tách các vật có Rigidbody thuộc GameObject này ra khỏi phân cấp cha/con để không còn thuộc sở hữu của quái.")]
+    [SerializeField] private bool tachRigidbodyKhiChet = true;
+
     [Tooltip("Nếu bật, Người chơi cũng sẽ chìm xuống đất và bị Destroy sau khi thành Ragdoll. Để false nếu muốn giữ xác Player khi hiện màn thua.")]
     [SerializeField] private bool playerChimXuongDatVaHuy = false;
 
@@ -311,6 +314,23 @@ public class HealthSystem : MonoBehaviour
         onGiapThayDoi?.Invoke(giapHienTai, giapToiDa);
     }
 
+    private void TachCacVatCoRigidbodyKhiChet()
+    {
+        if (!tachRigidbodyKhiChet) return;
+
+        Rigidbody[] cacRigidbody = GetComponentsInChildren<Rigidbody>(true);
+        for (int i = 0; i < cacRigidbody.Length; i++)
+        {
+            Rigidbody rb = cacRigidbody[i];
+            if (rb == null || rb.transform == transform) continue;
+
+            if (rb.transform.parent != null)
+            {
+                rb.transform.SetParent(null, true);
+            }
+        }
+    }
+
     private void XuLyKhiChet()
     {
         if (daChet) return;
@@ -340,6 +360,12 @@ public class HealthSystem : MonoBehaviour
             animator.enabled = false;
         }
 
+        EnemyAI enemyAI = GetComponent<EnemyAI>();
+        if (enemyAI != null)
+        {
+            enemyAI.enabled = false;
+        }
+
         MonoBehaviour[] cacScriptKhac = GetComponentsInChildren<MonoBehaviour>(true);
         for (int i = 0; i < cacScriptKhac.Length; i++)
         {
@@ -353,13 +379,16 @@ public class HealthSystem : MonoBehaviour
                 tenType.Contains("switcher") ||
                 tenType.Contains("weapon") ||
                 tenType.Contains("shooter") ||
-                tenType.Contains("camera");
+                tenType.Contains("camera") ||
+                tenType.Contains("ai");
 
             if (laScriptDieuKhien)
             {
                 mb.enabled = false;
             }
         }
+
+        TachCacVatCoRigidbodyKhiChet();
 
         bool choPhepChimVaHuy = (loaiDoiTuong == LoaiDoiTuong.QuaiVat) || playerChimXuongDatVaHuy;
 

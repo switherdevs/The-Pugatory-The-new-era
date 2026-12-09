@@ -1,7 +1,8 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 
-public enum EnemyState { Idle, Chase, Attack, Return, Patrol }
+public enum EnemyState { Idle, Chase, Attack, Return, Patrol, Investigate }
 
 /// <summary>
 /// Orchestrator only: reads EnemyTargetSensor, drives EnemyNavMover, and calls into whichever
@@ -34,22 +35,33 @@ public class EnemyAI : MonoBehaviour
     [SerializeField] private float patrolMinWaitTime = 1f;
     [SerializeField] private float patrolMaxWaitTime = 3f;
 
-    [Header("Movement Speed")]
+    [Header("Investigate (last known position)")]
+    [Tooltip("Toi da bao nhieu giay dung lai tai vi tri cuoi cung thay Player truoc khi chuyen sang Patrol/Return.")]
+    [SerializeField] private float investigateWaitTime = 3f;
+
+    [Header("Movement Speed & Formation Order")]
     [Tooltip("Toc do chay nhanh khi o trang thai Chase.")]
     [SerializeField] private float chaseSpeed = 6.5f;
+    [Tooltip("Khoang cach gian cach phia sau giua cac quai theo thu tu uu tien (can chien truoc, mau cao truoc, mau yeu sau).")]
+    [SerializeField] private float formationSpacing = 1.25f;
 
     [Header("Debug / Test (State & Path)")]
     [SerializeField] private EnemyState state = EnemyState.Idle;
     [Tooltip("Bat de giu nguyen trang thai chon o dropdown 'State' khi dang test trong Play Mode.")]
     [SerializeField] private bool lockStateFromInspector = false;
+    [Tooltip("Hien thi vong tron cac thong so (tuan tra, tam danh, giu khoang cach, gian cach doi hinh) trong Scene.")]
+    [SerializeField] private bool showParameterGizmos = true;
     [Tooltip("Hien thi duong di bang LineRenderer trong Game/Scene view.")]
     [SerializeField] private bool showPathLineRenderer = true;
     [SerializeField] private float pathLineWidth = 0.08f;
+
+    private static readonly List<EnemyAI> s_allEnemies = new List<EnemyAI>();
 
     private EnemyTargetSensor sensor;
     private EnemyNavMover mover;
     private EnemyMeleeAttack meleeAttack;
     private EnemyRangedAttack rangedAttack;
+    private HealthSystem healthSystem;
 
     private Vector3 spawnPosition;
     private float nextStateCheck;
@@ -63,20 +75,83 @@ public class EnemyAI : MonoBehaviour
     private bool hasCachedBaseSpeed;
     private LineRenderer pathLine;
 
+    private Vector3 investigatePoint;
+    private float investigateTimer;
+
     public EnemyState CurrentState => state;
+
+    public float FormationPriorityScore
+    {
+        get
+        {
+            float typeBonus = IsMeleePriority() ? 100000f : 0f;
+            float currentHp = healthSystem != null ? healthSystem.MauHienTai : 100f;
+            float maxHpRatio = (healthSystem != null && healthSystem.MauToiDa > 0.01f)
+                ? (healthSystem.MauHienTai / healthSystem.MauToiDa) * 100f
+                : 50f;
+            return typeBonus + currentHp * 10f + maxHpRatio;
+        }
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStaticEnemies()
+    {
+        s_allEnemies.Clear();
+    }
+
+    private void OnEnable()
+    {
+        if (healthSystem != null && healthSystem.DaChet)
+        {
+            enabled = false;
+            return;
+        }
+
+        if (!s_allEnemies.Contains(this))
+        {
+            s_allEnemies.Add(this);
+        }
+    }
+
+    private void OnDisable()
+    {
+        s_allEnemies.Remove(this);
+        if (pathLine != null)
+        {
+            pathLine.enabled = false;
+        }
+    }
+
+    private void AutoAssignComponents()
+    {
+        if (sensor == null) sensor = GetComponent<EnemyTargetSensor>();
+        if (mover == null) mover = GetComponent<EnemyNavMover>();
+        if (meleeAttack == null) meleeAttack = GetComponent<EnemyMeleeAttack>();
+        if (rangedAttack == null) rangedAttack = GetComponent<EnemyRangedAttack>();
+        if (healthSystem == null) healthSystem = GetComponent<HealthSystem>();
+    }
+
+    private bool IsMeleePriority()
+    {
+        return meleeAttack != null || rangedAttack == null;
+    }
 
     private void Awake()
     {
-        sensor = GetComponent<EnemyTargetSensor>();
-        mover = GetComponent<EnemyNavMover>();
-        meleeAttack = GetComponent<EnemyMeleeAttack>();
-        rangedAttack = GetComponent<EnemyRangedAttack>();
+        AutoAssignComponents();
         CacheBaseAgentSpeed();
         EnsurePathLineRenderer();
     }
 
     private void Start()
     {
+        AutoAssignComponents();
+        if (healthSystem != null && healthSystem.DaChet)
+        {
+            enabled = false;
+            return;
+        }
+
         spawnPosition = transform.position;
         CacheBaseAgentSpeed();
 
@@ -107,6 +182,16 @@ public class EnemyAI : MonoBehaviour
 
     private void Update()
     {
+        AutoAssignComponents();
+
+        if (healthSystem != null && healthSystem.DaChet)
+        {
+            if (mover != null) mover.Stop();
+            if (pathLine != null) pathLine.enabled = false;
+            enabled = false;
+            return;
+        }
+
         if (!lockStateFromInspector && Time.time >= nextStateCheck)
         {
             nextStateCheck = Time.time + stateCheckInterval;
@@ -128,7 +213,7 @@ public class EnemyAI : MonoBehaviour
 
         float desiredStopping = state == EnemyState.Patrol
             ? Mathf.Min(0.35f, Mathf.Max(0.15f, patrolRadius * 0.15f))
-            : combatStoppingDistance;
+            : (state == EnemyState.Investigate ? 0.35f : combatStoppingDistance);
 
         if (!Mathf.Approximately(mover.Agent.stoppingDistance, desiredStopping))
         {
@@ -166,7 +251,7 @@ public class EnemyAI : MonoBehaviour
         }
 
         float targetSpeed = baseAgentSpeed;
-        if (state == EnemyState.Chase && chaseSpeed > 0f)
+        if ((state == EnemyState.Chase || state == EnemyState.Investigate) && chaseSpeed > 0f)
         {
             targetSpeed = chaseSpeed;
         }
@@ -256,6 +341,24 @@ public class EnemyAI : MonoBehaviour
 
         if (target == null)
         {
+            // Just lost the target this tick: go investigate where it was last seen instead
+            // of forgetting the chase outright. This also gives the sensor a chance to
+            // re-acquire the player if they haven't actually gone far.
+            if (state != EnemyState.Investigate && state != EnemyState.Patrol && state != EnemyState.Return
+                && sensor.HasLastKnownPosition)
+            {
+                investigatePoint = sensor.LastKnownPosition;
+                investigateTimer = 0f;
+                state = EnemyState.Investigate;
+                return;
+            }
+
+            if (state == EnemyState.Investigate)
+            {
+                // Stay investigating until HandlePatrolOrInvestigate finishes the timer/arrival.
+                return;
+            }
+
             if (enableRandomPatrol)
             {
                 if (state != EnemyState.Patrol)
@@ -271,18 +374,23 @@ public class EnemyAI : MonoBehaviour
             return;
         }
 
+        sensor.ConsumeLastKnownPosition();
         hasPatrolPoint = false;
         patrolWaitTimer = 0f;
 
         if (rangedAttack != null)
         {
-            bool inBand = sensor.DistanceToPlayer >= rangedAttack.PreferredMinDistance &&
-                          sensor.DistanceToPlayer <= rangedAttack.PreferredMaxDistance;
-            state = (inBand && sensor.HasLineOfSight) ? EnemyState.Attack : EnemyState.Chase;
+            bool inShootRange = sensor.DistanceToPlayer <= rangedAttack.PreferredMaxDistance;
+            state = (sensor.HasLineOfSight && inShootRange) ? EnemyState.Attack : EnemyState.Chase;
         }
         else if (meleeAttack != null)
         {
-            state = sensor.DistanceToPlayer <= meleeAttack.AttackRange ? EnemyState.Attack : EnemyState.Chase;
+            // Require line of sight too: a corner can put the player within raw distance of
+            // AttackRange while a wall still separates them. Without this, the enemy snapped
+            // into Attack and froze (HandleAttack stops movement) instead of pathing around
+            // the corner to actually close the gap.
+            bool inMeleeRange = sensor.DistanceToPlayer <= meleeAttack.AttackRange;
+            state = (inMeleeRange && sensor.HasLineOfSight) ? EnemyState.Attack : EnemyState.Chase;
         }
         else
         {
@@ -302,8 +410,12 @@ public class EnemyAI : MonoBehaviour
                 HandlePatrol();
                 break;
 
+            case EnemyState.Investigate:
+                HandleInvestigate();
+                break;
+
             case EnemyState.Return:
-                mover.MoveTo(spawnPosition);
+                mover.MoveTo(GetFormationDestination(spawnPosition, isChasing: false));
                 if (mover.ReachedDestination)
                 {
                     state = EnemyState.Idle;
@@ -318,6 +430,70 @@ public class EnemyAI : MonoBehaviour
                 HandleAttack();
                 break;
         }
+    }
+
+    private int CountHigherPriorityAllies()
+    {
+        float myScore = FormationPriorityScore;
+        int higherCount = 0;
+
+        for (int i = 0; i < s_allEnemies.Count; i++)
+        {
+            EnemyAI other = s_allEnemies[i];
+            if (other == null || other == this || !other.isActiveAndEnabled)
+            {
+                continue;
+            }
+
+            if (other.healthSystem != null && other.healthSystem.DaChet)
+            {
+                continue;
+            }
+
+            if (Mathf.Abs(other.transform.position.y - transform.position.y) > 4f)
+            {
+                continue;
+            }
+
+            float otherScore = other.FormationPriorityScore;
+            if (otherScore > myScore + 0.01f)
+            {
+                higherCount++;
+            }
+            else if (Mathf.Abs(otherScore - myScore) <= 0.01f && other.GetInstanceID() < GetInstanceID())
+            {
+                higherCount++;
+            }
+        }
+
+        return higherCount;
+    }
+
+    private Vector3 GetFormationDestination(Vector3 rawDestination, bool isChasing)
+    {
+        float spacing = Mathf.Max(0.25f, formationSpacing);
+        int rankBehind = CountHigherPriorityAllies();
+        if (rankBehind <= 0)
+        {
+            return rawDestination;
+        }
+
+        Vector3 forwardDir = rawDestination - transform.position;
+        forwardDir.y = 0f;
+        if (forwardDir.sqrMagnitude <= 0.0001f)
+        {
+            forwardDir = transform.forward;
+            forwardDir.y = 0f;
+        }
+        if (forwardDir.sqrMagnitude <= 0.0001f)
+        {
+            forwardDir = Vector3.forward;
+        }
+        forwardDir.Normalize();
+
+        float maxOffset = isChasing ? Mathf.Max(spacing * 1.5f, combatStoppingDistance * 0.75f) : spacing * 3f;
+        float offsetDistance = Mathf.Min(maxOffset, rankBehind * spacing * 0.65f);
+        return rawDestination - forwardDir * offsetDistance;
     }
 
     private void HandlePatrol()
@@ -335,7 +511,8 @@ public class EnemyAI : MonoBehaviour
 
         if (hasPatrolPoint)
         {
-            bool moved = mover.MoveTo(currentPatrolPoint);
+            Vector3 patrolTarget = GetFormationDestination(currentPatrolPoint, isChasing: false);
+            bool moved = mover.MoveTo(patrolTarget);
             if (!moved)
             {
                 hasPatrolPoint = false;
@@ -353,6 +530,42 @@ public class EnemyAI : MonoBehaviour
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Walks to the last position the player was confirmed at, waits briefly looking around
+    /// (sensor keeps trying to re-acquire every frame via its own Update), then hands off to
+    /// Patrol/Return. EvaluateState re-grabs Chase/Attack immediately if the sensor
+    /// re-acquires the player while this runs.
+    /// </summary>
+    private void HandleInvestigate()
+    {
+        Vector3 dest = GetFormationDestination(investigatePoint, isChasing: false);
+        bool moved = mover.MoveTo(dest);
+
+        if (!moved)
+        {
+            FinishInvestigate();
+            return;
+        }
+
+        if (mover.ReachedDestination)
+        {
+            mover.Stop();
+            investigateTimer += Time.deltaTime;
+            if (investigateTimer >= Mathf.Max(0.1f, investigateWaitTime))
+            {
+                FinishInvestigate();
+            }
+        }
+    }
+
+    private void FinishInvestigate()
+    {
+        sensor.ConsumeLastKnownPosition();
+        investigateTimer = 0f;
+        hasPatrolPoint = false;
+        state = enableRandomPatrol ? EnemyState.Patrol : EnemyState.Return;
     }
 
     private void PickNextPatrolPoint()
@@ -389,18 +602,23 @@ public class EnemyAI : MonoBehaviour
             return;
         }
 
-        if (rangedAttack != null && sensor.DistanceToPlayer < rangedAttack.PreferredMinDistance)
+        if (rangedAttack != null && sensor.HasLineOfSight && sensor.DistanceToPlayer < rangedAttack.PreferredMinDistance)
         {
-            // Too close for a ranged enemy: back away instead of walking into melee range.
-            Vector3 away = (transform.position - target.position);
+            // Player is visible but too close: back away to hold shooting distance instead of chasing inward.
+            Vector3 away = transform.position - target.position;
             away.y = 0f;
             away = away.sqrMagnitude > 0.0001f ? away.normalized : -transform.forward;
             mover.MoveTo(transform.position + away * 3f);
+            FaceTarget(target.position);
+            if (sensor.DistanceToPlayer <= rangedAttack.PreferredMaxDistance)
+            {
+                rangedAttack.TryAttack(target);
+            }
+            return;
         }
-        else
-        {
-            mover.MoveTo(target.position);
-        }
+
+        Vector3 chaseDest = GetFormationDestination(target.position, isChasing: true);
+        mover.MoveTo(chaseDest);
     }
 
     private void HandleAttack()
@@ -411,7 +629,18 @@ public class EnemyAI : MonoBehaviour
             return;
         }
 
-        mover.Stop();
+        if (rangedAttack != null && sensor.HasLineOfSight && sensor.DistanceToPlayer < rangedAttack.PreferredMinDistance)
+        {
+            Vector3 away = transform.position - target.position;
+            away.y = 0f;
+            away = away.sqrMagnitude > 0.0001f ? away.normalized : -transform.forward;
+            mover.MoveTo(transform.position + away * 2.5f);
+        }
+        else
+        {
+            mover.Stop();
+        }
+
         FaceTarget(target.position);
 
         if (meleeAttack != null)
@@ -436,6 +665,61 @@ public class EnemyAI : MonoBehaviour
         transform.rotation = Quaternion.Slerp(transform.rotation, look, 10f * Time.deltaTime);
     }
 
+    private static void DrawCircleGizmo(Vector3 center, float radius, Color color, int segments = 48)
+    {
+        if (radius <= 0.01f) return;
+
+        Color prevColor = Gizmos.color;
+        Gizmos.color = color;
+
+        int safeSegments = Mathf.Max(12, segments);
+        float step = (Mathf.PI * 2f) / safeSegments;
+        Vector3 flatCenter = new Vector3(center.x, center.y + 0.08f, center.z);
+
+        Vector3 prevPoint = flatCenter + new Vector3(Mathf.Cos(0f) * radius, 0f, Mathf.Sin(0f) * radius);
+        for (int i = 1; i <= safeSegments; i++)
+        {
+            float angle = i * step;
+            Vector3 nextPoint = flatCenter + new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
+            Gizmos.DrawLine(prevPoint, nextPoint);
+            prevPoint = nextPoint;
+        }
+
+        Gizmos.color = prevColor;
+    }
+
+    private void OnDrawGizmos()
+    {
+        if (!showParameterGizmos) return;
+
+        if (meleeAttack == null) meleeAttack = GetComponent<EnemyMeleeAttack>();
+        if (rangedAttack == null) rangedAttack = GetComponent<EnemyRangedAttack>();
+
+        Vector3 homeCenter = Application.isPlaying ? spawnPosition : transform.position;
+
+        if (enableRandomPatrol)
+        {
+            DrawCircleGizmo(homeCenter, Mathf.Max(0.5f, patrolRadius), new Color(0.2f, 0.85f, 1f, 0.75f));
+        }
+
+        DrawCircleGizmo(homeCenter, Mathf.Max(0.1f, returnThreshold), new Color(0.3f, 1f, 0.45f, 0.7f));
+        DrawCircleGizmo(transform.position, Mathf.Max(0.25f, formationSpacing), new Color(0.55f, 0.45f, 1f, 0.65f));
+
+        if (rangedAttack != null)
+        {
+            DrawCircleGizmo(transform.position, rangedAttack.PreferredMinDistance, new Color(1f, 0.75f, 0.1f, 0.85f));
+            DrawCircleGizmo(transform.position, rangedAttack.PreferredMaxDistance, new Color(1f, 0.25f, 0.25f, 0.85f));
+        }
+        else if (meleeAttack != null)
+        {
+            DrawCircleGizmo(transform.position, meleeAttack.AttackRange, new Color(1f, 0.25f, 0.25f, 0.85f));
+        }
+        else
+        {
+            DrawCircleGizmo(transform.position, Mathf.Max(0.1f, fallbackAttackRange), new Color(1f, 0.25f, 0.25f, 0.85f));
+        }
+    }
+
     private void OnDrawGizmosSelected()
     {
         Vector3 center = Application.isPlaying ? spawnPosition : transform.position;
@@ -450,6 +734,22 @@ public class EnemyAI : MonoBehaviour
                 Gizmos.color = Color.cyan;
                 Gizmos.DrawSphere(currentPatrolPoint, 0.25f);
                 Gizmos.DrawLine(transform.position, currentPatrolPoint);
+            }
+        }
+
+        if (state == EnemyState.Investigate)
+        {
+            Gizmos.color = new Color(1f, 0.4f, 1f, 0.85f);
+            Gizmos.DrawSphere(investigatePoint, 0.25f);
+            Gizmos.DrawLine(transform.position, investigatePoint);
+        }
+
+        if (showParameterGizmos)
+        {
+            if (sensor == null) sensor = GetComponent<EnemyTargetSensor>();
+            if (sensor != null)
+            {
+                DrawCircleGizmo(transform.position, 15f, new Color(1f, 0.6f, 0f, 0.45f));
             }
         }
 
