@@ -65,6 +65,17 @@ public class EnemyTargetSensor : MonoBehaviour
     public float DistanceToPlayer { get; private set; } = float.MaxValue;
 
     /// <summary>
+    /// The layer mask this sensor treats as "real obstacles" for its own LOS raycast
+    /// (everything except this enemy's layer and the player's layer). Exposed so other
+    /// components (e.g. EnemyCoverController) test visibility the exact same way instead
+    /// of rebuilding their own mask.
+    /// </summary>
+    public LayerMask ObstacleMask => obstacleMask;
+
+    /// <summary>Eye-level height used for this sensor's own LOS raycast.</summary>
+    public float EyeHeight => eyeHeight;
+
+    /// <summary>
     /// World position where the player was last confirmed (set the instant CurrentTarget
     /// is cleared). EnemyAI uses this to walk to the last known spot instead of abandoning
     /// the chase immediately when the sensor drops the target.
@@ -147,7 +158,6 @@ public class EnemyTargetSensor : MonoBehaviour
             if (player == null)
             {
                 ClearTarget();
-                UpdateHeadLook();
                 return;
             }
             BuildObstacleMask();
@@ -173,7 +183,10 @@ public class EnemyTargetSensor : MonoBehaviour
                 TryCheckLineOfSight();
             }
         }
+    }
 
+    private void LateUpdate()
+    {
         UpdateHeadLook();
     }
 
@@ -208,7 +221,6 @@ public class EnemyTargetSensor : MonoBehaviour
                     float pitch = NormalizeAngle(euler.x);
                     float yaw = NormalizeAngle(euler.y);
 
-                    // In Unity left-handed space, negative X pitch tilts forward/upward and positive X tilts downward.
                     pitch = Mathf.Clamp(pitch, -maxHeadUpAngle, maxHeadDownAngle);
                     yaw = Mathf.Clamp(yaw, -maxHeadYawAngle, maxHeadYawAngle);
 

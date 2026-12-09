@@ -61,6 +61,7 @@ public class EnemyAI : MonoBehaviour
     private EnemyNavMover mover;
     private EnemyMeleeAttack meleeAttack;
     private EnemyRangedAttack rangedAttack;
+    private EnemyCoverController coverController;
     private HealthSystem healthSystem;
 
     private Vector3 spawnPosition;
@@ -101,6 +102,7 @@ public class EnemyAI : MonoBehaviour
 
     private void OnEnable()
     {
+        AutoAssignComponents();
         if (healthSystem != null && healthSystem.DaChet)
         {
             enabled = false;
@@ -128,6 +130,7 @@ public class EnemyAI : MonoBehaviour
         if (mover == null) mover = GetComponent<EnemyNavMover>();
         if (meleeAttack == null) meleeAttack = GetComponent<EnemyMeleeAttack>();
         if (rangedAttack == null) rangedAttack = GetComponent<EnemyRangedAttack>();
+        if (coverController == null) coverController = GetComponent<EnemyCoverController>();
         if (healthSystem == null) healthSystem = GetComponent<HealthSystem>();
     }
 
@@ -155,8 +158,6 @@ public class EnemyAI : MonoBehaviour
         spawnPosition = transform.position;
         CacheBaseAgentSpeed();
 
-        // Let the NavMeshAgent stop at a distance that matches this enemy's actual attack
-        // range, instead of leaving the designer to guess stoppingDistance manually.
         if (rangedAttack != null)
         {
             combatStoppingDistance = rangedAttack.PreferredMinDistance;
@@ -341,9 +342,6 @@ public class EnemyAI : MonoBehaviour
 
         if (target == null)
         {
-            // Just lost the target this tick: go investigate where it was last seen instead
-            // of forgetting the chase outright. This also gives the sensor a chance to
-            // re-acquire the player if they haven't actually gone far.
             if (state != EnemyState.Investigate && state != EnemyState.Patrol && state != EnemyState.Return
                 && sensor.HasLastKnownPosition)
             {
@@ -355,7 +353,6 @@ public class EnemyAI : MonoBehaviour
 
             if (state == EnemyState.Investigate)
             {
-                // Stay investigating until HandlePatrolOrInvestigate finishes the timer/arrival.
                 return;
             }
 
@@ -385,10 +382,6 @@ public class EnemyAI : MonoBehaviour
         }
         else if (meleeAttack != null)
         {
-            // Require line of sight too: a corner can put the player within raw distance of
-            // AttackRange while a wall still separates them. Without this, the enemy snapped
-            // into Attack and froze (HandleAttack stops movement) instead of pathing around
-            // the corner to actually close the gap.
             bool inMeleeRange = sensor.DistanceToPlayer <= meleeAttack.AttackRange;
             state = (inMeleeRange && sensor.HasLineOfSight) ? EnemyState.Attack : EnemyState.Chase;
         }
@@ -532,12 +525,6 @@ public class EnemyAI : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Walks to the last position the player was confirmed at, waits briefly looking around
-    /// (sensor keeps trying to re-acquire every frame via its own Update), then hands off to
-    /// Patrol/Return. EvaluateState re-grabs Chase/Attack immediately if the sensor
-    /// re-acquires the player while this runs.
-    /// </summary>
     private void HandleInvestigate()
     {
         Vector3 dest = GetFormationDestination(investigatePoint, isChasing: false);
@@ -602,9 +589,13 @@ public class EnemyAI : MonoBehaviour
             return;
         }
 
+        if (coverController != null && rangedAttack != null && coverController.TickCover(target))
+        {
+            return;
+        }
+
         if (rangedAttack != null && sensor.HasLineOfSight && sensor.DistanceToPlayer < rangedAttack.PreferredMinDistance)
         {
-            // Player is visible but too close: back away to hold shooting distance instead of chasing inward.
             Vector3 away = transform.position - target.position;
             away.y = 0f;
             away = away.sqrMagnitude > 0.0001f ? away.normalized : -transform.forward;
@@ -625,6 +616,11 @@ public class EnemyAI : MonoBehaviour
     {
         Transform target = sensor.CurrentTarget;
         if (target == null)
+        {
+            return;
+        }
+
+        if (coverController != null && rangedAttack != null && coverController.TickCover(target))
         {
             return;
         }

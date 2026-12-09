@@ -193284,6 +193284,7 @@ MonoBehaviour:
   thoiGianChoHoiMau: 5
   tocDoHoiMau: 10
   batRagdollKhiChet: 1
+  tachRigidbodyKhiChet: 1
   playerChimXuongDatVaHuy: 0
   thoiGianChoTruocKhiChim: 15
   doSauChimXuongDat: 2.5

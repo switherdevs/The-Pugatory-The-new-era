@@ -1466,6 +1466,7 @@ GameObject:
   - component: {fileID: 3704230223775957390}
   - component: {fileID: 1914825531948018221}
   - component: {fileID: 3669644613202193255}
+  - component: {fileID: -3559834975622304363}
   m_Layer: 11
   m_Name: Enemy_TamXa
   m_TagString: Enemy
@@ -1703,6 +1704,7 @@ MonoBehaviour:
   thoiGianChoHoiMau: 5
   tocDoHoiMau: 10
   batRagdollKhiChet: 1
+  tachRigidbodyKhiChet: 1
   playerChimXuongDatVaHuy: 0
   thoiGianChoTruocKhiChim: 15
   doSauChimXuongDat: 2.5
@@ -1801,7 +1803,7 @@ MonoBehaviour:
   visionAngle: 110
   useVerticalVisionCone: 1
   verticalVisionAngle: 150
-  head: {fileID: 0}
+  head: {fileID: 6043279391175060498}
   rotateHeadWhenTargetFound: 1
   headTurnSpeed: 10
   maxHeadUpAngle: 65
@@ -1872,6 +1874,30 @@ MonoBehaviour:
   showParameterGizmos: 1
   showPathLineRenderer: 1
   pathLineWidth: 0.08
+--- !u!114 &-3559834975622304363
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7970778191977250164}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 39138d7f195a14540aed5df4ac6d7c18, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyCoverController
+  searchRadius: 12
+  searchCooldown: 1.5
+  obstacleClearance: 0.6
+  peekOffset: 0.8
+  claimRadius: 1.5
+  eyeHeight: 1.6
+  shotsPerBurst: 5
+  minHideTime: 1
+  maxHideTime: 2.5
+  maxSecondsPerBurstShot: 1.2
+  showGizmos: 1
+  showGizmosAlways: 0
 --- !u!1 &8434614588089063268
 GameObject:
   m_ObjectHideFlags: 0

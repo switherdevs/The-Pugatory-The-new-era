@@ -54,15 +54,17 @@ public class EnemyRangedAttack : MonoBehaviour
         firePoints = found.Count > 0 ? found.ToArray() : new[] { transform };
     }
 
-    public void TryAttack(Transform target)
+    /// <summary>Returns true only when a shot was actually fired this call (used by callers
+    /// such as EnemyCoverController to count shots within a burst).</summary>
+    public bool TryAttack(Transform target)
     {
         if (target == null || Time.time < nextAttackTime || projectilePrefab == null)
         {
-            return;
+            return false;
         }
         if (firePoints == null || firePoints.Length == 0)
         {
-            return;
+            return false;
         }
 
         nextAttackTime = Time.time + attackCooldown;
@@ -78,6 +80,12 @@ public class EnemyRangedAttack : MonoBehaviour
         }
 
         GameObject projectileGO = Instantiate(projectilePrefab, point.position, Quaternion.LookRotation(dir));
-        projectileGO.SendMessage("Launch", new object[] { dir, projectileSpeed, damage }, SendMessageOptions.DontRequireReceiver);
+        if (projectileGO.TryGetComponent<Rigidbody>(out var rb))
+        {
+            rb.linearVelocity = dir * projectileSpeed;
+        }
+        projectileGO.SendMessage("SetDamage", damage, SendMessageOptions.DontRequireReceiver);
+
+        return true;
     }
 }
