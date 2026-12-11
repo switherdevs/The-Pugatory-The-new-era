@@ -719,8 +719,7 @@ public class WeaponClassifier : MonoBehaviour
             return WeaponCategory.Grenade;
         }
 
-        if (obj.GetComponentInChildren<GrappleHook>(true) != null ||
-            lower.Contains("support") || lower.Contains("gear") || lower.Contains("grapple"))
+        if (lower.Contains("support") || lower.Contains("gear"))
         {
             return WeaponCategory.SupportGear;
         }

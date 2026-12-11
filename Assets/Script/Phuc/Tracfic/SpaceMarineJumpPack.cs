@@ -18,8 +18,6 @@ public class SpaceMarineJumpPack : MonoBehaviour
     [Header("Script & Camera Integration")]
     [Tooltip("Script di chuyển mặt đất sẽ tạm tắt khi dùng Jump Pack trên không.")]
     [SerializeField] private IronStormMovement movementScript;
-    [Tooltip("Script súng móc để nhường điều khiển khi đang đu dây hoặc kéo lên cột.")]
-    [SerializeField] private GrappleHook grappleHookScript;
     [Tooltip("Script Camera để rung cam và tăng FOV khi bay.")]
     [SerializeField] private IronStormCamera cameraScript;
     [Tooltip("Transform dùng làm hệ quy chiếu hướng tới/sang ngang khi bay (để trống sẽ ưu tiên Camera.main hoặc chính object này).")]
@@ -109,11 +107,6 @@ public class SpaceMarineJumpPack : MonoBehaviour
             movementScript = GetComponent<IronStormMovement>();
         }
 
-        if (grappleHookScript == null)
-        {
-            grappleHookScript = GetComponentInChildren<GrappleHook>(true);
-        }
-
         if (cameraScript == null)
         {
             cameraScript = GetComponentInChildren<IronStormCamera>();
@@ -169,10 +162,6 @@ public class SpaceMarineJumpPack : MonoBehaviour
 
     private void OnEnable()
     {
-        if (grappleHookScript == null)
-        {
-            grappleHookScript = GetComponentInChildren<GrappleHook>(true);
-        }
         EnableAllActions();
     }
 
@@ -258,17 +247,6 @@ public class SpaceMarineJumpPack : MonoBehaviour
         if (!isJumpPackActive && hasUsedJumpPackInAir && IsGroundedSafe())
         {
             hasUsedJumpPackInAir = false;
-        }
-
-        bool đangDuHoacKeoDay = grappleHookScript != null && grappleHookScript.IsSwingingOrPulling;
-        if (đangDuHoacKeoDay)
-        {
-            if (isJumpPackActive)
-            {
-                DeactivateJumpPack();
-            }
-            UpdateUI();
-            return;
         }
 
         if (isJumpPackActive)

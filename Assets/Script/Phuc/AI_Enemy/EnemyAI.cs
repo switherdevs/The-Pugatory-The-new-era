@@ -42,6 +42,10 @@ public class EnemyAI : MonoBehaviour
     [Header("Movement Speed & Formation Order")]
     [Tooltip("Toc do chay nhanh khi o trang thai Chase.")]
     [SerializeField] private float chaseSpeed = 6.5f;
+    [Tooltip("Toc do bo chay khi phat hien luu dan (uu tien cao nhat, ke ca khi dang duoi Player).")]
+    [SerializeField] private float grenadeFleeSpeed = 8.5f;
+    [Tooltip("Khoang cach moi buoc bo chay tinh tu vi tri hien tai theo huong tranh luu dan.")]
+    [SerializeField] private float grenadeFleeDistance = 8f;
     [Tooltip("Khoang cach gian cach phia sau giua cac quai theo thu tu uu tien (can chien truoc, mau cao truoc, mau yeu sau).")]
     [SerializeField] private float formationSpacing = 1.25f;
 
@@ -78,6 +82,7 @@ public class EnemyAI : MonoBehaviour
 
     private Vector3 investigatePoint;
     private float investigateTimer;
+    private bool isFleeingGrenade;
 
     public EnemyState CurrentState => state;
 
@@ -193,6 +198,13 @@ public class EnemyAI : MonoBehaviour
             return;
         }
 
+        // Uu tien cao nhat: thay luu dan la bo chay ngay, ke ca khi dang duoi/danh Player
+        if (TryHandleGrenadeFlee())
+        {
+            UpdatePathLineRenderer();
+            return;
+        }
+
         if (!lockStateFromInspector && Time.time >= nextStateCheck)
         {
             nextStateCheck = Time.time + stateCheckInterval;
@@ -203,6 +215,75 @@ public class EnemyAI : MonoBehaviour
         UpdateMovementSpeed();
         RunState();
         UpdatePathLineRenderer();
+    }
+
+    private bool TryHandleGrenadeFlee()
+    {
+        if (sensor == null || !sensor.HasGrenadeThreat)
+        {
+            isFleeingGrenade = false;
+            return false;
+        }
+
+        isFleeingGrenade = true;
+        hasPatrolPoint = false;
+        patrolWaitTimer = 0f;
+
+        NavMeshAgent agent = mover != null ? mover.Agent : GetComponent<NavMeshAgent>();
+        if (agent == null)
+        {
+            return true;
+        }
+
+        if (!agent.isOnNavMesh && NavMesh.SamplePosition(transform.position, out NavMeshHit selfHit, 4f, NavMesh.AllAreas))
+        {
+            agent.Warp(selfHit.position);
+        }
+
+        if (!agent.isOnNavMesh)
+        {
+            return true;
+        }
+
+        CacheBaseAgentSpeed();
+        float fleeSpeed = grenadeFleeSpeed > 0.01f
+            ? grenadeFleeSpeed
+            : (chaseSpeed > 0.01f ? chaseSpeed : baseAgentSpeed);
+
+        agent.isStopped = false;
+        agent.stoppingDistance = 0.2f;
+        agent.speed = fleeSpeed;
+
+        Vector3 awayDir = transform.position - sensor.NearestGrenadePosition;
+        awayDir.y = 0f;
+        if (awayDir.sqrMagnitude < 0.0001f)
+        {
+            awayDir = -transform.forward;
+            awayDir.y = 0f;
+        }
+        if (awayDir.sqrMagnitude < 0.0001f)
+        {
+            awayDir = Vector3.back;
+        }
+        awayDir.Normalize();
+
+        float stepDist = Mathf.Max(3f, grenadeFleeDistance);
+        float[] angleOffsets = { 0f, 35f, -35f, 75f, -75f, 115f, -115f, 180f };
+
+        for (int i = 0; i < angleOffsets.Length; i++)
+        {
+            Vector3 dir = Quaternion.Euler(0f, angleOffsets[i], 0f) * awayDir;
+            Vector3 candidate = transform.position + dir * stepDist;
+
+            if (NavMesh.SamplePosition(candidate, out NavMeshHit hit, 4.5f, NavMesh.AllAreas))
+            {
+                agent.SetDestination(hit.position);
+                return true;
+            }
+        }
+
+        agent.SetDestination(transform.position + awayDir * stepDist);
+        return true;
     }
 
     private void SyncStoppingDistanceForState()
@@ -252,7 +333,11 @@ public class EnemyAI : MonoBehaviour
         }
 
         float targetSpeed = baseAgentSpeed;
-        if ((state == EnemyState.Chase || state == EnemyState.Investigate) && chaseSpeed > 0f)
+        if (isFleeingGrenade && grenadeFleeSpeed > 0f)
+        {
+            targetSpeed = grenadeFleeSpeed;
+        }
+        else if ((state == EnemyState.Chase || state == EnemyState.Investigate) && chaseSpeed > 0f)
         {
             targetSpeed = chaseSpeed;
         }

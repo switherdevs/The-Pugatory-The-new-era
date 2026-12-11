@@ -10,17 +10,14 @@ public class WeaponUI : MonoBehaviour
     [Tooltip("Tham chieu toi script WeaponSwitcher trong Scene (Se tu dong tim neu de trong).")]
     [SerializeField] private WeaponSwitcher weaponSwitcher;
 
-    [Tooltip("Tham chieu toi script sung ban moc GrappleHook (Se tu dong tim neu de trong).")]
-    [SerializeField] private GrappleHook grappleHook;
-
     [Header("UI Components (TextMeshPro)")]
-    [Tooltip("TextMeshProUGUI hien thi TEN VU KHI hien tai (Vi du: Rifle, AWP, CombatKnife, Frag Grenade, Grapple Hook).")]
+    [Tooltip("TextMeshProUGUI hien thi TEN VU KHI hien tai (Vi du: Rifle, AWP, CombatKnife, Frag Grenade).")]
     [SerializeField] private TextMeshProUGUI weaponNameText;
 
-    [Tooltip("TextMeshProUGUI hien thi so dan, so luu dan hoac trang thai day moc.")]
+    [Tooltip("TextMeshProUGUI hien thi so dan, so luu dan hoac trang thai vu khi.")]
     [SerializeField] private TextMeshProUGUI ammoText;
 
-    [Tooltip("TextMeshProUGUI hien thi che do ban hoac loai vu khi (SEMI / AUTO / SNIPER / MELEE / GRENADE / GRAPPLE).")]
+    [Tooltip("TextMeshProUGUI hien thi che do ban hoac loai vu khi (SEMI / AUTO / SNIPER / MELEE / GRENADE).")]
     [SerializeField] private TextMeshProUGUI fireModeText;
 
     [Header("Weapon Slot Images (Mang o hien thi vu khi 0..4)")]
@@ -72,11 +69,6 @@ public class WeaponUI : MonoBehaviour
             weaponSwitcher = FindFirstObjectByType<WeaponSwitcher>();
         }
 
-        if (grappleHook == null)
-        {
-            grappleHook = FindFirstObjectByType<GrappleHook>();
-        }
-
         if (audioSource == null)
         {
             audioSource = GetComponent<AudioSource>();
@@ -126,14 +118,6 @@ public class WeaponUI : MonoBehaviour
         SniperWeapon currentSniper = weaponSwitcher.CurrentSniperWeapon;
         MeleeWeapon currentMelee = weaponSwitcher.CurrentMeleeWeapon;
         GrenadeWeapon currentGrenade = weaponSwitcher.CurrentGrenadeWeapon;
-
-        GrappleHook activeGrapple = grappleHook;
-        if (activeGrapple == null && weaponSwitcher.CurrentWeaponName != null)
-        {
-            activeGrapple = FindFirstObjectByType<GrappleHook>();
-        }
-
-        bool isGrappleEquipped = activeGrapple != null && activeGrapple.isActiveAndEnabled;
 
         if (currentGrenade != null)
         {
@@ -211,21 +195,6 @@ public class WeaponUI : MonoBehaviour
             if (fireModeText != null)
             {
                 fireModeText.text = "CLOSE COMBAT";
-            }
-        }
-        else if (isGrappleEquipped)
-        {
-            if (weaponNameText != null)
-            {
-                weaponNameText.text = activeGrapple.WeaponDisplayName.ToUpper();
-            }
-            if (ammoText != null)
-            {
-                ammoText.text = activeGrapple.CurrentStateLabel;
-            }
-            if (fireModeText != null)
-            {
-                fireModeText.text = $"GRAPPLE ({activeGrapple.RangeInfoLabel})";
             }
         }
         else

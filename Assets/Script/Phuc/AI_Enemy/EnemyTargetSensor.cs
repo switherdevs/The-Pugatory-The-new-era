@@ -2,9 +2,8 @@ using UnityEngine;
 
 /// <summary>
 /// Handles target acquisition only: finds the Player (auto, via tag, cached across all
-/// enemies to avoid repeated FindGameObjectWithTag calls), and checks distance + line of
-/// sight. Movement and combat read from this component; they never search for the player
-/// themselves.
+/// enemies to avoid repeated FindGameObjectWithTag calls), checks distance + line of
+/// sight, and detects nearby threats on the "Grenade" layer so enemies can flee.
 /// </summary>
 [DisallowMultipleComponent]
 public class EnemyTargetSensor : MonoBehaviour
@@ -21,6 +20,14 @@ public class EnemyTargetSensor : MonoBehaviour
 
     [Tooltip("How often (seconds) the line-of-sight raycast runs. Distance checks still run every frame (cheap); only the raycast is throttled.")]
     [SerializeField] private float senseInterval = 0.15f;
+
+    [Header("Grenade Threat (Flee)")]
+    [Tooltip("Ban kinh quai phat hien vat the co layer 'Grenade' de bo chay.")]
+    [SerializeField] private float grenadeDetectRadius = 11f;
+    [Tooltip("Tuy chon ghi de mask luu dan. De 0 se tu dong dung layer ten 'Grenade'.")]
+    [SerializeField] private LayerMask grenadeMaskOverride = 0;
+    [Tooltip("Neu bat, ngoai layer 'Grenade' con bat ca object/root co ten hoac tag chua 'grenade' de tranh lech layer prefab.")]
+    [SerializeField] private bool alsoDetectGrenadeByNameOrTag = true;
 
     [Header("Vision Cone")]
     [SerializeField] private bool useVisionCone = true;
@@ -56,6 +63,7 @@ public class EnemyTargetSensor : MonoBehaviour
 
     private Transform player;
     private LayerMask obstacleMask;
+    private LayerMask effectiveGrenadeMask;
     private float nextSenseTime;
     private Quaternion headInitialLocalRot = Quaternion.identity;
     private bool hasHeadInitialLocalRot;
@@ -64,30 +72,19 @@ public class EnemyTargetSensor : MonoBehaviour
     public bool HasLineOfSight { get; private set; }
     public float DistanceToPlayer { get; private set; } = float.MaxValue;
 
-    /// <summary>
-    /// The layer mask this sensor treats as "real obstacles" for its own LOS raycast
-    /// (everything except this enemy's layer and the player's layer). Exposed so other
-    /// components (e.g. EnemyCoverController) test visibility the exact same way instead
-    /// of rebuilding their own mask.
-    /// </summary>
-    public LayerMask ObstacleMask => obstacleMask;
+    public bool HasGrenadeThreat { get; private set; }
+    public Vector3 NearestGrenadePosition { get; private set; }
+    public float GrenadeDetectRadius => grenadeDetectRadius;
 
-    /// <summary>Eye-level height used for this sensor's own LOS raycast.</summary>
+    public LayerMask ObstacleMask => obstacleMask;
     public float EyeHeight => eyeHeight;
 
-    /// <summary>
-    /// World position where the player was last confirmed (set the instant CurrentTarget
-    /// is cleared). EnemyAI uses this to walk to the last known spot instead of abandoning
-    /// the chase immediately when the sensor drops the target.
-    /// </summary>
     public Vector3 LastKnownPosition { get; private set; }
     public bool HasLastKnownPosition { get; private set; }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStaticCache()
     {
-        // Avoids a stale Transform reference surviving across editor Play sessions
-        // when Domain Reload is disabled, while still sharing one lookup per run.
         s_cachedPlayer = null;
     }
 
@@ -96,8 +93,20 @@ public class EnemyTargetSensor : MonoBehaviour
         AutoAssignHead();
         CachePlayer();
         BuildObstacleMask();
-        // Stagger raycast timing across many enemies so they don't all sense on the same frame.
+        BuildGrenadeMask();
         nextSenseTime = Time.time + Random.Range(0f, senseInterval);
+    }
+
+    private void BuildGrenadeMask()
+    {
+        if (grenadeMaskOverride.value != 0)
+        {
+            effectiveGrenadeMask = grenadeMaskOverride;
+            return;
+        }
+
+        int grenadeLayer = LayerMask.NameToLayer("Grenade");
+        effectiveGrenadeMask = grenadeLayer >= 0 ? (1 << grenadeLayer) : 0;
     }
 
     private void AutoAssignHead()
@@ -140,8 +149,6 @@ public class EnemyTargetSensor : MonoBehaviour
     {
         int selfLayer = gameObject.layer;
         int playerLayer = player != null ? player.gameObject.layer : selfLayer;
-        // Raycast against everything except this enemy's own layer and the player's layer,
-        // so only real obstacles (walls, terrain, props) can block line of sight.
         obstacleMask = ~((1 << selfLayer) | (1 << playerLayer));
     }
 
@@ -151,6 +158,13 @@ public class EnemyTargetSensor : MonoBehaviour
         {
             AutoAssignHead();
         }
+
+        if (effectiveGrenadeMask.value == 0 && grenadeMaskOverride.value == 0)
+        {
+            BuildGrenadeMask();
+        }
+
+        UpdateGrenadeThreat();
 
         if (player == null)
         {
@@ -182,6 +196,111 @@ public class EnemyTargetSensor : MonoBehaviour
             {
                 TryCheckLineOfSight();
             }
+        }
+    }
+
+    private bool IsGrenadeObject(GameObject go)
+    {
+        if (go == null || !go.activeInHierarchy)
+        {
+            return false;
+        }
+
+        int layerBit = 1 << go.layer;
+        if (effectiveGrenadeMask.value != 0 && (effectiveGrenadeMask.value & layerBit) != 0)
+        {
+            return true;
+        }
+
+        Transform root = go.transform.root;
+        if (root != null && root.gameObject != go)
+        {
+            int rootBit = 1 << root.gameObject.layer;
+            if (effectiveGrenadeMask.value != 0 && (effectiveGrenadeMask.value & rootBit) != 0)
+            {
+                return true;
+            }
+        }
+
+        if (alsoDetectGrenadeByNameOrTag)
+        {
+            string lowerName = go.name.ToLowerInvariant();
+            if (lowerName.Contains("grenade"))
+            {
+                return true;
+            }
+
+            if (root != null)
+            {
+                string rootLower = root.name.ToLowerInvariant();
+                if (rootLower.Contains("grenade"))
+                {
+                    return true;
+                }
+            }
+
+            try
+            {
+                if (go.CompareTag("Grenade") || (root != null && root.CompareTag("Grenade")))
+                {
+                    return true;
+                }
+            }
+            catch (UnityException)
+            {
+                // Tag "Grenade" chua duoc tao trong Tag Manager thi bo qua an toan
+            }
+        }
+
+        return false;
+    }
+
+    private void UpdateGrenadeThreat()
+    {
+        HasGrenadeThreat = false;
+
+        if (grenadeDetectRadius <= 0.01f)
+        {
+            return;
+        }
+
+        int scanMask = (effectiveGrenadeMask.value != 0 && !alsoDetectGrenadeByNameOrTag)
+            ? effectiveGrenadeMask.value
+            : ~0;
+
+        Collider[] hits = Physics.OverlapSphere(
+            transform.position,
+            grenadeDetectRadius,
+            scanMask,
+            QueryTriggerInteraction.Collide
+        );
+
+        float closestDistSqr = float.MaxValue;
+        Vector3 closestPos = default;
+        bool foundAny = false;
+
+        for (int i = 0; i < hits.Length; i++)
+        {
+            Collider col = hits[i];
+            if (col == null || !IsGrenadeObject(col.gameObject))
+            {
+                continue;
+            }
+
+            Vector3 candidatePos = col.bounds.center;
+            float distSqr = (candidatePos - transform.position).sqrMagnitude;
+            if (distSqr < closestDistSqr)
+            {
+                closestDistSqr = distSqr;
+                closestPos = candidatePos;
+                foundAny = true;
+            }
+        }
+
+        if (foundAny)
+        {
+            HasGrenadeThreat = true;
+            NearestGrenadePosition = closestPos;
         }
     }
 
@@ -241,10 +360,6 @@ public class EnemyTargetSensor : MonoBehaviour
         return angle;
     }
 
-    /// <summary>
-    /// Drops the current target while recording where it was last seen, so callers can
-    /// investigate that spot instead of forgetting the chase outright.
-    /// </summary>
     private void ClearTarget()
     {
         if (CurrentTarget != null)
@@ -256,10 +371,6 @@ public class EnemyTargetSensor : MonoBehaviour
         HasLineOfSight = false;
     }
 
-    /// <summary>
-    /// Call once the investigate point has been consumed (reached or given up on), so a
-    /// fresh acquisition later starts clean.
-    /// </summary>
     public void ConsumeLastKnownPosition()
     {
         HasLastKnownPosition = false;
@@ -315,10 +426,6 @@ public class EnemyTargetSensor : MonoBehaviour
         return verticalAngleDelta <= verticalVisionAngle * 0.5f;
     }
 
-    /// <summary>
-    /// Throttled line-of-sight raycast. Returns the up-to-date HasLineOfSight value
-    /// (reusing the previous result between intervals rather than recomputing every frame).
-    /// </summary>
     private bool TryCheckLineOfSight()
     {
         if (Time.time < nextSenseTime)
@@ -364,6 +471,19 @@ public class EnemyTargetSensor : MonoBehaviour
 
         Gizmos.color = new Color(1f, 0.15f, 0.15f, 0.4f * s);
         DrawHorizontalCircleGizmo(transform.position, loseTargetRange, 48);
+
+        if (grenadeDetectRadius > 0.01f)
+        {
+            Gizmos.color = new Color(1f, 0.25f, 0.9f, 0.65f * s);
+            DrawHorizontalCircleGizmo(transform.position, grenadeDetectRadius, 48);
+        }
+
+        if (HasGrenadeThreat)
+        {
+            Gizmos.color = new Color(1f, 0.1f, 0.85f, 0.95f * s);
+            Gizmos.DrawSphere(NearestGrenadePosition, 0.28f);
+            Gizmos.DrawLine(transform.position + Vector3.up * 0.2f, NearestGrenadePosition);
+        }
 
         Vector3 eyeOrigin = transform.position + Vector3.up * eyeHeight;
         Gizmos.color = new Color(0.2f, 1f, 0.6f, 0.85f * s);

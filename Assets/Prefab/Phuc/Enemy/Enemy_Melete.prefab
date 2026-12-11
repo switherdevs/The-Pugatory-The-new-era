@@ -750,6 +750,8 @@ GameObject:
   - component: {fileID: 396275882319724232}
   - component: {fileID: 5120448316976670843}
   - component: {fileID: 862111628823585981}
+  - component: {fileID: 4118745014125527693}
+  - component: {fileID: 7749208085595165870}
   m_Layer: 11
   m_Name: Enemy_Melete
   m_TagString: Enemy
@@ -1081,6 +1083,11 @@ MonoBehaviour:
   loseTargetRange: 50
   eyeHeight: 1.6
   senseInterval: 0.15
+  grenadeDetectRadius: 15
+  grenadeMaskOverride:
+    serializedVersion: 2
+    m_Bits: 8192
+  alsoDetectGrenadeByNameOrTag: 1
   useVisionCone: 1
   visionAngle: 110
   useVerticalVisionCone: 1
@@ -1090,7 +1097,7 @@ MonoBehaviour:
   headTurnSpeed: 10
   maxHeadUpAngle: 65
   maxHeadDownAngle: 65
-  maxHeadYawAngle: 85
+  maxHeadYawAngle: 100
   showGizmos: 1
   showGizmosAlways: 0
 --- !u!114 &396275882319724232
@@ -1143,13 +1150,82 @@ MonoBehaviour:
   patrolMinWaitTime: 1
   patrolMaxWaitTime: 3
   investigateWaitTime: 3
-  chaseSpeed: 25
+  chaseSpeed: 30
+  grenadeFleeSpeed: 30
+  grenadeFleeDistance: 10
   formationSpacing: 1.25
   state: 0
   lockStateFromInspector: 0
   showParameterGizmos: 1
   showPathLineRenderer: 1
   pathLineWidth: 0.08
+--- !u!114 &4118745014125527693
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5385758869426860017}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1431298f20a707d48b34d0f0fd272d93, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyHealRetreatController
+  triggerHpRatio: 0.25
+  resumeCombatHpRatio: 0.8
+  healPerSecond: 12
+  allySearchRadius: 20
+  allyCheckInterval: 0.4
+  minSafeDistanceFromPlayer: 8.5
+  playerAttackDetectRadius: 14
+  counterAttackDuration: 2.5
+  meleeCooldownMultiplier: 0.55
+  rangedCooldownMultiplier: 0.55
+  rejectSpotCooldown: 4
+  coverSearchRadius: 30
+  hideClearance: 0.75
+  navSampleRadius: 2.5
+  arrivalTolerance: 0.65
+  retreatSpeed: 6.5
+  searchCooldown: 1
+  showGizmos: 1
+  showGizmosAlways: 1
+  showAllyRadiusGizmo: 1
+  showCoverSearchGizmo: 1
+  showSafeDistanceGizmo: 1
+  showAttackDetectGizmo: 1
+--- !u!114 &7749208085595165870
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5385758869426860017}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: da28ab1c553cbcd459d6c9b232b5bd87, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyWallClimber
+  checkInterval: 0.4
+  maxChaseDistance: 25
+  detourRatio: 2.5
+  detourExtra: 8
+  cooldownAfterClimb: 4
+  cooldownAfterFail: 2
+  probeDistance: 2.2
+  probeHeight: 0.9
+  maxWallNormalY: 0.3
+  minClimbHeight: 0.9
+  maxClimbHeight: 30
+  bodyRadius: 0.35
+  bodyHeight: 1.8
+  landingSearchRadius: 1.2
+  climbSpeed: 10
+  moveOverSpeed: 3.5
+  approachTimeout: 6
+  stuckTime: 1
+  stuckMinProgress: 0.2
+  showGizmos: 1
 --- !u!1 &6061792329822364036
 GameObject:
   m_ObjectHideFlags: 0

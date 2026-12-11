@@ -50,7 +50,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &5145102785694844030
 RectTransform:
   m_ObjectHideFlags: 0
@@ -163,7 +163,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &2050949787815937548
 RectTransform:
   m_ObjectHideFlags: 0
@@ -2681,6 +2681,7 @@ MonoBehaviour:
   thoiGianChoHoiMau: 5
   tocDoHoiMau: 10
   batRagdollKhiChet: 1
+  tachRigidbodyKhiChet: 1
   playerChimXuongDatVaHuy: 0
   thoiGianChoTruocKhiChim: 15
   doSauChimXuongDat: 2.5
@@ -3140,6 +3141,7 @@ GameObject:
   - component: {fileID: 5932918838033638196}
   - component: {fileID: 6813924575249703401}
   - component: {fileID: 4768004406305984400}
+  - component: {fileID: 1191585895490979111}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -3329,6 +3331,34 @@ MonoBehaviour:
   jumpAngleAmount: 2
   lookAction: {fileID: -5630151704836100654, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   playerBody: {fileID: 1475286881056047159}
+--- !u!114 &1191585895490979111
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6331562550841448542}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fb96b43513fddb04f8d3557b444d6ac7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerSafeZoneMeshCuller
+  targetCamera: {fileID: 421954269241359649}
+  playerTransform: {fileID: 1475286881056047159}
+  safeRadius3D: 100
+  fanRadius: 1200
+  fanHorizontalAngle: 180
+  fanVerticalAngle: 160
+  showSafeZoneGizmo: 1
+  showCameraFanGizmo: 1
+  showFanGizmoAlways: 1
+  scanBatchSize: 128
+  scanStepDelay: 0.01
+  includeInactiveObjects: 0
+  rescanPeriodically: 1
+  rescanInterval: 3
+  visibilityCheckInterval: 0.06
+  visibilityBatchSize: 256
 --- !u!1 &6502799638042767523
 GameObject:
   m_ObjectHideFlags: 0

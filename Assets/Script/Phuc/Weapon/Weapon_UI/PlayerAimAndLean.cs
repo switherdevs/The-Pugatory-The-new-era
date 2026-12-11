@@ -262,7 +262,6 @@ public class PlayerAimAndLean : MonoBehaviour
         if (rootSearch.GetComponentInChildren<SniperWeapon>(false) != null) return true;
         if (rootSearch.GetComponentInChildren<MeleeWeapon>(false) != null) return true;
         if (rootSearch.GetComponentInChildren<GrenadeWeapon>(false) != null) return true;
-        if (rootSearch.GetComponentInChildren<GrappleHook>(false) != null) return true;
 
         return false;
     }

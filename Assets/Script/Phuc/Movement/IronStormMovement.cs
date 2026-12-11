@@ -258,6 +258,11 @@ public class IronStormMovement : MonoBehaviour
         smoothVelocityRef = Vector3.zero;
     }
 
+    public void SetVerticalVelocity(float verticalVelocity)
+    {
+        velocity.y = verticalVelocity;
+    }
+
     public bool TryStepJumpPackDash(float deltaTime, Vector3 preferredDirection)
     {
         if (!allowJumpPackDash) return false;
@@ -373,7 +378,7 @@ public class IronStormMovement : MonoBehaviour
         if (isDashing)
         {
             controller.Move(dashDirection * dashSpeed * dt);
-            dashTimer -= dt;
+            dashTimer -= deltaTimeOrDt(dt);
             if (!groundedForMovement)
             {
                 velocity.y += gravity * airDashVerticalCarry * dt;
@@ -491,4 +496,6 @@ public class IronStormMovement : MonoBehaviour
         velocity.y += gravity * dt;
         controller.Move(new Vector3(0f, velocity.y * dt, 0f));
     }
+
+    private static float deltaTimeOrDt(float dt) => dt;
 }

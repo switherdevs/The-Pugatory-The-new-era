@@ -927,8 +927,7 @@ public class WeaponSwitcher : MonoBehaviour
                 current.GetComponent<SemiAutoWeapon>() != null ||
                 current.GetComponent<SniperWeapon>() != null ||
                 current.GetComponent<MeleeWeapon>() != null ||
-                current.GetComponent<GrenadeWeapon>() != null ||
-                current.GetComponent<GrappleHook>() != null)
+                current.GetComponent<GrenadeWeapon>() != null)
             {
                 return current.gameObject;
             }
