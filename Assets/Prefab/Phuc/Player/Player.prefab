@@ -2299,6 +2299,7 @@ GameObject:
   - component: {fileID: 838388880556391756}
   - component: {fileID: 4071964502354628133}
   - component: {fileID: 2338577789386339526}
+  - component: {fileID: 1623297647895932798}
   m_Layer: 10
   m_Name: Player
   m_TagString: Player
@@ -2628,7 +2629,6 @@ MonoBehaviour:
   moveAction: {fileID: -1680190386980627800, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   boostAction: {fileID: -7471211009204490832, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   movementScript: {fileID: 5464887421486324670}
-  grappleHookScript: {fileID: 0}
   cameraScript: {fileID: 4768004406305984400}
   moveReferenceTransform: {fileID: 9099146935271944496}
   launchUpSpeed: 14
@@ -2891,6 +2891,36 @@ MonoBehaviour:
   unlockCursorOnGameOver: 1
   playerHealth: {fileID: 6345309465837024934}
   mainMenuSceneName: SampleScene
+--- !u!114 &1623297647895932798
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5361435603796722228}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dc81f501cd3d969448e3c3e95ddff55e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FallDamageAndLanding
+  fallDamageThresholdHeight: 20
+  baseFallDamage: 15
+  damagePerExtraMeter: 6
+  maxFallDamage: 0
+  landingShakeDuration: 0.25
+  minLandingShakeIntensity: 0.35
+  maxLandingShakeIntensity: 1.1
+  landingVfxPrefab: {fileID: 0}
+  landingVfxAnchor: {fileID: 1475286881056047159}
+  audioSource: {fileID: 0}
+  landingSound: {fileID: 0}
+  landingSoundVolume: 0.9
+  controller: {fileID: 0}
+  movement: {fileID: 0}
+  jumpPack: {fileID: 0}
+  grappleGun: {fileID: 0}
+  healthSystem: {fileID: 0}
+  cameraScript: {fileID: 0}
 --- !u!1 &5502667422601066646
 GameObject:
   m_ObjectHideFlags: 0
