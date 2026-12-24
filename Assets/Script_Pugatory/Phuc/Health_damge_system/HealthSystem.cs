@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.Events;
+using UnityEngine.AI;
+using UnityEngine.Animations;
 
 public class HealthSystem : MonoBehaviour
 {
@@ -12,6 +14,20 @@ public class HealthSystem : MonoBehaviour
         NguoiChoi,
         QuaiVat
     }
+
+    public enum HuongNgaKhiChet
+    {
+        TuDong,
+        RaTruoc,
+        RaSau
+    }
+
+    private static readonly string[] TuKhoaTatKhiChet =
+    {
+        "attack", "controller", "movement", "switcher", "weapon", "shooter",
+        "camera", "ai", "look", "aim", "head", "neck", "track", "sensor",
+        "ik", "constraint", "turret", "face", "orient", "rigbuilder"
+    };
 
     [Header("1. Thiết lập Phe & Máu cơ bản")]
     [Tooltip("Chọn đối tượng này là Người chơi hay Quái vật.")]
@@ -62,17 +78,36 @@ public class HealthSystem : MonoBehaviour
     [Tooltip("Lượng máu hồi phục mỗi giây.")]
     [SerializeField] private float tocDoHoiMau = 10f;
 
-    [Header("3b. Ragdoll & Chìm Xuống Đất Khi Chết")]
-    [Tooltip("Bật/tắt chuyển sang Ragdoll khi chết (áp dụng cho cả Quái vật và Người chơi).")]
+    [Header("3b. Ragdoll, Ngã Xuống Đất & Chìm Khi Chết")]
+    [Tooltip("Bật/tắt chuyển sang Ragdoll/ngã khi chết (áp dụng cho cả Quái vật và Người chơi).")]
     [SerializeField] private bool batRagdollKhiChet = true;
 
-    [Tooltip("Khi chết, tách các vật có Rigidbody thuộc GameObject này ra khỏi phân cấp cha/con để không còn thuộc sở hữu của quái.")]
+    [Tooltip("Khi chết, chỉ tách các GameObject được chỉ định trong danh sách bên dưới.")]
     [SerializeField] private bool tachRigidbodyKhiChet = true;
 
-    [Tooltip("Nếu bật, Người chơi cũng sẽ chìm xuống đất và bị Destroy sau khi thành Ragdoll. Để false nếu muốn giữ xác Player khi hiện màn thua.")]
+    [Tooltip("Danh sách GameObject con được phép tách ra và gắn Rigidbody để rơi khi chết (không tự thêm Rigidbody cho các con khác).")]
+    [SerializeField] private Transform[] cacGameObjectDuocChiDinhTachRoi;
+
+    [Tooltip("Hướng ngã khi chết (Tự động chọn trước/sau, ngã ra trước hoặc ngã ra sau).")]
+    [SerializeField] private HuongNgaKhiChet huongNgaKhiChet = HuongNgaKhiChet.TuDong;
+
+    [Tooltip("Lực đẩy/mô-men lật áp lên Ragdoll/mảnh tách rời để ngã hẳn ra trước hoặc sau.")]
+    [SerializeField] private float lucLatRagdoll = 4.5f;
+
+    [Tooltip("Góc ngã nằm ngang (độ) khi không có khớp ragdoll vật lý sẵn.")]
+    [Range(45f, 95f)]
+    [SerializeField] private float gocNgaKhiKhongCoRagdoll = 85f;
+
+    [Tooltip("Thời gian chạy hiệu ứng ngã đổ xuống đất (giây).")]
+    [SerializeField] private float thoiGianNgaXuongDat = 0.45f;
+
+    [Tooltip("Layer mặt đất dùng để dò độ cao sàn, chống chi tiết nhỏ rơi xuyên đất.")]
+    [SerializeField] private LayerMask layerMatDat = ~0;
+
+    [Tooltip("Nếu bật, Người chơi cũng sẽ chìm xuống đất và bị Destroy sau khi thành Ragdoll.")]
     [SerializeField] private bool playerChimXuongDatVaHuy = false;
 
-    [Tooltip("Thời gian chờ sau khi thành Ragdoll trước khi bắt đầu chìm xuống lòng đất (giây).")]
+    [Tooltip("Thời gian chờ sau khi ngã trước khi bắt đầu chìm xuống lòng đất (giây).")]
     [SerializeField] private float thoiGianChoTruocKhiChim = 15f;
 
     [Tooltip("Độ sâu chìm xuống dưới mặt đất (mét).")]
@@ -80,9 +115,6 @@ public class HealthSystem : MonoBehaviour
 
     [Tooltip("Thời gian chạy hiệu ứng chìm xuống lòng đất trước khi Destroy (giây).")]
     [SerializeField] private float thoiGianChimXuongDat = 2.5f;
-
-    [Tooltip("Nếu bật, tự bật Rigidbody/Collider cho các khớp con để làm ragdoll ngay cả khi chưa tạo sẵn Rigidbody con.")]
-    [SerializeField] private bool tuDongKichHoatKhungXuongRagdoll = true;
 
     [Header("3c. Màn Hình Thua Game (Khi Người Chơi Chết)")]
     [Tooltip("Thời gian chờ sau khi Player chết trước khi hiện màn hình thua game (giây).")]
@@ -92,13 +124,8 @@ public class HealthSystem : MonoBehaviour
     [SerializeField] private GameOverController gameOverController;
 
     [Header("4. Thanh máu & Thanh giáp UI (Tùy chọn)")]
-    [Tooltip("Kéo Slider thanh máu của Player (trên HUD) hoặc thanh máu trên đầu Quái vào đây.")]
     [SerializeField] private Slider thanhMauSlider;
-
-    [Tooltip("Kéo Slider thanh năng lượng giáp vào đây (tùy chọn).")]
     [SerializeField] private Slider thanhGiapSlider;
-
-    [Tooltip("Tự động ẩn thanh máu của Quái khi đầy máu hoặc khi đã chết.")]
     [SerializeField] private bool anThanhMauKhiDay = true;
 
     [Header("5. Âm thanh & Hiệu ứng")]
@@ -109,8 +136,6 @@ public class HealthSystem : MonoBehaviour
     [SerializeField] private AudioClip amThanhChet;
     [Range(0f, 1f)]
     [SerializeField] private float amLuong = 0.9f;
-
-    [Tooltip("Prefab hiệu ứng nổ/máu/tia lửa sinh ra khi bị hạ gục (tùy chọn).")]
     [SerializeField] private GameObject hieuUngKhiChet;
 
     [Header("6. Sự kiện mở rộng (Events)")]
@@ -124,10 +149,16 @@ public class HealthSystem : MonoBehaviour
     private bool daChet = false;
     private float thoiDiemTrungDonCuoi = -999f;
     private Coroutine quyTrinhRagdollVaChimRoutine;
+    private Coroutine quyTrinhNgaThanRoutine;
     private Coroutine quyTrinhHienManThuaRoutine;
 
-    private Animator animator;
+    private readonly List<Transform> danhSachConDaTach = new List<Transform>();
+    private readonly List<Vector3> viTriBatDauConDaTach = new List<Vector3>();
+
+    private Animator[] danhSachAnimator;
     private CharacterController characterController;
+    private NavMeshAgent navAgent;
+    private EnemyAI enemyAI;
 
     public LoaiDoiTuong Phe => loaiDoiTuong;
     public float MauHienTai => mauHienTai;
@@ -145,13 +176,6 @@ public class HealthSystem : MonoBehaviour
         giapToiDa = Mathf.Max(0f, giapToiDa);
         mauHienTai = Mathf.Clamp(mauHienTai, 0f, mauToiDa);
         giapHienTai = Mathf.Clamp(giapHienTai, 0f, giapToiDa);
-
-        if (Application.isPlaying)
-        {
-            CapNhatUI();
-            onMauThayDoi?.Invoke(mauHienTai, mauToiDa);
-            onGiapThayDoi?.Invoke(giapHienTai, giapToiDa);
-        }
     }
 
     private void Awake()
@@ -164,25 +188,23 @@ public class HealthSystem : MonoBehaviour
             ? Mathf.Clamp(giapKhoiDau, 0f, giapToiDa)
             : giapToiDa;
 
-        if (nguonAmThanh == null)
+        if (nguonAmThanh == null && !TryGetComponent(out nguonAmThanh))
         {
-            nguonAmThanh = GetComponent<AudioSource>();
-            if (nguonAmThanh == null)
-            {
-                nguonAmThanh = gameObject.AddComponent<AudioSource>();
-                nguonAmThanh.playOnAwake = false;
-            }
+            nguonAmThanh = gameObject.AddComponent<AudioSource>();
+            nguonAmThanh.playOnAwake = false;
         }
 
-        animator = GetComponentInChildren<Animator>();
-        characterController = GetComponent<CharacterController>();
+        danhSachAnimator = GetComponentsInChildren<Animator>(true);
+        TryGetComponent(out characterController);
+        TryGetComponent(out navAgent);
+        TryGetComponent(out enemyAI);
 
         if (loaiDoiTuong == LoaiDoiTuong.NguoiChoi && gameOverController == null)
         {
             gameOverController = UnityEngine.Object.FindFirstObjectByType<GameOverController>();
         }
 
-        KhoiTaoUI();
+        CapNhatUI(khoiTao: true);
     }
 
     private void Update()
@@ -195,10 +217,7 @@ public class HealthSystem : MonoBehaviour
         }
     }
 
-    public void TakeDamage(float amount)
-    {
-        NhanSatThuong(amount);
-    }
+    public void TakeDamage(float amount) => NhanSatThuong(amount);
 
     public void NhanSatThuong(float satThuongGoc)
     {
@@ -228,14 +247,15 @@ public class HealthSystem : MonoBehaviour
                 ? Mathf.Min(satThuongGoc * 0.5f, tranMauMat)
                 : 0f;
 
-            satThuongVaoMau = Mathf.Max(satThuongToiThieu, Mathf.Min(satThuongGoc, tranMauMat * heSoDamage));
-            satThuongVaoMau = Mathf.Clamp(satThuongVaoMau, 0f, tranMauMat);
+            satThuongVaoMau = Mathf.Clamp(
+                Mathf.Max(satThuongToiThieu, Mathf.Min(satThuongGoc, tranMauMat * heSoDamage)),
+                0f,
+                tranMauMat);
 
             float heSoGiap = loaiDoiTuong == LoaiDoiTuong.QuaiVat
                 ? Mathf.Max(1f, heSoTieuHaoGiap)
                 : Mathf.Max(0f, heSoTieuHaoGiap);
-            float luongGiapTieuHao = satThuongGoc * heSoGiap;
-            giapHienTai = Mathf.Max(0f, giapHienTai - luongGiapTieuHao);
+            giapHienTai = Mathf.Max(0f, giapHienTai - satThuongGoc * heSoGiap);
             onGiapThayDoi?.Invoke(giapHienTai, giapToiDa);
         }
         else
@@ -260,14 +280,7 @@ public class HealthSystem : MonoBehaviour
         }
         else
         {
-            if (daChanBangGiap && amThanhGiapChan != null)
-            {
-                PhatAmThanh(amThanhGiapChan);
-            }
-            else
-            {
-                PhatAmThanh(amThanhTrungDon);
-            }
+            PhatAmThanh(daChanBangGiap && amThanhGiapChan != null ? amThanhGiapChan : amThanhTrungDon);
         }
     }
 
@@ -300,11 +313,20 @@ public class HealthSystem : MonoBehaviour
             quyTrinhRagdollVaChimRoutine = null;
         }
 
+        if (quyTrinhNgaThanRoutine != null)
+        {
+            StopCoroutine(quyTrinhNgaThanRoutine);
+            quyTrinhNgaThanRoutine = null;
+        }
+
         if (quyTrinhHienManThuaRoutine != null)
         {
             StopCoroutine(quyTrinhHienManThuaRoutine);
             quyTrinhHienManThuaRoutine = null;
         }
+
+        danhSachConDaTach.Clear();
+        viTriBatDauConDaTach.Clear();
 
         daChet = false;
         mauHienTai = mauToiDa;
@@ -314,20 +336,56 @@ public class HealthSystem : MonoBehaviour
         onGiapThayDoi?.Invoke(giapHienTai, giapToiDa);
     }
 
-    private void TachCacVatCoRigidbodyKhiChet()
+    private void TatCacRangBuocVaNhinDau()
     {
-        if (!tachRigidbodyKhiChet) return;
-
-        Rigidbody[] cacRigidbody = GetComponentsInChildren<Rigidbody>(true);
-        for (int i = 0; i < cacRigidbody.Length; i++)
+        Behaviour[] constraints = GetComponentsInChildren<Behaviour>(true);
+        for (int i = 0; i < constraints.Length; i++)
         {
-            Rigidbody rb = cacRigidbody[i];
-            if (rb == null || rb.transform == transform) continue;
-
-            if (rb.transform.parent != null)
+            Behaviour b = constraints[i];
+            if (b == null || b == this) continue;
+            if (b is AimConstraint || b is LookAtConstraint || b is RotationConstraint || b is ParentConstraint || b is PositionConstraint)
             {
-                rb.transform.SetParent(null, true);
+                b.enabled = false;
             }
+        }
+
+        MonoBehaviour[] cacScript = GetComponentsInChildren<MonoBehaviour>(true);
+        for (int i = 0; i < cacScript.Length; i++)
+        {
+            MonoBehaviour mb = cacScript[i];
+            if (mb == null || mb == this || mb is GameOverController) continue;
+
+            string tenType = mb.GetType().Name.ToLowerInvariant();
+            for (int k = 0; k < TuKhoaTatKhiChet.Length; k++)
+            {
+                if (tenType.Contains(TuKhoaTatKhiChet[k]))
+                {
+                    mb.enabled = false;
+                    break;
+                }
+            }
+        }
+    }
+
+    private void TachCacGameObjectDuocChiDinh()
+    {
+        danhSachConDaTach.Clear();
+        viTriBatDauConDaTach.Clear();
+
+        if (!tachRigidbodyKhiChet || cacGameObjectDuocChiDinhTachRoi == null) return;
+
+        Transform uiRoot = thanhMauSlider != null ? thanhMauSlider.transform.root : null;
+
+        for (int i = 0; i < cacGameObjectDuocChiDinhTachRoi.Length; i++)
+        {
+            Transform target = cacGameObjectDuocChiDinhTachRoi[i];
+            if (target == null || target == transform) continue;
+            if (danhSachConDaTach.Contains(target)) continue;
+            if (thanhMauSlider != null && (target == thanhMauSlider.transform || target.IsChildOf(thanhMauSlider.transform))) continue;
+            if (uiRoot != null && target == uiRoot && uiRoot != transform) continue;
+
+            target.SetParent(null, true);
+            danhSachConDaTach.Add(target);
         }
     }
 
@@ -350,60 +408,39 @@ public class HealthSystem : MonoBehaviour
 
         onChet?.Invoke();
 
-        if (characterController != null)
+        if (navAgent != null)
         {
-            characterController.enabled = false;
-        }
-
-        if (animator != null)
-        {
-            animator.enabled = false;
-        }
-
-        EnemyAI enemyAI = GetComponent<EnemyAI>();
-        if (enemyAI != null)
-        {
-            enemyAI.enabled = false;
-        }
-
-        MonoBehaviour[] cacScriptKhac = GetComponentsInChildren<MonoBehaviour>(true);
-        for (int i = 0; i < cacScriptKhac.Length; i++)
-        {
-            MonoBehaviour mb = cacScriptKhac[i];
-            if (mb == null || mb == this || mb is GameOverController) continue;
-            string tenType = mb.GetType().Name.ToLowerInvariant();
-            bool laScriptDieuKhien =
-                tenType.Contains("attack") ||
-                tenType.Contains("controller") ||
-                tenType.Contains("movement") ||
-                tenType.Contains("switcher") ||
-                tenType.Contains("weapon") ||
-                tenType.Contains("shooter") ||
-                tenType.Contains("camera") ||
-                tenType.Contains("ai");
-
-            if (laScriptDieuKhien)
+            if (navAgent.isOnNavMesh)
             {
-                mb.enabled = false;
+                navAgent.isStopped = true;
+                navAgent.ResetPath();
+            }
+            navAgent.enabled = false;
+        }
+
+        if (characterController != null) characterController.enabled = false;
+
+        if (danhSachAnimator != null)
+        {
+            for (int i = 0; i < danhSachAnimator.Length; i++)
+            {
+                if (danhSachAnimator[i] != null) danhSachAnimator[i].enabled = false;
             }
         }
 
-        TachCacVatCoRigidbodyKhiChet();
+        if (enemyAI != null) enemyAI.enabled = false;
+
+        TatCacRangBuocVaNhinDau();
+        TachCacGameObjectDuocChiDinh();
 
         bool choPhepChimVaHuy = (loaiDoiTuong == LoaiDoiTuong.QuaiVat) || playerChimXuongDatVaHuy;
 
-        if (quyTrinhRagdollVaChimRoutine != null)
-        {
-            StopCoroutine(quyTrinhRagdollVaChimRoutine);
-        }
+        if (quyTrinhRagdollVaChimRoutine != null) StopCoroutine(quyTrinhRagdollVaChimRoutine);
         quyTrinhRagdollVaChimRoutine = StartCoroutine(RagdollRoiChoVaChimXuongDat(choPhepChimVaHuy));
 
         if (loaiDoiTuong == LoaiDoiTuong.NguoiChoi)
         {
-            if (quyTrinhHienManThuaRoutine != null)
-            {
-                StopCoroutine(quyTrinhHienManThuaRoutine);
-            }
+            if (quyTrinhHienManThuaRoutine != null) StopCoroutine(quyTrinhHienManThuaRoutine);
             quyTrinhHienManThuaRoutine = StartCoroutine(HienManThuaSauCho());
         }
     }
@@ -411,105 +448,197 @@ public class HealthSystem : MonoBehaviour
     private IEnumerator HienManThuaSauCho()
     {
         float cho = Mathf.Max(0f, thoiGianChoHienManThua);
-        if (cho > 0f)
-        {
-            yield return new WaitForSecondsRealtime(cho);
-        }
+        if (cho > 0f) yield return new WaitForSecondsRealtime(cho);
 
         if (gameOverController == null)
         {
             gameOverController = UnityEngine.Object.FindFirstObjectByType<GameOverController>();
         }
 
-        if (gameOverController != null)
-        {
-            gameOverController.ShowGameOver();
-        }
-
+        if (gameOverController != null) gameOverController.ShowGameOver();
         quyTrinhHienManThuaRoutine = null;
     }
 
-    private static void MoKhoaRotationRigidbody(Rigidbody rb)
+    private float LayHeSoHuongNga()
     {
-        if (rb == null) return;
-        rb.constraints &= ~RigidbodyConstraints.FreezeRotation;
+        if (huongNgaKhiChet == HuongNgaKhiChet.RaTruoc) return 1f;
+        if (huongNgaKhiChet == HuongNgaKhiChet.RaSau) return -1f;
+        return UnityEngine.Random.value < 0.5f ? 1f : -1f;
     }
 
-    private static void ResetVanTocAnToan(Rigidbody rb)
+    private static void CauHinhRigidbodyRagdoll(Rigidbody rb, float linearDamping, float angularDamping)
     {
-        if (rb == null || rb.isKinematic) return;
+        if (rb == null) return;
+        rb.isKinematic = false;
+        rb.constraints &= ~RigidbodyConstraints.FreezeRotation;
+        rb.linearDamping = Mathf.Max(rb.linearDamping, linearDamping);
+        rb.angularDamping = Mathf.Min(rb.angularDamping > 0f ? rb.angularDamping : angularDamping, angularDamping);
+        rb.maxLinearVelocity = 12f;
+        rb.useGravity = true;
         rb.linearVelocity = Vector3.zero;
         rb.angularVelocity = Vector3.zero;
+        rb.interpolation = RigidbodyInterpolation.Interpolate;
+        rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+    }
+
+    private static void VoHieuHoaRigidbody(Rigidbody rb)
+    {
+        if (rb == null) return;
+        if (!rb.isKinematic)
+        {
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+        }
+        rb.useGravity = false;
+        rb.isKinematic = true;
+    }
+
+    private bool CoColliderVatLyHopLe(Transform part)
+    {
+        if (part == null) return false;
+        Collider[] cols = part.GetComponentsInChildren<Collider>(true);
+        for (int i = 0; i < cols.Length; i++)
+        {
+            if (cols[i] != null && cols[i].enabled && !cols[i].isTrigger) return true;
+        }
+        return false;
+    }
+
+    private float LayDoCaoMatDatGanNhat(Vector3 worldPos)
+    {
+        int mask = layerMatDat.value != 0 ? layerMatDat.value : ~0;
+        RaycastHit[] hits = Physics.RaycastAll(worldPos + Vector3.up * 1.2f, Vector3.down, 6f, mask, QueryTriggerInteraction.Ignore);
+
+        float bestY = worldPos.y - 0.5f;
+        bool found = false;
+
+        for (int i = 0; i < hits.Length; i++)
+        {
+            Collider hitCol = hits[i].collider;
+            if (hitCol == null) continue;
+            if (hitCol.transform == transform || hitCol.transform.IsChildOf(transform)) continue;
+            if (danhSachConDaTach.Contains(hitCol.transform)) continue;
+
+            if (!found || hits[i].point.y > bestY)
+            {
+                bestY = hits[i].point.y;
+                found = true;
+            }
+        }
+
+        return found ? bestY : worldPos.y;
+    }
+
+    private void ThuThapRigidbodyVaColliderCuaXac(List<Rigidbody> outRbs, List<Collider> outCols)
+    {
+        outRbs.Clear();
+        outCols.Clear();
+
+        outRbs.AddRange(GetComponentsInChildren<Rigidbody>(true));
+        outCols.AddRange(GetComponentsInChildren<Collider>(true));
+
+        for (int i = 0; i < danhSachConDaTach.Count; i++)
+        {
+            Transform part = danhSachConDaTach[i];
+            if (part == null) continue;
+            outRbs.AddRange(part.GetComponentsInChildren<Rigidbody>(true));
+            outCols.AddRange(part.GetComponentsInChildren<Collider>(true));
+        }
+    }
+
+    private IEnumerator DoXacNamXuongDat(float gocNga, float thoiGianNga, float heSoHuong)
+    {
+        float duration = Mathf.Max(0.05f, thoiGianNga);
+        Quaternion rotStart = transform.rotation;
+        Vector3 huongNgaTheGioi = transform.forward * heSoHuong;
+        Vector3 trucLat = Vector3.Cross(Vector3.up, huongNgaTheGioi);
+        if (trucLat.sqrMagnitude < 0.001f) trucLat = transform.right;
+        trucLat.Normalize();
+
+        Quaternion rotTarget = Quaternion.AngleAxis(gocNga * heSoHuong, trucLat) * rotStart;
+
+        Vector3 posStart = transform.position;
+        float floorY = LayDoCaoMatDatGanNhat(posStart);
+        float dropAmount = Mathf.Min(0.35f, Mathf.Max(0f, posStart.y - floorY));
+        Vector3 posTarget = new Vector3(posStart.x, Mathf.Max(floorY + 0.05f, posStart.y - dropAmount), posStart.z);
+
+        float elapsed = 0f;
+        while (elapsed < duration)
+        {
+            elapsed += Time.deltaTime;
+            float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / duration));
+            transform.position = Vector3.Lerp(posStart, posTarget, t);
+            transform.rotation = Quaternion.Slerp(rotStart, rotTarget, t);
+            yield return null;
+        }
+
+        transform.position = posTarget;
+        transform.rotation = rotTarget;
+        quyTrinhNgaThanRoutine = null;
     }
 
     private IEnumerator RagdollRoiChoVaChimXuongDat(bool choPhepChimVaHuy)
     {
-        Rigidbody[] rbs = GetComponentsInChildren<Rigidbody>(true);
-        Collider[] cols = GetComponentsInChildren<Collider>(true);
+        float heSoHuong = LayHeSoHuongNga();
+        Vector3 lucDay = (transform.forward * heSoHuong + Vector3.up * 0.25f).normalized * lucLatRagdoll;
+
+        List<Rigidbody> rbs = new List<Rigidbody>();
+        List<Collider> cols = new List<Collider>();
+        ThuThapRigidbodyVaColliderCuaXac(rbs, cols);
+
+        bool coRagdollSan = false;
 
         if (batRagdollKhiChet)
         {
-            for (int i = 0; i < cols.Length; i++)
-            {
-                if (cols[i] != null)
-                {
-                    cols[i].enabled = true;
-                    cols[i].isTrigger = false;
-                }
-            }
-
-            bool coRigidbodyCon = false;
-            for (int i = 0; i < rbs.Length; i++)
+            for (int i = 0; i < rbs.Count; i++)
             {
                 Rigidbody rb = rbs[i];
                 if (rb == null) continue;
 
-                rb.isKinematic = false;
-                MoKhoaRotationRigidbody(rb);
-
-                rb.useGravity = true;
-                ResetVanTocAnToan(rb);
-                rb.interpolation = RigidbodyInterpolation.Interpolate;
-                rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
-                if (rb.gameObject != gameObject)
+                if (rb.gameObject == gameObject || danhSachConDaTach.Contains(rb.transform) || !CoColliderVatLyHopLe(rb.transform))
                 {
-                    coRigidbodyCon = true;
+                    VoHieuHoaRigidbody(rb);
+                    continue;
+                }
+
+                coRagdollSan = true;
+                CauHinhRigidbodyRagdoll(rb, 0.35f, 0.6f);
+                rb.AddForce(lucDay, ForceMode.Impulse);
+                rb.AddTorque(rb.transform.right * (heSoHuong * lucLatRagdoll * 1.5f), ForceMode.Impulse);
+            }
+
+            for (int i = 0; i < cols.Count; i++)
+            {
+                Collider c = cols[i];
+                if (c == null) continue;
+                c.enabled = c.gameObject != gameObject && !c.isTrigger;
+            }
+
+            if (tachRigidbodyKhiChet && danhSachConDaTach.Count > 0)
+            {
+                for (int i = 0; i < danhSachConDaTach.Count; i++)
+                {
+                    Transform part = danhSachConDaTach[i];
+                    if (part == null) continue;
+
+                    if (!part.TryGetComponent(out Rigidbody partRb))
+                    {
+                        partRb = part.gameObject.AddComponent<Rigidbody>();
+                    }
+                    partRb.mass = Mathf.Max(0.5f, partRb.mass);
+                    CauHinhRigidbodyRagdoll(partRb, 0.35f, 0.6f);
+                    partRb.AddForce(lucDay, ForceMode.Impulse);
+                    partRb.AddTorque(part.right * (heSoHuong * lucLatRagdoll * 1.5f), ForceMode.Impulse);
                 }
             }
 
-            if (!coRigidbodyCon && tuDongKichHoatKhungXuongRagdoll)
+            if (!coRagdollSan)
             {
-                Transform[] children = GetComponentsInChildren<Transform>(true);
-                for (int i = 0; i < children.Length; i++)
+                if (quyTrinhNgaThanRoutine != null) StopCoroutine(quyTrinhNgaThanRoutine);
+                quyTrinhNgaThanRoutine = StartCoroutine(DoXacNamXuongDat(gocNgaKhiKhongCoRagdoll, thoiGianNgaXuongDat, heSoHuong));
+                if (danhSachConDaTach.Count == 0)
                 {
-                    Transform t = children[i];
-                    if (t == null || t == transform) continue;
-
-                    bool coCol = t.TryGetComponent(out Collider c);
-                    bool coMesh = t.TryGetComponent(out Renderer _);
-                    if (!coCol && !coMesh) continue;
-
-                    if (!coCol)
-                    {
-                        SphereCollider sc = t.gameObject.AddComponent<SphereCollider>();
-                        sc.radius = 0.12f;
-                    }
-                    else
-                    {
-                        c.enabled = true;
-                        c.isTrigger = false;
-                    }
-
-                    if (!t.TryGetComponent(out Rigidbody boneRb))
-                    {
-                        boneRb = t.gameObject.AddComponent<Rigidbody>();
-                    }
-                    boneRb.isKinematic = false;
-                    MoKhoaRotationRigidbody(boneRb);
-                    boneRb.mass = Mathf.Max(0.5f, boneRb.mass);
-                    boneRb.useGravity = true;
-                    boneRb.interpolation = RigidbodyInterpolation.Interpolate;
-                    boneRb.collisionDetectionMode = CollisionDetectionMode.Continuous;
+                    yield return quyTrinhNgaThanRoutine;
                 }
             }
         }
@@ -521,77 +650,98 @@ public class HealthSystem : MonoBehaviour
         }
 
         float choThoiGian = Mathf.Max(0f, thoiGianChoTruocKhiChim);
-        if (choThoiGian > 0f)
+        float elapsedWait = 0f;
+        while (elapsedWait < choThoiGian)
         {
-            yield return new WaitForSeconds(choThoiGian);
-        }
-
-        rbs = GetComponentsInChildren<Rigidbody>(true);
-        for (int i = 0; i < rbs.Length; i++)
-        {
-            if (rbs[i] == null) continue;
-            ResetVanTocAnToan(rbs[i]);
-            rbs[i].useGravity = false;
-            rbs[i].isKinematic = true;
-        }
-
-        cols = GetComponentsInChildren<Collider>(true);
-        for (int i = 0; i < cols.Length; i++)
-        {
-            if (cols[i] != null)
+            elapsedWait += Time.deltaTime;
+            for (int i = 0; i < danhSachConDaTach.Count; i++)
             {
-                cols[i].enabled = false;
+                Transform part = danhSachConDaTach[i];
+                if (part == null) continue;
+                float floorY = LayDoCaoMatDatGanNhat(part.position);
+                if (part.position.y < floorY - 0.15f)
+                {
+                    if (part.TryGetComponent(out Rigidbody rb)) VoHieuHoaRigidbody(rb);
+                    part.position = new Vector3(part.position.x, floorY + 0.05f, part.position.z);
+                }
             }
+            yield return null;
+        }
+
+        if (quyTrinhNgaThanRoutine != null)
+        {
+            StopCoroutine(quyTrinhNgaThanRoutine);
+            quyTrinhNgaThanRoutine = null;
+        }
+
+        ThuThapRigidbodyVaColliderCuaXac(rbs, cols);
+
+        for (int i = 0; i < rbs.Count; i++) VoHieuHoaRigidbody(rbs[i]);
+        for (int i = 0; i < cols.Count; i++)
+        {
+            if (cols[i] != null) cols[i].enabled = false;
         }
 
         float thoiGianChim = Mathf.Max(0.1f, thoiGianChimXuongDat);
         float doSau = Mathf.Max(0.1f, doSauChimXuongDat);
 
-        Vector3 viTriBatDau = transform.position;
-        Vector3 viTriDich = viTriBatDau + Vector3.down * doSau;
+        Vector3 rootStart = transform.position;
+        Vector3 rootTarget = rootStart + Vector3.down * doSau;
+
+        viTriBatDauConDaTach.Clear();
+        for (int i = 0; i < danhSachConDaTach.Count; i++)
+        {
+            Transform part = danhSachConDaTach[i];
+            viTriBatDauConDaTach.Add(part != null ? part.position : Vector3.zero);
+        }
 
         float elapsed = 0f;
         while (elapsed < thoiGianChim)
         {
             elapsed += Time.deltaTime;
-            float t = Mathf.Clamp01(elapsed / thoiGianChim);
-            float smoothT = Mathf.SmoothStep(0f, 1f, t);
-            transform.position = Vector3.Lerp(viTriBatDau, viTriDich, smoothT);
+            float smoothT = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / thoiGianChim));
+
+            transform.position = Vector3.Lerp(rootStart, rootTarget, smoothT);
+
+            for (int i = 0; i < danhSachConDaTach.Count; i++)
+            {
+                Transform part = danhSachConDaTach[i];
+                if (part == null) continue;
+                Vector3 startPos = viTriBatDauConDaTach[i];
+                part.position = Vector3.Lerp(startPos, startPos + Vector3.down * doSau, smoothT);
+            }
+
             yield return null;
         }
 
-        transform.position = viTriDich;
+        transform.position = rootTarget;
+        for (int i = 0; i < danhSachConDaTach.Count; i++)
+        {
+            Transform part = danhSachConDaTach[i];
+            if (part == null) continue;
+            part.position = viTriBatDauConDaTach[i] + Vector3.down * doSau;
+            Destroy(part.gameObject);
+        }
+
+        danhSachConDaTach.Clear();
+        viTriBatDauConDaTach.Clear();
         quyTrinhRagdollVaChimRoutine = null;
         Destroy(gameObject);
     }
 
-    private void KhoiTaoUI()
+    private void CapNhatUI(bool khoiTao = false)
     {
         if (thanhMauSlider != null)
         {
-            thanhMauSlider.minValue = 0f;
-            thanhMauSlider.maxValue = mauToiDa;
-            thanhMauSlider.value = mauHienTai;
-
-            if (loaiDoiTuong == LoaiDoiTuong.QuaiVat && anThanhMauKhiDay)
+            if (khoiTao)
             {
-                thanhMauSlider.gameObject.SetActive(false);
+                thanhMauSlider.minValue = 0f;
+                if (loaiDoiTuong == LoaiDoiTuong.QuaiVat && anThanhMauKhiDay)
+                {
+                    thanhMauSlider.gameObject.SetActive(false);
+                }
             }
-        }
-
-        if (thanhGiapSlider != null)
-        {
-            thanhGiapSlider.minValue = 0f;
-            thanhGiapSlider.maxValue = giapToiDa;
-            thanhGiapSlider.value = giapHienTai;
-        }
-    }
-
-    private void CapNhatUI()
-    {
-        if (thanhMauSlider != null)
-        {
-            if (loaiDoiTuong == LoaiDoiTuong.QuaiVat && anThanhMauKhiDay && !daChet)
+            else if (loaiDoiTuong == LoaiDoiTuong.QuaiVat && anThanhMauKhiDay && !daChet)
             {
                 bool hienThi = mauHienTai < mauToiDa;
                 if (thanhMauSlider.gameObject.activeSelf != hienThi)
@@ -606,6 +756,7 @@ public class HealthSystem : MonoBehaviour
 
         if (thanhGiapSlider != null)
         {
+            if (khoiTao) thanhGiapSlider.minValue = 0f;
             thanhGiapSlider.maxValue = giapToiDa;
             thanhGiapSlider.value = giapHienTai;
         }

@@ -1707,11 +1707,20 @@ MonoBehaviour:
   tocDoHoiMau: 10
   batRagdollKhiChet: 1
   tachRigidbodyKhiChet: 1
+  cacGameObjectDuocChiDinhTachRoi:
+  - {fileID: 7360244169938136764}
+  - {fileID: 7117053908345227338}
+  huongNgaKhiChet: 0
+  lucLatRagdoll: 4.5
+  gocNgaKhiKhongCoRagdoll: 85
+  thoiGianNgaXuongDat: 0.45
+  layerMatDat:
+    serializedVersion: 2
+    m_Bits: 128
   playerChimXuongDatVaHuy: 0
   thoiGianChoTruocKhiChim: 15
   doSauChimXuongDat: 2.5
   thoiGianChimXuongDat: 2.5
-  tuDongKichHoatKhungXuongRagdoll: 1
   thoiGianChoHienManThua: 1.2
   gameOverController: {fileID: 0}
   thanhMauSlider: {fileID: 5938614936497318573}
@@ -1761,8 +1770,8 @@ Rigidbody:
   m_UseGravity: 1
   m_IsKinematic: 0
   m_Interpolate: 1
-  m_Constraints: 112
-  m_CollisionDetection: 0
+  m_Constraints: 0
+  m_CollisionDetection: 1
 --- !u!195 &8435902485880420785
 NavMeshAgent:
   m_ObjectHideFlags: 0

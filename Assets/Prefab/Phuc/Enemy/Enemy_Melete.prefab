@@ -752,6 +752,7 @@ GameObject:
   - component: {fileID: 862111628823585981}
   - component: {fileID: 4118745014125527693}
   - component: {fileID: 7749208085595165870}
+  - component: {fileID: 4003463034256367673}
   m_Layer: 11
   m_Name: Enemy_Melete
   m_TagString: Enemy
@@ -989,11 +990,19 @@ MonoBehaviour:
   tocDoHoiMau: 10
   batRagdollKhiChet: 1
   tachRigidbodyKhiChet: 1
+  cacGameObjectDuocChiDinhTachRoi:
+  - {fileID: 4087221208165847536}
+  huongNgaKhiChet: 0
+  lucLatRagdoll: 4.5
+  gocNgaKhiKhongCoRagdoll: 85
+  thoiGianNgaXuongDat: 0.45
+  layerMatDat:
+    serializedVersion: 2
+    m_Bits: 4294967295
   playerChimXuongDatVaHuy: 0
   thoiGianChoTruocKhiChim: 15
   doSauChimXuongDat: 2.5
   thoiGianChimXuongDat: 2.5
-  tuDongKichHoatKhungXuongRagdoll: 1
   thoiGianChoHienManThua: 1.2
   gameOverController: {fileID: 0}
   thanhMauSlider: {fileID: 6044433449260448870}
@@ -1043,8 +1052,8 @@ Rigidbody:
   m_UseGravity: 1
   m_IsKinematic: 0
   m_Interpolate: 1
-  m_Constraints: 112
-  m_CollisionDetection: 0
+  m_Constraints: 0
+  m_CollisionDetection: 1
 --- !u!195 &8046983548424982218
 NavMeshAgent:
   m_ObjectHideFlags: 0
@@ -1129,7 +1138,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::EnemyMeleeAttack
   attackRange: 2
   attackCooldown: 1.2
-  damage: 10
+  meleeAction: {fileID: 0}
 --- !u!114 &862111628823585981
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1226,6 +1235,20 @@ MonoBehaviour:
   stuckTime: 1
   stuckMinProgress: 0.2
   showGizmos: 1
+--- !u!114 &4003463034256367673
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5385758869426860017}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5640002fc330a19439b04514ba325ace, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyMeleeAction
+  damage: 10
+  rangeSlack: 0.3
 --- !u!1 &6061792329822364036
 GameObject:
   m_ObjectHideFlags: 0

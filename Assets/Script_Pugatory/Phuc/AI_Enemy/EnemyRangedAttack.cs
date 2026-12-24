@@ -82,6 +82,10 @@ public class EnemyRangedAttack : MonoBehaviour
         GameObject projectileGO = Instantiate(projectilePrefab, point.position, Quaternion.LookRotation(dir));
         if (projectileGO.TryGetComponent<Rigidbody>(out var rb))
         {
+            if (rb.isKinematic)
+            {
+                rb.isKinematic = false;
+            }
             rb.linearVelocity = dir * projectileSpeed;
         }
         projectileGO.SendMessage("SetDamage", damage, SendMessageOptions.DontRequireReceiver);

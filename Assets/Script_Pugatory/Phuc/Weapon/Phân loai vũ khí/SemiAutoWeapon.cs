@@ -315,9 +315,51 @@ public class SemiAutoWeapon : MonoBehaviour
         return GetComponentInParent<CharacterController>() != null || weaponSwitcherRef != null;
     }
 
+    private bool HasEquippedShield()
+    {
+        if (weaponSwitcherRef != null)
+        {
+            PlayerShield switcherShield = weaponSwitcherRef.CurrentShieldWeapon;
+            if (switcherShield != null && switcherShield.IsEquipped && !switcherShield.IsLocked)
+            {
+                return true;
+            }
+
+            Transform holder = weaponSwitcherRef.HolderTransform;
+            if (holder != null)
+            {
+                PlayerShield[] holderShields = holder.GetComponentsInChildren<PlayerShield>(true);
+                for (int i = 0; i < holderShields.Length; i++)
+                {
+                    PlayerShield s = holderShields[i];
+                    if (s != null && s.IsEquipped && !s.IsLocked)
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        Transform root = transform.root;
+        if (root != null)
+        {
+            PlayerShield[] rootShields = root.GetComponentsInChildren<PlayerShield>(true);
+            for (int i = 0; i < rootShields.Length; i++)
+            {
+                PlayerShield s = rootShields[i];
+                if (s != null && s.IsEquipped && !s.IsLocked)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     private bool ReadAimHoldInput()
     {
-        if (!allowAim) return false;
+        if (!allowAim || HasEquippedShield()) return false;
 
         if (aimAction != null && aimAction.action != null && aimAction.action.IsPressed())
         {
@@ -404,12 +446,21 @@ public class SemiAutoWeapon : MonoBehaviour
         CacheBaseHeldTransform(force: false, snapToZeroIfEquipped: false);
 
         float dt = Time.deltaTime;
-        bool wantsAim = ReadAimHoldInput();
+        bool shieldEquipped = HasEquippedShield();
+        bool wantsAim = shieldEquipped ? false : ReadAimHoldInput();
         if (cancelAimOnReload && isReloading)
         {
             wantsAim = false;
         }
-        isAiming = wantsAim;
+
+        if (shieldEquipped && isAiming)
+        {
+            ClearAimState(snapToBase: true);
+        }
+        else
+        {
+            isAiming = wantsAim;
+        }
 
         if (cameraRecoilRef == null && Camera.main != null)
         {
@@ -417,7 +468,7 @@ public class SemiAutoWeapon : MonoBehaviour
         }
         if (cameraRecoilRef != null)
         {
-            if (isAiming)
+            if (isAiming && !shieldEquipped)
             {
                 cameraRecoilRef.SetAimFovOverride(aimMainCameraFov, aimWeaponCameraFov);
             }
@@ -475,6 +526,11 @@ public class SemiAutoWeapon : MonoBehaviour
         {
             ApplySetupScaleIfNeeded();
             return;
+        }
+
+        if (HasEquippedShield() && isAiming)
+        {
+            ClearAimState(snapToBase: true);
         }
 
         Transform target = ActiveGunTransform;

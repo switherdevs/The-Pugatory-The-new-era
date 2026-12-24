@@ -1,3 +1,5 @@
+using System;
+using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -28,6 +30,11 @@ public class EnemyBodyStatusEffect : MonoBehaviour
     public bool DangBiChoang => dangBiChoang;
     public bool DangBiLamCham => thoiGianConLaiLamCham > 0f;
     public float HeSoTocDoHienTai => dangBiChoang ? 0f : heSoTocDoHienTai;
+
+    private bool CoTheDieuKhienNavMesh()
+    {
+        return dieuHuongNavMesh != null && dieuHuongNavMesh.isActiveAndEnabled && dieuHuongNavMesh.isOnNavMesh;
+    }
 
     private void Awake()
     {
@@ -84,7 +91,7 @@ public class EnemyBodyStatusEffect : MonoBehaviour
         thoiGianConLaiChoang = Mathf.Max(thoiGianConLaiChoang, thoiGianAnToan);
         dangBiChoang = true;
 
-        if (dieuHuongNavMesh != null && dieuHuongNavMesh.enabled && dieuHuongNavMesh.isOnNavMesh)
+        if (CoTheDieuKhienNavMesh())
         {
             dieuHuongNavMesh.velocity = Vector3.zero;
             dieuHuongNavMesh.isStopped = true;
@@ -100,7 +107,7 @@ public class EnemyBodyStatusEffect : MonoBehaviour
 
     private void CapNhatTocDoDiChuyen()
     {
-        if (dieuHuongNavMesh == null || !dieuHuongNavMesh.enabled) return;
+        if (!CoTheDieuKhienNavMesh()) return;
 
         LuuTocDoGocNeuChuaCo();
 
@@ -154,7 +161,7 @@ public class EnemyBodyStatusEffect : MonoBehaviour
             if (thoiGianConLaiChoang <= 0f)
             {
                 dangBiChoang = false;
-                if (dieuHuongNavMesh != null && dieuHuongNavMesh.enabled && dieuHuongNavMesh.isOnNavMesh)
+                if (CoTheDieuKhienNavMesh())
                 {
                     dieuHuongNavMesh.isStopped = false;
                 }

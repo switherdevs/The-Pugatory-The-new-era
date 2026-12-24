@@ -11,7 +11,8 @@ public enum WeaponCategory
     SecondaryWeapon = 1, // Index 1: Vu khi phu
     MeleeWeapon = 2,     // Index 2: Can chien
     Grenade = 3,         // Index 3: Luu dan / Flashbang
-    SupportGear = 4      // Index 4: Thiet bi ho tro
+    SupportGear = 4,     // Index 4: Thiet bi ho tro
+    Shield = 5           // Index 5 (Slot 6): Khien
 }
 
 public enum WeaponHoldState
@@ -88,8 +89,8 @@ public class SingleLayerDropdownDrawer : PropertyDrawer
 
 public class WeaponClassifier : MonoBehaviour
 {
-    [Header("Phan Loai Vu Khi (5 Nhom = Index 0..4)")]
-    [Tooltip("Chon loai cua vu khi nay: 0 Vu khi chinh, 1 Vu khi phu, 2 Can chien, 3 Luu dan/Flashbang, 4 Thiet bi ho tro.")]
+    [Header("Phan Loai Vu Khi (6 Nhom = Index 0..5)")]
+    [Tooltip("Chon loai cua vu khi nay: 0 Vu khi chinh, 1 Vu khi phu, 2 Can chien, 3 Luu dan/Flashbang, 4 Thiet bi ho tro, 5 Khien (Slot 6).")]
     [SerializeField] private WeaponCategory category = WeaponCategory.PrimaryWeapon;
 
     [Tooltip("Neu bat, script se tu doan loai vu khi dua tren component/ten khi chua tu chon.")]
@@ -157,7 +158,7 @@ public class WeaponClassifier : MonoBehaviour
 
     public WeaponCategory Category => category;
 
-    // Tra ve dung index tuong ung (0..4) de WeaponSwitcher nhan dien
+    // Tra ve dung index tuong ung (0..5) de WeaponSwitcher nhan dien
     public int SlotIndex => (int)category;
 
     public bool IsHeldByPlayer => CheckIsHeldByPlayer();
@@ -234,7 +235,6 @@ public class WeaponClassifier : MonoBehaviour
 
     private void OnTransformParentChanged()
     {
-        // Nhan dien ngay khi Player nhat vu khi vao tay hoac vua vut vu khi ra khoi tay
         if (applyToChildren)
         {
             cachedChildTransforms = GetComponentsInChildren<Transform>(true);
@@ -402,9 +402,6 @@ public class WeaponClassifier : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Tinh khoang cach tu diem nhap vu khi den mot vi tri / Transform cua Player.
-    /// </summary>
     public float GetDistanceTo(Vector3 worldPoint)
     {
         Vector3 origin = PickupWorldOrigin;
@@ -418,10 +415,6 @@ public class WeaponClassifier : MonoBehaviour
         return Vector3.Distance(origin, worldPoint);
     }
 
-    /// <summary>
-    /// Kiem tra xem mot diem / Player co nam trong ban kinh nhap vu khi hay khong.
-    /// Dung sqrMagnitude de toi uu hieu nang khi kiem tra thuong xuyen.
-    /// </summary>
     public bool IsWithinPickupRadius(Vector3 worldPoint)
     {
         if (!requirePickupRadius) return true;
@@ -439,32 +432,21 @@ public class WeaponClassifier : MonoBehaviour
         return sqrDist <= radius * radius;
     }
 
-    /// <summary>
-    /// Kiem tra xem Player (truyen Transform hoac tu dong tim neu null) co du dieu kien nhat vu khi nay khong.
-    /// Tra ve true neu: object dang active/enabled, chua bi cam boi Player, va nam trong ban kinh nhap (neu bat).
-    /// </summary>
     public bool CanBePickedUp(Transform pickerTransform = null)
     {
         if (!isActiveAndEnabled) return false;
-
-        // Vu khi dang duoc cam tren tay thi khong coi la vat pham cho nhat duoi dat
         if (CheckIsHeldByPlayer()) return false;
-
         if (!requirePickupRadius) return true;
 
         Transform resolvedPicker = ResolvePickerTransform(pickerTransform);
         if (resolvedPicker == null)
         {
-            // Khong tim thay Player hop le thi chan nhat de tranh nhat tu xa ngoai tam kiem soat
             return false;
         }
 
         return IsWithinPickupRadius(resolvedPicker.position);
     }
 
-    /// <summary>
-    /// Ham tien ich cho he thong nhat do / WeaponSwitcher: chi cho phep nhat khi du dieu kien ban kinh.
-    /// </summary>
     public bool TryValidatePickup(Transform pickerTransform, out float currentDistance)
     {
         currentDistance = float.MaxValue;
@@ -493,9 +475,6 @@ public class WeaponClassifier : MonoBehaviour
         return IsWithinPickupRadius(resolvedPicker.position);
     }
 
-    /// <summary>
-    /// Ham tinh kiem tra nhanh xem mot GameObject vu khi co the duoc nhat boi picker hay khong.
-    /// </summary>
     public static bool CanPickUpWeapon(GameObject weaponObj, Transform pickerTransform = null)
     {
         if (weaponObj == null || !weaponObj.activeInHierarchy) return false;
@@ -511,7 +490,6 @@ public class WeaponClassifier : MonoBehaviour
             return classifier.CanBePickedUp(pickerTransform);
         }
 
-        // Fallback neu vu khi chua gan WeaponClassifier: kiem tra khoang cach mac dinh 2.5m neu co picker
         Transform resolvedPicker = pickerTransform;
         if (resolvedPicker == null)
         {
@@ -531,9 +509,6 @@ public class WeaponClassifier : MonoBehaviour
         return sqrDist <= fallbackRadius * fallbackRadius;
     }
 
-    /// <summary>
-    /// Tu tim Transform cua Player neu he thong goi khong truyen vao.
-    /// </summary>
     private Transform ResolvePickerTransform(Transform explicitPicker)
     {
         if (explicitPicker != null)
@@ -582,10 +557,6 @@ public class WeaponClassifier : MonoBehaviour
         return gameObject.layer;
     }
 
-    /// <summary>
-    /// Kiem tra vu khi hien co dang duoc Player cam hay khong
-    /// (co cha thuoc Player co CharacterController hoac WeaponSwitcher).
-    /// </summary>
     public bool CheckIsHeldByPlayer()
     {
         if (!enabled) return false;
@@ -595,9 +566,6 @@ public class WeaponClassifier : MonoBehaviour
                GetComponentInParent<WeaponSwitcher>() != null;
     }
 
-    /// <summary>
-    /// Nhan dien trang thai cam/khong cam va dong bo layer hieu qua.
-    /// </summary>
     public void EvaluateAndApplyLayerState(bool forceApply = false)
     {
         if (!autoSwitchLayerOnEquipDrop) return;
@@ -618,9 +586,6 @@ public class WeaponClassifier : MonoBehaviour
         SetLayerRecursive(gameObject, targetLayer, applyToChildren);
     }
 
-    /// <summary>
-    /// Ham tinh ep cap nhat layer ngay cho vu khi khi vua nhat hoac vua vut.
-    /// </summary>
     public static void RefreshWeaponLayer(GameObject weaponObj)
     {
         if (weaponObj == null) return;
@@ -662,9 +627,6 @@ public class WeaponClassifier : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Ham tinh giup WeaponSwitcher nhan dien loai vu khi cua bat ky GameObject nao.
-    /// </summary>
     public static WeaponCategory GetWeaponCategory(GameObject weaponObj)
     {
         if (weaponObj == null) return WeaponCategory.PrimaryWeapon;
@@ -683,9 +645,6 @@ public class WeaponClassifier : MonoBehaviour
         return DetectFromObject(weaponObj);
     }
 
-    /// <summary>
-    /// Tra ve index (0..4) tuong ung cua vu khi de WeaponSwitcher sap xep & kiem tra trung loai.
-    /// </summary>
     public static int GetWeaponSlotIndex(GameObject weaponObj)
     {
         return (int)GetWeaponCategory(weaponObj);
@@ -700,12 +659,22 @@ public class WeaponClassifier : MonoBehaviour
     {
         if (obj == null) return WeaponCategory.PrimaryWeapon;
 
+        if (obj.GetComponentInChildren<PlayerShield>(true) != null)
+        {
+            return WeaponCategory.Shield;
+        }
+
         if (obj.GetComponentInChildren<GrenadeWeapon>(true) != null)
         {
             return WeaponCategory.Grenade;
         }
 
         string lower = obj.name.ToLowerInvariant();
+
+        if (lower.Contains("shield") || lower.Contains("khien") || lower.Contains("khiên"))
+        {
+            return WeaponCategory.Shield;
+        }
 
         if (obj.GetComponentInChildren<MeleeWeapon>(true) != null ||
             lower.Contains("melee") || lower.Contains("knife") || lower.Contains("sword"))

@@ -6,10 +6,10 @@ using UnityEngine.InputSystem;
 // Quan ly doi vu khi, nhat/vut vu khi vao GameObject Holder, tu chuyen ve index 0 khi het luu dan
 public class WeaponSwitcher : MonoBehaviour
 {
-    public const int MaxWeaponSlots = 5; // 0: Chinh, 1: Phu, 2: Can chien, 3: Luu dan, 4: Ho tro
+    public const int MaxWeaponSlots = 6; // 0: Chinh, 1: Phu, 2: Can chien, 3: Luu dan, 4: Ho tro, 5 (Phim 6): Khien
 
-    [Header("Weapon Settings (5 Index Co Dinh: 0..4)")]
-    [Tooltip("Mang 5 o: [0] Vu khi chinh, [1] Vu khi phu, [2] Can chien, [3] Luu dan (chi 1 loai: Frag hoac Flashbang), [4] Thiet bi ho tro.")]
+    [Header("Weapon Settings (6 Index Co Dinh: 0..5)")]
+    [Tooltip("Mang 6 o: [0] Vu khi chinh, [1] Vu khi phu, [2] Can chien, [3] Luu dan, [4] Thiet bi ho tro, [5] Khien (Phim 6).")]
     [SerializeField] private GameObject[] weapons = new GameObject[MaxWeaponSlots];
 
     [Tooltip("GameObject Holder chua vu khi khi nhat/cam tren tay (neu de trong se tu lay chinh GameObject nay).")]
@@ -66,6 +66,7 @@ public class WeaponSwitcher : MonoBehaviour
     private SniperWeapon[] sniperWeapons;
     private MeleeWeapon[] meleeWeapons;
     private GrenadeWeapon[] grenadeWeapons;
+    private PlayerShield[] shieldWeapons;
 
     private Vector3[] originalLocalPositions;
     private Quaternion[] originalLocalRotations;
@@ -97,6 +98,7 @@ public class WeaponSwitcher : MonoBehaviour
     public SniperWeapon CurrentSniperWeapon => (sniperWeapons != null && currentWeaponIndex >= 0 && currentWeaponIndex < sniperWeapons.Length) ? sniperWeapons[currentWeaponIndex] : null;
     public MeleeWeapon CurrentMeleeWeapon => (meleeWeapons != null && currentWeaponIndex >= 0 && currentWeaponIndex < meleeWeapons.Length) ? meleeWeapons[currentWeaponIndex] : null;
     public GrenadeWeapon CurrentGrenadeWeapon => (grenadeWeapons != null && currentWeaponIndex >= 0 && currentWeaponIndex < grenadeWeapons.Length) ? grenadeWeapons[currentWeaponIndex] : null;
+    public PlayerShield CurrentShieldWeapon => (shieldWeapons != null && currentWeaponIndex >= 0 && currentWeaponIndex < shieldWeapons.Length) ? shieldWeapons[currentWeaponIndex] : null;
 
     public GrenadeWeapon EquippedGrenadeSlot => (grenadeWeapons != null && grenadeWeapons.Length > (int)WeaponCategory.Grenade)
         ? grenadeWeapons[(int)WeaponCategory.Grenade]
@@ -163,6 +165,115 @@ public class WeaponSwitcher : MonoBehaviour
         foreach (GrenadeWeapon comp in weaponObj.GetComponentsInChildren<GrenadeWeapon>(true))
         {
             if (comp != null) comp.enabled = active;
+        }
+        foreach (PlayerShield comp in weaponObj.GetComponentsInChildren<PlayerShield>(true))
+        {
+            if (comp != null) comp.enabled = active || comp.IsLocked;
+        }
+    }
+
+    private void DongBoKhienTaiSlot(int index, bool equipped)
+    {
+        int shieldSlot = (int)WeaponCategory.Shield;
+        if (index != shieldSlot || shieldWeapons == null || shieldSlot >= shieldWeapons.Length) return;
+
+        PlayerShield shield = shieldWeapons[shieldSlot];
+        if (shield == null) return;
+
+        shield.SetEquipped(equipped && !shield.IsLocked, HolderTransform);
+        DongBoVuKhiPhuVaCanChienSongSong(equipped && !shield.IsLocked);
+    }
+
+    private void DongBoVuKhiPhuVaCanChienSongSong(bool enableSidearms)
+    {
+        int secondarySlot = (int)WeaponCategory.SecondaryWeapon;
+        int meleeSlot = (int)WeaponCategory.MeleeWeapon;
+
+        if (enableSidearms)
+        {
+            if (secondarySlot < MaxWeaponSlots && weapons[secondarySlot] != null)
+            {
+                weapons[secondarySlot].SetActive(true);
+                SetWeaponComponentsActive(weapons[secondarySlot], true);
+            }
+            if (meleeSlot < MaxWeaponSlots && weapons[meleeSlot] != null)
+            {
+                weapons[meleeSlot].SetActive(true);
+                SetWeaponComponentsActive(weapons[meleeSlot], true);
+            }
+        }
+        else
+        {
+            if (secondarySlot < MaxWeaponSlots && weapons[secondarySlot] != null && currentWeaponIndex != secondarySlot)
+            {
+                SetWeaponComponentsActive(weapons[secondarySlot], false);
+                weapons[secondarySlot].SetActive(false);
+            }
+            if (meleeSlot < MaxWeaponSlots && weapons[meleeSlot] != null && currentWeaponIndex != meleeSlot)
+            {
+                SetWeaponComponentsActive(weapons[meleeSlot], false);
+                weapons[meleeSlot].SetActive(false);
+            }
+        }
+    }
+
+    public void XuLyKhiKhienQuaTai()
+    {
+        int shieldSlot = (int)WeaponCategory.Shield;
+        if (weapons != null && shieldSlot >= 0 && shieldSlot < MaxWeaponSlots && weapons[shieldSlot] != null)
+        {
+            PlayerShield shield = shieldWeapons != null && shieldSlot < shieldWeapons.Length
+                ? shieldWeapons[shieldSlot]
+                : weapons[shieldSlot].GetComponentInChildren<PlayerShield>(true);
+
+            if (shield != null)
+            {
+                shield.SetEquipped(false, HolderTransform);
+            }
+
+            SetWeaponComponentsActive(weapons[shieldSlot], false);
+            weapons[shieldSlot].SetActive(false);
+        }
+
+        DongBoVuKhiPhuVaCanChienSongSong(false);
+
+        if (switchCoroutine != null)
+        {
+            StopCoroutine(switchCoroutine);
+            switchCoroutine = null;
+            isSwitchesInProgress = false;
+        }
+
+        int fallbackIndex = -1;
+        if (CoTheChonSlot((int)WeaponCategory.SecondaryWeapon))
+        {
+            fallbackIndex = (int)WeaponCategory.SecondaryWeapon;
+        }
+        else if (CoTheChonSlot((int)WeaponCategory.MeleeWeapon))
+        {
+            fallbackIndex = (int)WeaponCategory.MeleeWeapon;
+        }
+        else if (CoTheChonSlot(0))
+        {
+            fallbackIndex = 0;
+        }
+        else
+        {
+            fallbackIndex = FindFirstValidWeaponIndex(0);
+        }
+
+        if (fallbackIndex >= 0 && weapons[fallbackIndex] != null)
+        {
+            currentWeaponIndex = fallbackIndex;
+            weapons[fallbackIndex].SetActive(true);
+            SetWeaponComponentsActive(weapons[fallbackIndex], true);
+            weapons[fallbackIndex].transform.localPosition = originalLocalPositions[fallbackIndex];
+            weapons[fallbackIndex].transform.localRotation = originalLocalRotations[fallbackIndex];
+            DongBoLuuDanTaiSlot(fallbackIndex);
+        }
+        else
+        {
+            currentWeaponIndex = 0;
         }
     }
 
@@ -292,6 +403,7 @@ public class WeaponSwitcher : MonoBehaviour
             weapons[firstIdx].SetActive(true);
             SetWeaponComponentsActive(weapons[firstIdx], true);
             DongBoLuuDanTaiSlot(firstIdx);
+            DongBoKhienTaiSlot(firstIdx, true);
             switchCoroutine = StartCoroutine(PlayEquipAnimation(
                 weapons[firstIdx].transform,
                 originalLocalPositions[firstIdx],
@@ -305,6 +417,11 @@ public class WeaponSwitcher : MonoBehaviour
         if (weapons == null || index < 0 || index >= MaxWeaponSlots) return false;
         if (weapons[index] == null) return false;
         if (!weapons[index].transform.IsChildOf(HolderTransform)) return false;
+
+        if (index == (int)WeaponCategory.Shield && shieldWeapons != null && index < shieldWeapons.Length && shieldWeapons[index] != null)
+        {
+            return !shieldWeapons[index].IsLocked;
+        }
 
         if (grenadeWeapons != null && index < grenadeWeapons.Length && grenadeWeapons[index] != null)
         {
@@ -337,6 +454,7 @@ public class WeaponSwitcher : MonoBehaviour
             weapons[targetIndex].SetActive(true);
             SetWeaponComponentsActive(weapons[targetIndex], true);
             DongBoLuuDanTaiSlot(targetIndex);
+            DongBoKhienTaiSlot(targetIndex, true);
             switchCoroutine = StartCoroutine(PlayEquipAnimation(
                 weapons[targetIndex].transform,
                 originalLocalPositions[targetIndex],
@@ -353,6 +471,7 @@ public class WeaponSwitcher : MonoBehaviour
     {
         GameObject[] arranged = new GameObject[MaxWeaponSlots];
         int grenadeSlot = (int)WeaponCategory.Grenade;
+        int shieldSlot = (int)WeaponCategory.Shield;
 
         for (int i = 0; i < MaxWeaponSlots; i++)
         {
@@ -366,6 +485,20 @@ public class WeaponSwitcher : MonoBehaviour
                 if (arranged[grenadeSlot] == null)
                 {
                     arranged[grenadeSlot] = w;
+                }
+                else
+                {
+                    SetWeaponComponentsActive(w, false);
+                    w.SetActive(false);
+                }
+                continue;
+            }
+
+            if (classifiedIndex == shieldSlot)
+            {
+                if (arranged[shieldSlot] == null)
+                {
+                    arranged[shieldSlot] = w;
                 }
                 else
                 {
@@ -406,6 +539,12 @@ public class WeaponSwitcher : MonoBehaviour
             }
 
             SanitizeKinematicRigidbodies(w);
+
+            PlayerShield shieldComp = w.GetComponentInChildren<PlayerShield>(true);
+            if (shieldComp != null)
+            {
+                shieldComp.ApplyLeftOffsetTransform();
+            }
 
             GrenadeWeapon grenadeComp = w.GetComponentInChildren<GrenadeWeapon>(true);
             if (grenadeComp != null)
@@ -691,6 +830,12 @@ public class WeaponSwitcher : MonoBehaviour
         weapons[targetIndex] = pickedWeapon;
         RebuildWeaponCaches(initialSetup: false);
 
+        PlayerShield shieldComp = pickedWeapon.GetComponentInChildren<PlayerShield>(true);
+        if (shieldComp != null)
+        {
+            shieldComp.ApplyLeftOffsetTransform();
+        }
+
         GrenadeWeapon grenadeComp = pickedWeapon.GetComponentInChildren<GrenadeWeapon>(true);
         if (grenadeComp != null)
         {
@@ -722,6 +867,7 @@ public class WeaponSwitcher : MonoBehaviour
         currentWeaponIndex = targetIndex;
         SetWeaponComponentsActive(pickedWeapon, true);
         DongBoLuuDanTaiSlot(targetIndex);
+        DongBoKhienTaiSlot(targetIndex, true);
 
         if (switchCoroutine != null) StopCoroutine(switchCoroutine);
 
@@ -734,6 +880,7 @@ public class WeaponSwitcher : MonoBehaviour
             pickedWeapon.SetActive(true);
             SetWeaponComponentsActive(pickedWeapon, true);
             DongBoLuuDanTaiSlot(targetIndex);
+            DongBoKhienTaiSlot(targetIndex, true);
             switchCoroutine = StartCoroutine(PlayEquipAnimation(
                 pickedWeapon.transform,
                 originalLocalPositions[targetIndex],
@@ -836,6 +983,7 @@ public class WeaponSwitcher : MonoBehaviour
             weapons[currentWeaponIndex].transform.localPosition = originalLocalPositions[currentWeaponIndex];
             weapons[currentWeaponIndex].transform.localRotation = originalLocalRotations[currentWeaponIndex];
             DongBoLuuDanTaiSlot(currentWeaponIndex);
+            DongBoKhienTaiSlot(currentWeaponIndex, true);
         }
         else
         {
@@ -906,6 +1054,7 @@ public class WeaponSwitcher : MonoBehaviour
             weapons[currentWeaponIndex].transform.localPosition = originalLocalPositions[currentWeaponIndex];
             weapons[currentWeaponIndex].transform.localRotation = originalLocalRotations[currentWeaponIndex];
             DongBoLuuDanTaiSlot(currentWeaponIndex);
+            DongBoKhienTaiSlot(currentWeaponIndex, true);
         }
         else
         {
@@ -927,7 +1076,8 @@ public class WeaponSwitcher : MonoBehaviour
                 current.GetComponent<SemiAutoWeapon>() != null ||
                 current.GetComponent<SniperWeapon>() != null ||
                 current.GetComponent<MeleeWeapon>() != null ||
-                current.GetComponent<GrenadeWeapon>() != null)
+                current.GetComponent<GrenadeWeapon>() != null ||
+                current.GetComponent<PlayerShield>() != null)
             {
                 return current.gameObject;
             }
@@ -954,6 +1104,7 @@ public class WeaponSwitcher : MonoBehaviour
         sniperWeapons = new SniperWeapon[MaxWeaponSlots];
         meleeWeapons = new MeleeWeapon[MaxWeaponSlots];
         grenadeWeapons = new GrenadeWeapon[MaxWeaponSlots];
+        shieldWeapons = new PlayerShield[MaxWeaponSlots];
         originalLocalPositions = new Vector3[MaxWeaponSlots];
         originalLocalRotations = new Quaternion[MaxWeaponSlots];
         originalLocalScales = new Vector3[MaxWeaponSlots];
@@ -983,6 +1134,7 @@ public class WeaponSwitcher : MonoBehaviour
                 sniperWeapons[i] = weapons[i].GetComponent<SniperWeapon>();
                 meleeWeapons[i] = weapons[i].GetComponent<MeleeWeapon>();
                 grenadeWeapons[i] = weapons[i].GetComponentInChildren<GrenadeWeapon>(true);
+                shieldWeapons[i] = weapons[i].GetComponentInChildren<PlayerShield>(true);
 
                 weapons[i].SetActive(initialSetup ? false : wasActive);
             }
@@ -1053,6 +1205,11 @@ public class WeaponSwitcher : MonoBehaviour
         GameObject oldWeapon = (oldIndex >= 0 && oldIndex < MaxWeaponSlots) ? weapons[oldIndex] : null;
         GameObject newWeapon = (newIndex >= 0 && newIndex < MaxWeaponSlots) ? weapons[newIndex] : null;
 
+        if (oldIndex == (int)WeaponCategory.Shield)
+        {
+            DongBoKhienTaiSlot(oldIndex, false);
+        }
+
         if (oldWeapon != null && oldWeapon.activeSelf)
         {
             SetWeaponComponentsActive(oldWeapon, false);
@@ -1096,6 +1253,7 @@ public class WeaponSwitcher : MonoBehaviour
             newWeapon.SetActive(true);
             SetWeaponComponentsActive(newWeapon, true);
             DongBoLuuDanTaiSlot(newIndex);
+            DongBoKhienTaiSlot(newIndex, true);
 
             float elapsedTime = 0f;
             while (elapsedTime < equipDuration)
@@ -1114,6 +1272,7 @@ public class WeaponSwitcher : MonoBehaviour
             newTrans.localRotation = targetRot;
             SetWeaponComponentsActive(newWeapon, true);
             DongBoLuuDanTaiSlot(newIndex);
+            DongBoKhienTaiSlot(newIndex, true);
         }
 
         isSwitchesInProgress = false;
@@ -1148,6 +1307,7 @@ public class WeaponSwitcher : MonoBehaviour
         weaponTransform.localRotation = targetRot;
         SetWeaponComponentsActive(weaponTransform.gameObject, true);
         DongBoLuuDanTaiSlot(currentWeaponIndex);
+        DongBoKhienTaiSlot(currentWeaponIndex, true);
         isSwitchesInProgress = false;
     }
 }

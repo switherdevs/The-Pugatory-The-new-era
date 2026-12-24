@@ -214,6 +214,27 @@ public class MeleeWeapon : MonoBehaviour
         }
     }
 
+    private static bool SupportsClosestPoint(Collider col)
+    {
+        if (col == null) return false;
+        if (col is BoxCollider || col is SphereCollider || col is CapsuleCollider) return true;
+        if (col is MeshCollider meshCol) return meshCol.convex;
+        return false;
+    }
+
+    private static Vector3 SafeClosestPoint(Collider col, Vector3 origin, Vector3 fallback)
+    {
+        if (SupportsClosestPoint(col))
+        {
+            Vector3 pt = col.ClosestPoint(origin);
+            if (!float.IsNaN(pt.x) && !float.IsInfinity(pt.x))
+            {
+                return pt;
+            }
+        }
+        return col != null ? col.bounds.ClosestPoint(origin) : fallback;
+    }
+
     private void PerformSweepHitDetection()
     {
         if (swordBase == null || swordTip == null) return;
@@ -252,7 +273,7 @@ public class MeleeWeapon : MonoBehaviour
 
             if (finalPoint == Vector3.zero || float.IsNaN(finalPoint.x))
             {
-                finalPoint = hit.collider.ClosestPoint(p1);
+                finalPoint = SafeClosestPoint(hit.collider, p1, p2);
                 finalNormal = -direction;
             }
 

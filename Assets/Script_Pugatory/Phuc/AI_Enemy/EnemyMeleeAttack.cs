@@ -1,21 +1,26 @@
 using UnityEngine;
 
-/// <summary>
-/// Melee combat only. Add this (instead of EnemyRangedAttack) to make an enemy a melee type.
-/// EnemyAI drives when this is called; this script only decides whether the hit lands and
-/// applies damage.
-/// </summary>
 [DisallowMultipleComponent]
+[RequireComponent(typeof(EnemyMeleeAction))]
 public class EnemyMeleeAttack : MonoBehaviour
 {
-    [Header("Melee")]
+    [Header("Melee AI")]
     [SerializeField] private float attackRange = 2f;
     [SerializeField] private float attackCooldown = 1.2f;
-    [SerializeField] private float damage = 10f;
+
+    [SerializeField] private EnemyMeleeAction meleeAction;
 
     public float AttackRange => attackRange;
 
     private float nextAttackTime;
+
+    private void Awake()
+    {
+        if (meleeAction == null)
+        {
+            meleeAction = GetComponent<EnemyMeleeAction>();
+        }
+    }
 
     public void TryAttack(Transform target)
     {
@@ -24,14 +29,21 @@ public class EnemyMeleeAttack : MonoBehaviour
             return;
         }
 
-        float dist = Vector3.Distance(transform.position, target.position);
-        if (dist > attackRange + 0.3f) // small slack so minor positioning error doesn't whiff every hit
+        if (meleeAction == null)
+        {
+            meleeAction = GetComponent<EnemyMeleeAction>();
+            if (meleeAction == null)
+            {
+                return;
+            }
+        }
+
+        if (!meleeAction.CanHitTarget(transform.position, target, attackRange))
         {
             return;
         }
 
         nextAttackTime = Time.time + attackCooldown;
-
-        target.SendMessage("TakeDamage", damage, SendMessageOptions.DontRequireReceiver);
+        meleeAction.ExecuteHit(transform.position, target);
     }
 }
