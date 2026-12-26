@@ -80,6 +80,33 @@ public class EnemyHealRetreatController : MonoBehaviour
     private bool cachedHasAliveAlly;
     private float savedAgentSpeed;
     private bool hasSavedAgentSpeed;
+    private EnemyBodyStatusEffect bodyStatus;
+
+    /// <summary>
+    /// Writes agent speed through the single authority (EnemyBodyStatusEffect) when present so
+    /// the retreat speed is still multiplied by slow / cripple factors; falls back to a direct
+    /// write on prefabs that do not carry the component.
+    /// </summary>
+    private void DatTocDoAgent(float speed)
+    {
+        if (mover == null || mover.Agent == null)
+        {
+            return;
+        }
+
+        if (bodyStatus == null)
+        {
+            bodyStatus = GetComponent<EnemyBodyStatusEffect>();
+        }
+
+        if (bodyStatus != null)
+        {
+            bodyStatus.DatTocDoMongMuon(speed);
+            return;
+        }
+
+        mover.Agent.speed = speed;
+    }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStaticPlayerCache()
@@ -383,7 +410,7 @@ public class EnemyHealRetreatController : MonoBehaviour
             }
             if (retreatSpeed > 0.01f)
             {
-                mover.Agent.speed = retreatSpeed;
+                DatTocDoAgent(retreatSpeed);
             }
             mover.Agent.stoppingDistance = Mathf.Max(0.35f, arrivalTolerance * 0.6f);
         }
@@ -401,7 +428,7 @@ public class EnemyHealRetreatController : MonoBehaviour
 
         if (mover != null && mover.Agent != null && hasSavedAgentSpeed)
         {
-            mover.Agent.speed = savedAgentSpeed;
+            DatTocDoAgent(savedAgentSpeed);
             hasSavedAgentSpeed = false;
         }
     }
@@ -517,7 +544,7 @@ public class EnemyHealRetreatController : MonoBehaviour
 
         if (mover != null && mover.Agent != null && hasSavedAgentSpeed)
         {
-            mover.Agent.speed = savedAgentSpeed;
+            DatTocDoAgent(savedAgentSpeed);
             hasSavedAgentSpeed = false;
         }
 

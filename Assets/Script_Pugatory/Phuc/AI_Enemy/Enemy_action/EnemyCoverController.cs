@@ -52,8 +52,16 @@ public class EnemyCoverController : MonoBehaviour
 
     private enum CoverPhase { MovingToHide, Hidden, Peeking }
 
+    private const int ObstacleBufferSize = 24;
+    private const float MinEffectiveSearchRadius = 12f;
+    private const float MaxEffectiveSearchRadius = 26f;
+
     private static readonly List<EnemyCoverController> s_activeUsers = new List<EnemyCoverController>();
-    private static readonly Collider[] s_obstacleBuffer = new Collider[12];
+    private static readonly Collider[] s_obstacleBuffer = new Collider[ObstacleBufferSize];
+    private const int RescueRayBufferSize = 8;
+    private static readonly RaycastHit[] s_rescueRayBuffer = new RaycastHit[RescueRayBufferSize];
+    private static NavMeshPath s_rescuePath;
+    private static readonly Vector3[] s_rescueCorners = new Vector3[16];
     private static readonly Vector3[] s_ringDirections =
     {
         new Vector3(0, 0, 1), new Vector3(1, 0, 1).normalized, new Vector3(1, 0, 0), new Vector3(1, 0, -1).normalized,
@@ -63,6 +71,8 @@ public class EnemyCoverController : MonoBehaviour
     private EnemyTargetSensor sensor;
     private EnemyNavMover mover;
     private EnemyRangedAttack rangedAttack;
+    private NavMeshPath travelPath;
+    private readonly Vector3[] travelCorners = new Vector3[8];
 
     private bool hasCover;
     private CoverPhase phase;
@@ -74,11 +84,40 @@ public class EnemyCoverController : MonoBehaviour
     private int shotsFiredThisBurst;
     private float peekExposedTimer;
 
+    public bool HasCover => hasCover;
+
+    public Vector3 HidePoint => hidePoint;
+
+    public Vector3 PeekPoint => peekPoint;
+
+    /// <summary>Effective radius actually used for obstacle scanning: at least the serialized
+    /// searchRadius, but stretched to the weapon's engagement envelope so a long-range unit
+    /// still finds cover instead of giving up. Clamped to keep the overlap query cheap.</summary>
+    public float EffectiveSearchRadius
+    {
+        get
+        {
+            float weaponDriven = rangedAttack != null ? rangedAttack.PreferredMaxDistance * 0.45f : 0f;
+            return Mathf.Clamp(Mathf.Max(searchRadius, weaponDriven), MinEffectiveSearchRadius, MaxEffectiveSearchRadius);
+        }
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStaticState()
+    {
+        s_activeUsers.Clear();
+        s_reservations.Clear();
+        System.Array.Clear(s_obstacleBuffer, 0, s_obstacleBuffer.Length);
+        System.Array.Clear(s_rescueRayBuffer, 0, s_rescueRayBuffer.Length);
+        s_rescuePath = null;
+    }
+
     private void Awake()
     {
         sensor = GetComponent<EnemyTargetSensor>();
         mover = GetComponent<EnemyNavMover>();
         rangedAttack = GetComponent<EnemyRangedAttack>();
+        travelPath = new NavMeshPath();
     }
 
     private void OnEnable()
@@ -93,6 +132,7 @@ public class EnemyCoverController : MonoBehaviour
     {
         s_activeUsers.Remove(this);
         hasCover = false;
+        ReleaseReservation(this);
     }
 
     /// <summary>
@@ -106,6 +146,19 @@ public class EnemyCoverController : MonoBehaviour
         if (target == null)
         {
             return false;
+        }
+
+        // Release cover the moment the player leaves the engagement envelope: staying pinned
+        // behind a wall we can no longer shoot past just looks broken, and the owner wants
+        // EnemyAI's Chase to take over and close the distance again.
+        if (hasCover && rangedAttack != null)
+        {
+            float dist = Vector3.Distance(transform.position, target.position);
+            if (dist > rangedAttack.PreferredMaxDistance)
+            {
+                ReleaseCover();
+                return false;
+            }
         }
 
         if (!hasCover)
@@ -234,6 +287,18 @@ public class EnemyCoverController : MonoBehaviour
         hasCover = false;
     }
 
+    /// <summary>
+    /// Public release used by external owners (squad relay / rescue pairing) that take over
+    /// movement, so the controller does not resume a stale hide point later.
+    /// </summary>
+    public void AbandonCover()
+    {
+        hasCover = false;
+        hideTimer = 0f;
+        shotsFiredThisBurst = 0;
+        peekExposedTimer = 0f;
+    }
+
     private void FaceDirection(Vector3 targetPosition)
     {
         Vector3 dir = targetPosition - transform.position;
@@ -274,7 +339,8 @@ public class EnemyCoverController : MonoBehaviour
         hide = default;
         peek = default;
 
-        int count = Physics.OverlapSphereNonAlloc(transform.position, searchRadius, s_obstacleBuffer, sensor.ObstacleMask, QueryTriggerInteraction.Ignore);
+        float scanRadius = EffectiveSearchRadius;
+        int count = Physics.OverlapSphereNonAlloc(transform.position, scanRadius, s_obstacleBuffer, sensor.ObstacleMask, QueryTriggerInteraction.Ignore);
 
         bool found = false;
         float bestTravelCost = float.MaxValue;
@@ -302,12 +368,17 @@ public class EnemyCoverController : MonoBehaviour
                 }
                 candidateHide = hideHit.position;
 
+                if (Vector3.Distance(candidateHide, transform.position) > scanRadius + 1f)
+                {
+                    continue; // ring candidates can drift outside the scan sphere on huge colliders
+                }
+
                 if (!HasLineOfSightBetween(candidateHide, target.position, blockedExpected: true))
                 {
                     continue; // this spot doesn't actually hide us from the player
                 }
 
-                if (IsClaimedByOther(candidateHide))
+                if (IsClaimedByOther(candidateHide) || IsReservedByOther(candidateHide, this))
                 {
                     continue;
                 }
@@ -338,7 +409,7 @@ public class EnemyCoverController : MonoBehaviour
                     continue;
                 }
 
-                float travelCost = Vector3.Distance(transform.position, candidateHide);
+                float travelCost = ComputeTravelCost(candidateHide);
                 if (travelCost < bestTravelCost)
                 {
                     bestTravelCost = travelCost;
@@ -357,6 +428,117 @@ public class EnemyCoverController : MonoBehaviour
         return found;
     }
 
+    /// <summary>
+    /// Real walking distance to a candidate hide point. Straight-line distance picks spots on the
+    /// far side of a wall the agent then has to walk all the way around, so prefer the NavMesh
+    /// path length when one exists and fall back to the straight line only if pathing fails.
+    /// </summary>
+    private float ComputeTravelCost(Vector3 candidate)
+    {
+        float straight = Vector3.Distance(transform.position, candidate);
+        if (travelPath == null)
+        {
+            return straight;
+        }
+
+        if (!NavMesh.CalculatePath(transform.position, candidate, NavMesh.AllAreas, travelPath))
+        {
+            return straight;
+        }
+
+        if (travelPath.status == NavMeshPathStatus.PathInvalid)
+        {
+            return straight;
+        }
+
+        float pathLength = 0f;
+        int cornerCount = travelPath.GetCornersNonAlloc(travelCorners);
+        for (int i = 1; i < cornerCount; i++)
+        {
+            pathLength += Vector3.Distance(travelCorners[i - 1], travelCorners[i]);
+        }
+
+        if (travelPath.status == NavMeshPathStatus.PathPartial)
+        {
+            return pathLength + 1000f; // reachable only partway: strongly disfavour
+        }
+
+        return pathLength > 0.01f ? pathLength : straight;
+    }
+
+    private static readonly List<CoverReservation> s_reservations = new List<CoverReservation>();
+
+    private struct CoverReservation
+    {
+        public Vector3 position;
+        public Object owner;
+    }
+
+    /// <summary>
+    /// Reserves a world position so other cover users steer clear of it (used by the crippled
+    /// rescue pairing, where a rescuer needs a second wall to drag a body behind). Returns false
+    /// when another live owner already holds a reservation within claimRadius of the point.
+    /// </summary>
+    public static bool TryReservePoint(Vector3 point, Object owner)
+    {
+        if (owner == null)
+        {
+            return false;
+        }
+
+        PruneReservations(owner);
+
+        for (int i = 0; i < s_reservations.Count; i++)
+        {
+            if (Vector3.Distance(s_reservations[i].position, point) < 1.5f)
+            {
+                return false;
+            }
+        }
+
+        s_reservations.Add(new CoverReservation { position = point, owner = owner });
+        return true;
+    }
+
+    public static void ReleaseReservation(Object owner)
+    {
+        if (owner == null)
+        {
+            return;
+        }
+
+        PruneReservations(owner);
+    }
+
+    private static void PruneReservations(Object self)
+    {
+        for (int i = s_reservations.Count - 1; i >= 0; i--)
+        {
+            Object existing = s_reservations[i].owner;
+            if (existing == null || ReferenceEquals(existing, self))
+            {
+                s_reservations.RemoveAt(i);
+            }
+        }
+    }
+
+    private static bool IsReservedByOther(Vector3 point, Object self)
+    {
+        for (int i = 0; i < s_reservations.Count; i++)
+        {
+            CoverReservation existing = s_reservations[i];
+            if (existing.owner == null || ReferenceEquals(existing.owner, self))
+            {
+                continue;
+            }
+            if (Vector3.Distance(existing.position, point) < 1.5f)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private bool IsClaimedByOther(Vector3 point)
     {
         for (int i = 0; i < s_activeUsers.Count; i++)
@@ -367,6 +549,212 @@ public class EnemyCoverController : MonoBehaviour
                 continue;
             }
             if (Vector3.Distance(other.hidePoint, point) < claimRadius)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Static "rescue pocket" finder: a NavMesh spot that breaks line of sight to the threat AND
+    /// is enclosed by at least two distinct obstacles (a wall on one side and a second wall/corner
+    /// within <paramref name="enclosureDistance"/>), so a rescuer dragging a crippled body behind
+    /// it is not exposed from a flank. Static because melee prefabs carry no cover controller but
+    /// still need to drag bodies to safety; it shares the same reservation list as
+    /// <see cref="TryReservePoint"/> so two rescuers never pick the same pocket.
+    /// </summary>
+    public static bool TryFindEnclosedCover(
+        Vector3 origin,
+        Transform threat,
+        Object reservationOwner,
+        LayerMask obstacleMask,
+        float eyeHeight,
+        float scanRadius,
+        float enclosureDistance,
+        float clearance,
+        out Vector3 point)
+    {
+        point = default;
+        if (threat == null)
+        {
+            return false;
+        }
+
+        float radius = Mathf.Max(6f, scanRadius);
+        float safeClearance = Mathf.Max(0.2f, clearance);
+        int count = Physics.OverlapSphereNonAlloc(origin, radius, s_obstacleBuffer, obstacleMask, QueryTriggerInteraction.Ignore);
+
+        bool found = false;
+        float bestCost = float.MaxValue;
+        Vector3 bestPoint = default;
+
+        for (int i = 0; i < count; i++)
+        {
+            Collider col = s_obstacleBuffer[i];
+            if (col == null)
+            {
+                continue;
+            }
+
+            Bounds bounds = col.bounds;
+            Vector3 center = bounds.center;
+            float ringRadius = Mathf.Max(bounds.extents.x, bounds.extents.z) + safeClearance;
+
+            for (int d = 0; d < s_ringDirections.Length; d++)
+            {
+                Vector3 candidate = center + s_ringDirections[d] * ringRadius;
+
+                NavMeshHit hit;
+                if (!NavMesh.SamplePosition(candidate, out hit, safeClearance + 1f, NavMesh.AllAreas))
+                {
+                    continue;
+                }
+
+                candidate = hit.position;
+                if (Vector3.Distance(candidate, origin) > radius + 1f)
+                {
+                    continue;
+                }
+
+                if (!HasLineOfSightBetweenStatic(candidate, threat.position, true, obstacleMask, eyeHeight))
+                {
+                    continue; // not actually hidden from the threat
+                }
+
+                if (IsReservedByOtherStatic(candidate))
+                {
+                    continue;
+                }
+
+                if (CountEnclosingObstacles(candidate, col, obstacleMask, eyeHeight, enclosureDistance) < 2)
+                {
+                    continue; // only one wall: exposed from a flank
+                }
+
+                float cost = ComputeTravelCostStatic(origin, candidate);
+                if (cost < bestCost)
+                {
+                    bestCost = cost;
+                    bestPoint = candidate;
+                    found = true;
+                }
+            }
+        }
+
+        if (!found)
+        {
+            return false;
+        }
+
+        if (reservationOwner != null && !TryReservePoint(bestPoint, reservationOwner))
+        {
+            return false;
+        }
+
+        point = bestPoint;
+        return true;
+    }
+
+    private static bool HasLineOfSightBetweenStatic(Vector3 fromGround, Vector3 toGround, bool blockedExpected, LayerMask mask, float eyeHeight)
+    {
+        Vector3 origin = fromGround + Vector3.up * eyeHeight;
+        Vector3 targetPoint = toGround + Vector3.up * (eyeHeight * 0.5f);
+        Vector3 toTarget = targetPoint - origin;
+        float dist = toTarget.magnitude;
+        if (dist <= 0.05f)
+        {
+            return !blockedExpected;
+        }
+
+        bool blocked = Physics.Raycast(origin, toTarget / dist, dist, mask, QueryTriggerInteraction.Ignore);
+        return blocked == blockedExpected;
+    }
+
+    private static float ComputeTravelCostStatic(Vector3 from, Vector3 candidate)
+    {
+        float straight = Vector3.Distance(from, candidate);
+        if (s_rescuePath == null)
+        {
+            s_rescuePath = new NavMeshPath();
+        }
+
+        if (!NavMesh.CalculatePath(from, candidate, NavMesh.AllAreas, s_rescuePath))
+        {
+            return straight;
+        }
+
+        if (s_rescuePath.status == NavMeshPathStatus.PathInvalid)
+        {
+            return straight;
+        }
+
+        float pathLength = 0f;
+        int cornerCount = s_rescuePath.GetCornersNonAlloc(s_rescueCorners);
+        for (int i = 1; i < cornerCount; i++)
+        {
+            pathLength += Vector3.Distance(s_rescueCorners[i - 1], s_rescueCorners[i]);
+        }
+
+        if (s_rescuePath.status == NavMeshPathStatus.PathPartial)
+        {
+            return pathLength + 1000f;
+        }
+
+        return pathLength > 0.01f ? pathLength : straight;
+    }
+
+    /// <summary>
+    /// Counts how many DISTINCT obstacle colliders sit within <paramref name="enclosureDistance"/>
+    /// around a candidate pocket (horizontal ring raycast at eye height). The collider the pocket
+    /// is already hiding behind counts as one, so a value of 2+ means a corner / second wall.
+    /// </summary>
+    private static int CountEnclosingObstacles(Vector3 fromGround, Collider primary, LayerMask mask, float eyeHeight, float enclosureDistance)
+    {
+        float maxDist = Mathf.Max(1f, enclosureDistance);
+        Vector3 origin = fromGround + Vector3.up * eyeHeight;
+        int distinct = primary != null ? 1 : 0;
+
+        for (int d = 0; d < s_ringDirections.Length; d++)
+        {
+            int hits = Physics.RaycastNonAlloc(
+                origin,
+                s_ringDirections[d],
+                s_rescueRayBuffer,
+                maxDist,
+                mask,
+                QueryTriggerInteraction.Ignore);
+
+            for (int h = 0; h < hits; h++)
+            {
+                Collider hitCol = s_rescueRayBuffer[h].collider;
+                if (hitCol == null || hitCol == primary)
+                {
+                    continue;
+                }
+                distinct++;
+                break; // one extra wall on this direction is enough to prove a corner
+            }
+
+            if (distinct >= 2)
+            {
+                return distinct;
+            }
+        }
+
+        return distinct;
+    }
+
+    private static bool IsReservedByOtherStatic(Vector3 point)
+    {
+        for (int i = 0; i < s_reservations.Count; i++)
+        {
+            CoverReservation existing = s_reservations[i];
+            if (existing.owner == null)
+            {
+                continue;
+            }
+            if (Vector3.Distance(existing.position, point) < 1.5f)
             {
                 return true;
             }

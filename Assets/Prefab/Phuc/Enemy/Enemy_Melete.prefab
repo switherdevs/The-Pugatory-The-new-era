@@ -753,6 +753,7 @@ GameObject:
   - component: {fileID: 4118745014125527693}
   - component: {fileID: 7749208085595165870}
   - component: {fileID: 4003463034256367673}
+  - component: {fileID: 4704111133221577902}
   m_Layer: 11
   m_Name: Enemy_Melete
   m_TagString: Enemy
@@ -2167,3 +2168,24 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 7620112078158936458, guid: 58b57fe6ca1880e4ba6c5572b14253d4, type: 3}
   m_PrefabInstance: {fileID: 4663685936551677255}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &4704111133221577902
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5385758869426860017}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c831696b0757ac547ad872e2539a1526, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyBodyStatusEffect
+  gocModelHienThi: {fileID: 4160634135359758501}
+  tocDoXoayMuot: 12
+  gocNghiengKhiChoang: 24
+  soPhatChanDeGayChan: 3
+  thoiGianHoiGiuaHaiPhatChan: 0.1
+  heSoTocDoKhiGayChan: 0.45
+  gocNghiengKhiGayChan: 12
+  gocNghiengNgangKhiGayChan: 8
+  logSuKien: 0

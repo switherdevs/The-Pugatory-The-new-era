@@ -15219,6 +15219,7 @@ MonoBehaviour:
   tiLeLamChamKhiTrungChan: 60
   heSoTocDoKhiTrungChan: 0.45
   thoiGianLamCham: 2.5
+  tichLuyGayChanVinhVien: 1
   thoiGianChoang: 1.5
   prefabHieuUngTrungVung: {fileID: 0}
 --- !u!135 &47561660
@@ -16115,6 +16116,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::EnemyMeleeAttack
   attackRange: 2
   attackCooldown: 1.2
+  heSoTamVoiKhiGayChan: 1.3
   meleeAction: {fileID: 0}
 --- !u!114 &58416455
 MonoBehaviour:
@@ -17457,7 +17459,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1511012808864547574, guid: b67fd8a0d55f47a47bb33a83e694709e, type: 3}
       propertyPath: m_AnchorMax.y
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 3993516737363370426, guid: b67fd8a0d55f47a47bb33a83e694709e, type: 3}
       propertyPath: m_LocalPosition.x
@@ -34271,6 +34273,7 @@ MonoBehaviour:
   tiLeLamChamKhiTrungChan: 60
   heSoTocDoKhiTrungChan: 0.45
   thoiGianLamCham: 2.5
+  tichLuyGayChanVinhVien: 1
   thoiGianChoang: 1.5
   prefabHieuUngTrungVung: {fileID: 0}
 --- !u!136 &156161343
@@ -49344,6 +49347,7 @@ MonoBehaviour:
   tiLeLamChamKhiTrungChan: 60
   heSoTocDoKhiTrungChan: 0.45
   thoiGianLamCham: 2.5
+  tichLuyGayChanVinhVien: 1
   thoiGianChoang: 1.5
   prefabHieuUngTrungVung: {fileID: 0}
 --- !u!136 &220505771
@@ -101141,6 +101145,7 @@ MonoBehaviour:
   tiLeLamChamKhiTrungChan: 60
   heSoTocDoKhiTrungChan: 0.45
   thoiGianLamCham: 2.5
+  tichLuyGayChanVinhVien: 1
   thoiGianChoang: 1.5
   prefabHieuUngTrungVung: {fileID: 0}
 --- !u!136 &437611740
@@ -115293,7 +115298,7 @@ PrefabInstance:
       objectReference: {fileID: 861650746}
     - target: {fileID: 1511012808864547574, guid: b67fd8a0d55f47a47bb33a83e694709e, type: 3}
       propertyPath: m_AnchorMax.y
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 3993516737363370426, guid: b67fd8a0d55f47a47bb33a83e694709e, type: 3}
       propertyPath: m_LocalPosition.x
@@ -116246,6 +116251,8 @@ MonoBehaviour:
   attackCooldown: 1.5
   projectileSpeed: 18
   damage: 8
+  heSoSatThuongKhiGayChan: 0.5
+  heSoThoiGianChoKhiGayChan: 1.6
 --- !u!114 &540356218
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -122306,6 +122313,7 @@ MonoBehaviour:
   tiLeLamChamKhiTrungChan: 60
   heSoTocDoKhiTrungChan: 0.45
   thoiGianLamCham: 2.5
+  tichLuyGayChanVinhVien: 1
   thoiGianChoang: 1.5
   prefabHieuUngTrungVung: {fileID: 0}
 --- !u!136 &693974266
@@ -126425,6 +126433,7 @@ MonoBehaviour:
   tiLeLamChamKhiTrungChan: 60
   heSoTocDoKhiTrungChan: 0.45
   thoiGianLamCham: 2.5
+  tichLuyGayChanVinhVien: 1
   thoiGianChoang: 1.5
   prefabHieuUngTrungVung: {fileID: 0}
 --- !u!135 &751710219
@@ -128873,6 +128882,8 @@ MonoBehaviour:
   attackCooldown: 1.5
   projectileSpeed: 18
   damage: 8
+  heSoSatThuongKhiGayChan: 0.5
+  heSoThoiGianChoKhiGayChan: 1.6
 --- !u!114 &809038814
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -133593,7 +133604,7 @@ PrefabInstance:
       objectReference: {fileID: 1653752570}
     - target: {fileID: 1511012808864547574, guid: b67fd8a0d55f47a47bb33a83e694709e, type: 3}
       propertyPath: m_AnchorMax.y
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 3993516737363370426, guid: b67fd8a0d55f47a47bb33a83e694709e, type: 3}
       propertyPath: m_LocalPosition.x
@@ -134818,6 +134829,7 @@ MonoBehaviour:
   tiLeLamChamKhiTrungChan: 60
   heSoTocDoKhiTrungChan: 0.45
   thoiGianLamCham: 2.5
+  tichLuyGayChanVinhVien: 1
   thoiGianChoang: 1.5
   prefabHieuUngTrungVung: {fileID: 0}
 --- !u!136 &972457012
@@ -136124,7 +136136,7 @@ PrefabInstance:
       objectReference: {fileID: 437878248}
     - target: {fileID: 1511012808864547574, guid: b67fd8a0d55f47a47bb33a83e694709e, type: 3}
       propertyPath: m_AnchorMax.y
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 3993516737363370426, guid: b67fd8a0d55f47a47bb33a83e694709e, type: 3}
       propertyPath: m_LocalPosition.x
@@ -139742,6 +139754,7 @@ MonoBehaviour:
   tiLeLamChamKhiTrungChan: 60
   heSoTocDoKhiTrungChan: 0.45
   thoiGianLamCham: 2.5
+  tichLuyGayChanVinhVien: 1
   thoiGianChoang: 1.5
   prefabHieuUngTrungVung: {fileID: 0}
 --- !u!136 &1108466809
@@ -196033,6 +196046,7 @@ MonoBehaviour:
   tiLeLamChamKhiTrungChan: 60
   heSoTocDoKhiTrungChan: 0.45
   thoiGianLamCham: 2.5
+  tichLuyGayChanVinhVien: 1
   thoiGianChoang: 1.5
   prefabHieuUngTrungVung: {fileID: 0}
 --- !u!135 &1345951412
@@ -197937,7 +197951,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!4 &1392832947
 Transform:
   m_ObjectHideFlags: 0
@@ -210911,6 +210925,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::EnemyMeleeAttack
   attackRange: 2
   attackCooldown: 1.2
+  heSoTamVoiKhiGayChan: 1.3
   meleeAction: {fileID: 0}
 --- !u!114 &1481791194
 MonoBehaviour:
@@ -211303,6 +211318,67 @@ Transform:
   - {fileID: 1526076036}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1485726701
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1485726703}
+  - component: {fileID: 1485726702}
+  m_Layer: 0
+  m_Name: EnemyRangedTacticalSquad (Auto)
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1485726702
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1485726701}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: af3f7de979ef1384ba9a0c067d080572, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyRangedTacticalSquad
+  minRangedForSquad: 4
+  roleScanInterval: 0.5
+  relayQuotaShots: 30
+  relayTurnTimeout: 25
+  relayRepositionMinDistance: 8
+  relayRepositionMaxDistance: 24
+  relayRepositionAttempts: 8
+  relayStoppingDistance: 0.4
+  firingNoLosHandoffTime: 1.5
+  flankerSpeedMultiplier: 1.35
+  flankerCooldownMultiplier: 0.7
+  flankerDistanceFactor: 0.65
+  flankerRetryInterval: 1.5
+  flankerMaxDetourRatio: 2.2
+  safePathMaxExposedRatio: 0.35
+  flankerExposedTailAllowance: 1.5
+  logSquadEvents: 0
+--- !u!4 &1485726703
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1485726701}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1487841060
 GameObject:
   m_ObjectHideFlags: 0
@@ -211393,6 +211469,7 @@ MonoBehaviour:
   tiLeLamChamKhiTrungChan: 60
   heSoTocDoKhiTrungChan: 0.45
   thoiGianLamCham: 2.5
+  tichLuyGayChanVinhVien: 1
   thoiGianChoang: 1.5
   prefabHieuUngTrungVung: {fileID: 0}
 --- !u!135 &1493536242
@@ -214075,6 +214152,7 @@ MonoBehaviour:
   tiLeLamChamKhiTrungChan: 60
   heSoTocDoKhiTrungChan: 0.45
   thoiGianLamCham: 2.5
+  tichLuyGayChanVinhVien: 1
   thoiGianChoang: 1.5
   prefabHieuUngTrungVung: {fileID: 0}
 --- !u!136 &1623117761
@@ -214348,7 +214426,7 @@ PrefabInstance:
       objectReference: {fileID: 1127129143}
     - target: {fileID: 1511012808864547574, guid: b67fd8a0d55f47a47bb33a83e694709e, type: 3}
       propertyPath: m_AnchorMax.y
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 3993516737363370426, guid: b67fd8a0d55f47a47bb33a83e694709e, type: 3}
       propertyPath: m_LocalPosition.x
@@ -233656,7 +233734,7 @@ PrefabInstance:
       objectReference: {fileID: 1457321652}
     - target: {fileID: 1511012808864547574, guid: b67fd8a0d55f47a47bb33a83e694709e, type: 3}
       propertyPath: m_AnchorMax.y
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 3993516737363370426, guid: b67fd8a0d55f47a47bb33a83e694709e, type: 3}
       propertyPath: m_LocalPosition.x
@@ -234238,6 +234316,7 @@ MonoBehaviour:
   tiLeLamChamKhiTrungChan: 60
   heSoTocDoKhiTrungChan: 0.45
   thoiGianLamCham: 2.5
+  tichLuyGayChanVinhVien: 1
   thoiGianChoang: 1.5
   prefabHieuUngTrungVung: {fileID: 0}
 --- !u!136 &2031169138
@@ -238041,3 +238120,4 @@ SceneRoots:
   - {fileID: 604137771}
   - {fileID: 1743414836}
   - {fileID: 1028773640}
+  - {fileID: 1485726703}

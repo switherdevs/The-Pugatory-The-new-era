@@ -78,6 +78,8 @@ public class EnemyTargetSensor : MonoBehaviour
 
     public LayerMask ObstacleMask => obstacleMask;
     public float EyeHeight => eyeHeight;
+    public float DetectionRange => detectionRange;
+    public float LoseTargetRange => loseTargetRange;
 
     public Vector3 LastKnownPosition { get; private set; }
     public bool HasLastKnownPosition { get; private set; }

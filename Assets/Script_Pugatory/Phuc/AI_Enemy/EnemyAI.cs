@@ -67,6 +67,7 @@ public class EnemyAI : MonoBehaviour
     private EnemyRangedAttack rangedAttack;
     private EnemyCoverController coverController;
     private HealthSystem healthSystem;
+    private EnemyBodyStatusEffect bodyStatus;
 
     private Vector3 spawnPosition;
     private float nextStateCheck;
@@ -85,6 +86,76 @@ public class EnemyAI : MonoBehaviour
     private bool isFleeingGrenade;
 
     public EnemyState CurrentState => state;
+
+    /// <summary>
+    /// Optional external controller hook (squad relay / flanker). Returns true while the external
+    /// controller owns movement and combat for this frame; EnemyAI then skips its own stopping
+    /// distance / speed sync and its state run, exactly like EnemyCoverController.TickCover does.
+    /// </summary>
+    public System.Func<EnemyAI, Transform, bool> TacticalTick { get; set; }
+
+    public EnemyTargetSensor Sensor
+    {
+        get { if (sensor == null) AutoAssignComponents(); return sensor; }
+    }
+
+    public EnemyNavMover Mover
+    {
+        get { if (mover == null) AutoAssignComponents(); return mover; }
+    }
+
+    public EnemyRangedAttack RangedAttack
+    {
+        get { if (rangedAttack == null) AutoAssignComponents(); return rangedAttack; }
+    }
+
+    public EnemyCoverController CoverController
+    {
+        get { if (coverController == null) AutoAssignComponents(); return coverController; }
+    }
+
+    public float ChaseSpeed => chaseSpeed;
+
+    public bool IsDead
+    {
+        get
+        {
+            if (healthSystem == null) AutoAssignComponents();
+            return healthSystem != null && healthSystem.DaChet;
+        }
+    }
+
+    /// <summary>Single authority for slow / stun / cripple / posture. Lazily resolved because the
+    /// component may be added at runtime by EnemyBodyPartHitbox.Awake on prefabs that do not
+    /// serialize it.</summary>
+    public EnemyBodyStatusEffect BodyStatus
+    {
+        get
+        {
+            if (bodyStatus == null)
+            {
+                bodyStatus = GetComponent<EnemyBodyStatusEffect>();
+            }
+            return bodyStatus;
+        }
+    }
+
+    /// <summary>True while this unit has a permanent leg cripple.</summary>
+    public bool IsCrippled => BodyStatus != null && BodyStatus.DangBiGayChan;
+
+    /// <summary>
+    /// Optional external controller hook for the crippled-rescue coordinator (drag / being
+    /// dragged). Same contract as <see cref="TacticalTick"/>: return true to own movement and
+    /// combat for this frame. It runs before the squad hook so a dragged body is never also
+    /// driven by squad relay logic.
+    /// </summary>
+    public System.Func<EnemyAI, Transform, bool> RescueTick { get; set; }
+
+    /// <summary>Set by the rescue coordinator while this unit is part of an active drag pair.</summary>
+    public bool RescueBusy { get; set; }
+
+    /// <summary>Read-only view of the live enemy registry (enabled EnemyAI components only).</summary>
+    public static IReadOnlyList<EnemyAI> AllEnemies => s_allEnemies;
 
     public float FormationPriorityScore
     {
@@ -162,19 +233,7 @@ public class EnemyAI : MonoBehaviour
 
         spawnPosition = transform.position;
         CacheBaseAgentSpeed();
-
-        if (rangedAttack != null)
-        {
-            combatStoppingDistance = rangedAttack.PreferredMinDistance;
-        }
-        else if (meleeAttack != null)
-        {
-            combatStoppingDistance = meleeAttack.AttackRange * 0.85f;
-        }
-        else
-        {
-            combatStoppingDistance = fallbackAttackRange * 0.85f;
-        }
+        RefreshCombatStoppingDistance();
 
         mover.SetStoppingDistance(combatStoppingDistance);
 
@@ -198,8 +257,9 @@ public class EnemyAI : MonoBehaviour
             return;
         }
 
-        // Uu tien cao nhat: thay luu dan la bo chay ngay, ke ca khi dang duoi/danh Player
-        if (TryHandleGrenadeFlee())
+        // Uu tien cao nhat: thay luu dan la bo chay ngay, ke ca khi dang duoi/danh Player.
+        // Quai da gay chan vinh vien thi KHONG bo chay nua (khong the chay), chi tiep tuc chien dau.
+        if (!IsCrippled && TryHandleGrenadeFlee())
         {
             UpdatePathLineRenderer();
             return;
@@ -209,6 +269,31 @@ public class EnemyAI : MonoBehaviour
         {
             nextStateCheck = Time.time + stateCheckInterval;
             EvaluateState();
+        }
+
+        // Optional crippled-rescue coordinator (drag / dragged). Runs before the squad hook so a
+        // body being carried is never simultaneously driven by relay logic.
+        if (RescueTick != null)
+        {
+            Transform rescueTarget = sensor != null ? sensor.CurrentTarget : null;
+            if (RescueTick(this, rescueTarget))
+            {
+                UpdatePathLineRenderer();
+                return;
+            }
+        }
+
+        // Optional tactical controller (squad relay / flanker). Returning true means it owns
+        // movement and combat this frame, so our own stopping-distance / speed sync must not run
+        // (same contract as EnemyCoverController.TickCover).
+        if (TacticalTick != null)
+        {
+            Transform tacticalTarget = sensor != null ? sensor.CurrentTarget : null;
+            if (tacticalTarget != null && TacticalTick(this, tacticalTarget))
+            {
+                UpdatePathLineRenderer();
+                return;
+            }
         }
 
         SyncStoppingDistanceForState();
@@ -342,9 +427,39 @@ public class EnemyAI : MonoBehaviour
             targetSpeed = chaseSpeed;
         }
 
+        // Speed is written ONLY through the single authority (EnemyBodyStatusEffect), which
+        // multiplies it by the active slow / cripple / stun factor. Writing agent.speed directly
+        // here is what used to erase leg slow and stun.
+        if (bodyStatus != null)
+        {
+            bodyStatus.DatTocDoMongMuon(targetSpeed);
+            return;
+        }
+
         if (targetSpeed > 0.01f && !Mathf.Approximately(agent.speed, targetSpeed))
         {
             agent.speed = targetSpeed;
+        }
+    }
+
+    /// <summary>
+    /// Recomputes the melee/ranged stopping distance from the live combat components. Called by
+    /// EnemyBodyStatusEffect when the unit becomes crippled, because a crippled melee unit gains
+    /// a slightly longer reach.
+    /// </summary>
+    public void RefreshCombatStoppingDistance()
+    {
+        if (rangedAttack != null)
+        {
+            combatStoppingDistance = rangedAttack.PreferredMinDistance;
+        }
+        else if (meleeAttack != null)
+        {
+            combatStoppingDistance = meleeAttack.AttackRange * 0.85f;
+        }
+        else
+        {
+            combatStoppingDistance = fallbackAttackRange * 0.85f;
         }
     }
 
@@ -462,8 +577,11 @@ public class EnemyAI : MonoBehaviour
 
         if (rangedAttack != null)
         {
+            // Ranged units proactively fight and seek cover as soon as the player is inside
+            // shooting range; they only fall back to Chase once the player is beyond
+            // preferredMaxDistance (they then need to close the gap to re-engage).
             bool inShootRange = sensor.DistanceToPlayer <= rangedAttack.PreferredMaxDistance;
-            state = (sensor.HasLineOfSight && inShootRange) ? EnemyState.Attack : EnemyState.Chase;
+            state = inShootRange ? EnemyState.Attack : EnemyState.Chase;
         }
         else if (meleeAttack != null)
         {
@@ -730,7 +848,12 @@ public class EnemyAI : MonoBehaviour
         }
         else if (rangedAttack != null)
         {
-            rangedAttack.TryAttack(target);
+            // Ranged units enter Attack state purely on distance (so they proactively seek cover
+            // and fight), therefore the shot itself must still require an unobstructed line.
+            if (sensor.HasLineOfSight)
+            {
+                rangedAttack.TryAttack(target);
+            }
         }
     }
 

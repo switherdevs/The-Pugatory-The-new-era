@@ -56,6 +56,10 @@ public class EnemyBodyPartHitbox : MonoBehaviour
     [Tooltip("(Thời gian hiệu ứng làm chậm / gãy chân kéo dài, tính bằng giây)")]
     [SerializeField] private float thoiGianLamCham = 2.5f;
 
+    [Header("Tích Luỹ Gãy Chân Vĩnh Viễn")]
+    [Tooltip("(Mỗi phát trúng Chân đều được cộng vào tiến trình gãy chân vĩnh viễn của EnemyBodyStatusEffect; tắt để quay lại hành vi cũ chỉ làm chậm tạm thời)")]
+    [SerializeField] private bool tichLuyGayChanVinhVien = true;
+
     [Header("Thời Gian Choáng & Hiệu Ứng Va Chạm")]
     [Tooltip("(Thời gian quái bị choáng khi kích hoạt choáng, tính bằng giây)")]
     [SerializeField] private float thoiGianChoang = 1.5f;
@@ -143,9 +147,15 @@ public class EnemyBodyPartHitbox : MonoBehaviour
             case LoaiVungCoThe.Chan:
                 heSoVung = Mathf.Max(0f, heSoSatThuongChan);
                 float tiLeChamChan = Mathf.Clamp(tiLeLamChamKhiTrungChan, 0f, 100f);
-                if (boHieuUngTrangThai != null && Random.Range(0f, 100f) <= tiLeChamChan)
+                if (boHieuUngTrangThai != null)
                 {
-                    boHieuUngTrangThai.ApDungLamCham(heSoTocDoKhiTrungChan, thoiGianLamCham);
+                    // Mỗi phát vào Chân đều đẩy tiến trình gãy chân vĩnh viễn. Khi đã gãy chân
+                    // thì hệ số tốc độ vĩnh viễn thay cho làm chậm tạm thời (không cộng dồn).
+                    bool daGayChan = tichLuyGayChanVinhVien && boHieuUngTrangThai.GhiNhanTrungChan();
+                    if (!daGayChan && Random.Range(0f, 100f) <= tiLeChamChan)
+                    {
+                        boHieuUngTrangThai.ApDungLamCham(heSoTocDoKhiTrungChan, thoiGianLamCham);
+                    }
                 }
                 if (laDanGayChoang) nenGayChoang = true;
                 break;

@@ -28,6 +28,7 @@ public class EnemyNavMover : MonoBehaviour
     private Vector3 lastRequestedDestination;
     private float nextRepathTime;
     private bool hasDestination;
+    private EnemyBodyStatusEffect bodyStatus;
 
     private void Awake()
     {
@@ -79,7 +80,7 @@ public class EnemyNavMover : MonoBehaviour
             return false;
         }
 
-        if (Agent.isStopped)
+        if (Agent.isStopped && !DangBiKhoaDiChuyen())
         {
             Agent.isStopped = false;
         }
@@ -104,6 +105,17 @@ public class EnemyNavMover : MonoBehaviour
         return true;
     }
 
+    /// <summary>
+    /// Forgets the cached destination and repath timer without touching the agent's stop flag or
+    /// speed. Call before requesting a destination that may be close to a stale cached one, so
+    /// MoveTo does not early-return on old hysteresis state.
+    /// </summary>
+    public void ClearDestination()
+    {
+        hasDestination = false;
+        nextRepathTime = 0f;
+    }
+
     public void Stop()
     {
         hasDestination = false;
@@ -112,6 +124,19 @@ public class EnemyNavMover : MonoBehaviour
             Agent.isStopped = true;
             Agent.ResetPath();
         }
+    }
+
+    /// <summary>
+    /// True while a body-state effect (stun) owns the agent's stop flag. MoveTo must not clear
+    /// isStopped in that case, otherwise AI movement requests would instantly cancel the stun.
+    /// </summary>
+    private bool DangBiKhoaDiChuyen()
+    {
+        if (bodyStatus == null)
+        {
+            bodyStatus = GetComponent<EnemyBodyStatusEffect>();
+        }
+        return bodyStatus != null && bodyStatus.DangKhoaDiChuyen;
     }
 
     public bool ReachedDestination =>
