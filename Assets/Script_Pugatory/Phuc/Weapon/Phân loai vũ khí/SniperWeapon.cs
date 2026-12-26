@@ -3,12 +3,19 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 [RequireComponent(typeof(AudioSource))]
-public class SniperWeapon : MonoBehaviour
+public class SniperWeapon : MonoBehaviour, IWeaponAttachmentTarget
 {
     [Header("Weapon Config")]
     [Tooltip("Số lượng đạn tối đa trong một băng.")]
     [SerializeField] private int maxAmmo = 5;
     private int currentAmmo;
+    private int baseMaxAmmo = -1;
+
+    // He so phu kien (do WeaponAttachmentManager day xuong, mac dinh trung tinh)
+    private float attachmentRecoilMultiplier = 1f;
+    private float attachmentSpreadMultiplier = 1f;
+    private float attachmentAdsFovMultiplier = 1f;
+    private bool attachmentSuppressMuzzleFlash = false;
 
     [Header("Ammo & Reserve System (Hệ thống đạn dự phòng)")]
     [Tooltip("Số lượng đạn dự phòng hiện tại.")]
@@ -236,6 +243,16 @@ public class SniperWeapon : MonoBehaviour
             return;
         }
 
+        if (AttachmentMenuGate.IsOpen)
+        {
+            ResetZoomState();
+            if (mainCam != null)
+            {
+                mainCam.fieldOfView = Mathf.Lerp(mainCam.fieldOfView, normalFOV, zoomTransitionSpeed * Time.deltaTime);
+            }
+            return;
+        }
+
         HandleZoomInput();
 
         if (mainCam != null)
@@ -343,7 +360,7 @@ public class SniperWeapon : MonoBehaviour
 
             if (zoomStage == 1)
             {
-                targetFOV = zoomLevel1FOV;
+                targetFOV = zoomLevel1FOV * attachmentAdsFovMultiplier;
                 DongBoTrangThaiAimAndLean(true);
                 SetWeaponMeshesVisible(false);
                 if (scopeUIObject != null)
@@ -354,7 +371,7 @@ public class SniperWeapon : MonoBehaviour
             }
             else if (zoomStage == 2)
             {
-                targetFOV = zoomLevel2FOV;
+                targetFOV = zoomLevel2FOV * attachmentAdsFovMultiplier;
                 DongBoTrangThaiAimAndLean(true);
                 SetWeaponMeshesVisible(false);
                 if (scopeUIObject != null)
@@ -376,6 +393,10 @@ public class SniperWeapon : MonoBehaviour
         targetFOV = normalFOV;
         SetWeaponMeshesVisible(true);
         DongBoTrangThaiAimAndLean(false);
+        if (cameraRecoilRef != null)
+        {
+            cameraRecoilRef.ClearAimFovOverride();
+        }
         if (scopeUIObject != null)
         {
             scopeUIObject.SetActive(false);
@@ -402,12 +423,12 @@ public class SniperWeapon : MonoBehaviour
 
         if (cameraRecoilRef != null)
         {
-            cameraRecoilRef.AddRecoil(recoilUp, recoilSide);
+            cameraRecoilRef.AddRecoil(recoilUp * attachmentRecoilMultiplier, recoilSide * attachmentRecoilMultiplier);
         }
 
         if (crosshairUI != null)
         {
-            crosshairUI.SpreadCrosshair(spreadForce);
+            crosshairUI.SpreadCrosshair(spreadForce * attachmentSpreadMultiplier);
         }
 
         if (bulletPrefab != null && firePoint != null)
@@ -431,7 +452,7 @@ public class SniperWeapon : MonoBehaviour
             Instantiate(bulletPrefab, firePoint.position, shootRot);
         }
 
-        if (muzzleFlashPrefab != null && firePoint != null)
+        if (muzzleFlashPrefab != null && firePoint != null && !attachmentSuppressMuzzleFlash)
         {
             Instantiate(muzzleFlashPrefab, firePoint.position, firePoint.rotation, firePoint);
         }
@@ -439,6 +460,35 @@ public class SniperWeapon : MonoBehaviour
         isRecoiling = true;
         StopAllCoroutines();
         StartCoroutine(ShootSequenceRoutine());
+    }
+
+    /// <summary>Nhan bo he so phu kien tu WeaponAttachmentManager va ap dung ngay lap tuc.</summary>
+    public void ApplyAttachmentModifiers(AttachmentModifiers modifiers)
+    {
+        if (baseMaxAmmo < 0)
+        {
+            baseMaxAmmo = maxAmmo;
+        }
+
+        attachmentRecoilMultiplier = Mathf.Clamp(modifiers.recoilMultiplier, 0.05f, 2f);
+        attachmentSpreadMultiplier = Mathf.Clamp(modifiers.spreadMultiplier, 0.05f, 2f);
+        attachmentAdsFovMultiplier = Mathf.Clamp(modifiers.adsFovMultiplier, 0.3f, 1f);
+        attachmentSuppressMuzzleFlash = modifiers.suppressMuzzleFlash;
+
+        int newMaxAmmo = Mathf.Max(1, baseMaxAmmo + Mathf.Max(0, modifiers.bonusAmmoCapacity));
+        if (newMaxAmmo != maxAmmo)
+        {
+            int delta = newMaxAmmo - maxAmmo;
+            maxAmmo = newMaxAmmo;
+            if (delta > 0)
+            {
+                currentAmmo = Mathf.Min(maxAmmo, currentAmmo + delta);
+            }
+            else
+            {
+                currentAmmo = Mathf.Clamp(currentAmmo, 0, maxAmmo);
+            }
+        }
     }
 
     private IEnumerator ShootSequenceRoutine()

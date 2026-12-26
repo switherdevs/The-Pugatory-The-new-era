@@ -61,6 +61,13 @@ public class MenuCheatVoHanDan : MonoBehaviour
     [Tooltip("TextMeshPro hiển thị trạng thái trên button Tàng hình (tùy chọn).")]
     [SerializeField] private TMP_Text textTrangThaiTangHinh;
 
+    [Header("3b. Nut Cheat: Vo Han Phu Kien (Infinite Attachments)")]
+    [Tooltip("Button bật/tắt chế độ vô hạn phụ kiện: khi bật, gắn phụ kiện vào slot tương thích chưa sở hữu sẽ tự cấp phát ngay lúc cần. Tắt đi KHÔNG thu hồi phụ kiện đã sở hữu/gắn.")]
+    [SerializeField] private Button nutVoHanPhuKien;
+
+    [Tooltip("TextMeshPro hiển thị trạng thái trên button Vô hạn phụ kiện (tùy chọn).")]
+    [SerializeField] private TMP_Text textTrangThaiVoHanPhuKien;
+
     [Header("4. Thong So Cheat & Mau Sac Button")]
     [Tooltip("Mức sát thương đặt cho đạn/đòn đánh của người chơi khi bật Damage bắn cái chết luôn.")]
     [SerializeField] private float satThuongChetNgay = 999999f;
@@ -92,6 +99,9 @@ public class MenuCheatVoHanDan : MonoBehaviour
     [SerializeField] private string chuTangHinhBat = "TANG HINH: BAT";
     [SerializeField] private string chuTangHinhTat = "TANG HINH: TAT";
 
+    [SerializeField] private string chuVoHanPhuKienBat = "VO HAN PHU KIEN: BAT";
+    [SerializeField] private string chuVoHanPhuKienTat = "VO HAN PHU KIEN: TAT";
+
     [Header("5. Phim Mo / Dong UI Cheat & Dieu Khien Chuot")]
     [Tooltip("Bật nếu muốn dùng phím F1 để mở/đóng nhanh UI Cheat.")]
     [SerializeField] private bool dungPhimF1 = true;
@@ -110,6 +120,12 @@ public class MenuCheatVoHanDan : MonoBehaviour
     private bool dangBatTocDoNhanh = false;
     private bool dangBatVoHanJumpPack = false;
     private bool dangBatTangHinh = false;
+    private bool dangBatVoHanPhuKien = false;
+
+    // Trạng thái cursor được lưu trước khi UI cheat mở để phục hồi đúng nguyên trạng khi đóng.
+    private bool hasSavedCheatCursorState = false;
+    private CursorLockMode savedCheatCursorLockState = CursorLockMode.None;
+    private bool savedCheatCursorVisible = true;
 
     // Lưu trạng thái gốc trước khi bật cheat để khôi phục chính xác khi tắt
     private readonly Dictionary<WeaponSystem, bool> trangThaiGocWeaponSystem = new Dictionary<WeaponSystem, bool>();
@@ -206,6 +222,7 @@ public class MenuCheatVoHanDan : MonoBehaviour
     public bool TrangThaiTocDoNhanh => dangBatTocDoNhanh;
     public bool TrangThaiVoHanJumpPack => dangBatVoHanJumpPack;
     public bool TrangThaiTangHinh => dangBatTangHinh;
+    public bool TrangThaiVoHanPhuKien => dangBatVoHanPhuKien;
 
     private void Awake()
     {
@@ -216,6 +233,7 @@ public class MenuCheatVoHanDan : MonoBehaviour
         GanSuKienNut(nutTocDoNhanh, ref textTrangThaiTocDoNhanh, ChuyenDoiTocDoNhanh);
         GanSuKienNut(nutVoHanJumpPack, ref textTrangThaiJumpPack, ChuyenDoiVoHanJumpPack);
         GanSuKienNut(nutTangHinh, ref textTrangThaiTangHinh, ChuyenDoiTangHinh);
+        GanSuKienNut(nutVoHanPhuKien, ref textTrangThaiVoHanPhuKien, ChuyenDoiVoHanPhuKien);
 
         // Khởi tạo mặc định khi vào game: ẩn bảng cheat và tắt tất cả cheat
         uiCheatDangMo = false;
@@ -225,6 +243,7 @@ public class MenuCheatVoHanDan : MonoBehaviour
         dangBatTocDoNhanh = false;
         dangBatVoHanJumpPack = false;
         dangBatTangHinh = false;
+        dangBatVoHanPhuKien = false;
 
         if (panelUICheat != null)
         {
@@ -243,6 +262,10 @@ public class MenuCheatVoHanDan : MonoBehaviour
         HuySuKienNut(nutTocDoNhanh, ChuyenDoiTocDoNhanh);
         HuySuKienNut(nutVoHanJumpPack, ChuyenDoiVoHanJumpPack);
         HuySuKienNut(nutTangHinh, ChuyenDoiTangHinh);
+        HuySuKienNut(nutVoHanPhuKien, ChuyenDoiVoHanPhuKien);
+
+        // Tắt cờ cấp phát vô hạn trên mọi khẩu súng (KHÔNG thu hồi phụ kiện đã sở hữu/gắn).
+        TatCoCheVoHanPhuKienTrenTatCa();
 
         // Khôi phục thông số gốc nếu script bị hủy khi đang bật cheat
         if (dangBatDamgeChetNgay)
@@ -394,8 +417,37 @@ public class MenuCheatVoHanDan : MonoBehaviour
 
     private void DatTrangThaiChuot(bool dangMoMenu)
     {
-        Cursor.lockState = dangMoMenu ? CursorLockMode.None : CursorLockMode.Locked;
-        Cursor.visible = dangMoMenu;
+        // Khong chiem/giam cursor OS: luu lai trang thai truoc khi mo UI cheat va phuc hoi dung nguyen trang khi dong.
+        // Dong thoi ton trong trang thai cua AttachmentMenuUI: neu menu phu kien dang mo thi khong ghi de cursor.
+        if (dangMoMenu)
+        {
+            if (!hasSavedCheatCursorState)
+            {
+                savedCheatCursorLockState = Cursor.lockState;
+                savedCheatCursorVisible = Cursor.visible;
+                hasSavedCheatCursorState = true;
+            }
+
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            return;
+        }
+
+        if (!hasSavedCheatCursorState) return;
+
+        // Menu phu kien dang mo: de menu do quan ly cursor, viec phuc hoi se duoc hoan tat sau khi menu dong.
+        if (AttachmentMenuGate.IsOpen) return;
+
+        PhucHoiTrangThaiChuotDaLuu();
+    }
+
+    private void PhucHoiTrangThaiChuotDaLuu()
+    {
+        if (!hasSavedCheatCursorState) return;
+
+        Cursor.lockState = savedCheatCursorLockState;
+        Cursor.visible = savedCheatCursorVisible;
+        hasSavedCheatCursorState = false;
     }
 
     // 1. Toggle Vô Hạn Đạn (súng thường, súng tỉa, bán nửa tự động, grenade)
@@ -510,6 +562,47 @@ public class MenuCheatVoHanDan : MonoBehaviour
         CapNhatMotNut(nutTocDoNhanh, textTrangThaiTocDoNhanh, dangBatTocDoNhanh, chuTocDoNhanhBat, chuTocDoNhanhTat);
         CapNhatMotNut(nutVoHanJumpPack, textTrangThaiJumpPack, dangBatVoHanJumpPack, chuJumpPackBat, chuJumpPackTat);
         CapNhatMotNut(nutTangHinh, textTrangThaiTangHinh, dangBatTangHinh, chuTangHinhBat, chuTangHinhTat);
+        CapNhatMotNut(nutVoHanPhuKien, textTrangThaiVoHanPhuKien, dangBatVoHanPhuKien, chuVoHanPhuKienBat, chuVoHanPhuKienTat);
+    }
+
+    // 7. Toggle Vô Hạn Phụ Kiện (Infinite Attachments)
+    // Khi BẬT: mọi khẩu súng đang cầm sẽ tự cấp phụ kiện chuẩn cho slot tương thích chưa sở hữu lúc cần gắn.
+    // Khi TẮT: chỉ ngừng cấp phát mới - TUYỆT ĐỐI không thu hồi phụ kiện đã sở hữu hoặc đang gắn.
+    public void ChuyenDoiVoHanPhuKien()
+    {
+        dangBatVoHanPhuKien = !dangBatVoHanPhuKien;
+        QuetTatCaDoiTuongTrongScene();
+
+        if (dangBatVoHanPhuKien)
+        {
+            ApDungCoCheVoHanPhuKien(true);
+        }
+        else
+        {
+            TatCoCheVoHanPhuKienTrenTatCa();
+        }
+
+        CapNhatMotNut(nutVoHanPhuKien, textTrangThaiVoHanPhuKien, dangBatVoHanPhuKien, chuVoHanPhuKienBat, chuVoHanPhuKienTat);
+    }
+
+    private void ApDungCoCheVoHanPhuKien(bool bat)
+    {
+        // Cờ toàn game để manager mới sinh ra (đổi súng / nhặt súng) tự thừa hưởng.
+        WeaponAttachmentManager.SetGlobalInfiniteGrant(bat);
+
+        WeaponAttachmentManager[] tatCa = FindObjectsByType<WeaponAttachmentManager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        for (int i = 0; i < tatCa.Length; i++)
+        {
+            if (tatCa[i] != null)
+            {
+                tatCa[i].SetInfiniteGrant(bat);
+            }
+        }
+    }
+
+    private void TatCoCheVoHanPhuKienTrenTatCa()
+    {
+        ApDungCoCheVoHanPhuKien(false);
     }
 
     private void CapNhatMotNut(Button nut, TMP_Text textTmp, bool trangThaiBat, string chuBat, string chuTat)

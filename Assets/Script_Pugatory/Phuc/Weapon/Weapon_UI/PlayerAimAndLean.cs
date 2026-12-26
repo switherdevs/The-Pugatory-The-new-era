@@ -76,8 +76,43 @@ public class PlayerAimAndLean : MonoBehaviour
     private InputAction runtimeLeanLeftAction;
     private InputAction runtimeLeanRightAction;
 
+    private IronStormCamera ironStormCameraRef;
+    private float attachmentAdsFovMultiplier = 1f;
+    private WeaponAttachmentManager cachedAttachmentManager;
+    private GameObject cachedAttachmentOwner;
+
     public bool IsAiming => isAiming;
     public int LeanDirection => leanState; // -1 = Phải, 0 = Giữa, 1 = Trái
+
+    /// <summary>He so zoom nhe tu phu kien Optic (1 = khong doi FOV).</summary>
+    public void SetAttachmentAdsFovMultiplier(float multiplier)
+    {
+        attachmentAdsFovMultiplier = Mathf.Clamp(multiplier, 0.3f, 1f);
+    }
+
+    /// <summary>
+    /// Doc he so zoom cua khau sung DANG CAM tai thoi diem nay, de doi sung la doi luon
+    /// hieu ung optic ma khong can dong bo thu cong.
+    /// </summary>
+    private float ResolveAdsFovMultiplier()
+    {
+        GameObject current = weaponSwitcher != null ? weaponSwitcher.CurrentWeaponObject : null;
+        if (current != null)
+        {
+            if (cachedAttachmentOwner != current)
+            {
+                cachedAttachmentOwner = current;
+                cachedAttachmentManager = current.GetComponentInChildren<WeaponAttachmentManager>(true);
+            }
+
+            if (cachedAttachmentManager != null)
+            {
+                return Mathf.Clamp(cachedAttachmentManager.AdsFovMultiplier, 0.3f, 1f);
+            }
+        }
+
+        return attachmentAdsFovMultiplier;
+    }
 
     private InputAction ActiveAimAction =>
         aimAction != null && aimAction.action != null ? aimAction.action : runtimeAimAction;
@@ -171,6 +206,11 @@ public class PlayerAimAndLean : MonoBehaviour
             weaponSwitcher = GetComponentInParent<WeaponSwitcher>();
             if (weaponSwitcher == null) weaponSwitcher = GetComponentInChildren<WeaponSwitcher>(true);
             if (weaponSwitcher == null) weaponSwitcher = FindFirstObjectByType<WeaponSwitcher>();
+        }
+
+        if (ironStormCameraRef == null && mainCamera != null)
+        {
+            ironStormCameraRef = mainCamera.GetComponent<IronStormCamera>();
         }
 
         // Tránh đặt leanPivot trùng với object có IronStormCamera (vì IronStormCamera khóa trục Z = 0)
@@ -301,6 +341,13 @@ public class PlayerAimAndLean : MonoBehaviour
 
     private void CapNhatInputAim()
     {
+        // Menu phu kien dang mo: nha ngam ngay de khong ghi de FOV / vi tri sung.
+        if (AttachmentMenuGate.IsOpen)
+        {
+            isAiming = false;
+            return;
+        }
+
         // Không cho phép Aim khi không cầm vũ khí, đang cầm lựu đạn hoặc đang Dash
         if (!CoVuKhiDangCam() || DangCamLuuDan())
         {
@@ -315,6 +362,13 @@ public class PlayerAimAndLean : MonoBehaviour
 
     private void CapNhatInputLean()
     {
+        // Menu phu kien dang mo: giu than dung, khong nghieng nguoi.
+        if (AttachmentMenuGate.IsOpen)
+        {
+            leanState = 0;
+            return;
+        }
+
         bool dangDash = movementScript != null && movementScript.IsDashing;
         if (dangDash)
         {
@@ -359,15 +413,22 @@ public class PlayerAimAndLean : MonoBehaviour
     {
         float t = 1f - Mathf.Exp(-aimFovSpeed * Time.deltaTime);
 
-        if (mainCamera != null)
+        // Neu IronStormCamera dang giu FOV override (sung tia zoom, hoac SemiAuto ADS),
+        // PlayerAimAndLean nhuong quyen dieu khien FOV de khong ghi de len nhau.
+        bool cameraDrivesFov = ironStormCameraRef != null && ironStormCameraRef.HasAimFovOverride;
+        float adsFovMultiplier = ResolveAdsFovMultiplier();
+
+        if (mainCamera != null && !cameraDrivesFov)
         {
-            float targetFov = isAiming ? aimFov : baseMainFov;
+            float targetFov = isAiming ? aimFov * adsFovMultiplier : baseMainFov;
             mainCamera.fieldOfView = Mathf.Lerp(mainCamera.fieldOfView, targetFov, t);
         }
 
-        if (weaponCamera != null)
+        if (weaponCamera != null && !cameraDrivesFov)
         {
-            float targetWeaponFov = isAiming ? Mathf.Min(baseWeaponFov, aimFov + 8f) : baseWeaponFov;
+            float targetWeaponFov = isAiming
+                ? Mathf.Min(baseWeaponFov, aimFov * adsFovMultiplier + 8f)
+                : baseWeaponFov;
             weaponCamera.fieldOfView = Mathf.Lerp(weaponCamera.fieldOfView, targetWeaponFov, t);
         }
 

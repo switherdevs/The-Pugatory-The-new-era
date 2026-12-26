@@ -28,6 +28,12 @@ public class WeaponSwitcher : MonoBehaviour
     [Header("Pickup & Drop Settings")]
     [SerializeField] private float pickupRange = 3.5f;
     [SerializeField] private LayerMask pickupLayerMask = ~0;
+
+    [Tooltip("Layer mask dung cho raycast uu tien nhat phu kien (de trong = ~0, quet moi layer).")]
+    [SerializeField] private LayerMask attachmentPickupLayerMask = ~0;
+
+    [Tooltip("Ban kinh tim phu kien roi tren mat dat khi raycast khong trung (uu tien raycast truoc).")]
+    [SerializeField] private float attachmentPickupRadius = 3f;
     [SerializeField] private Vector3 defaultEquippedLocalPosition = Vector3.zero;
     [SerializeField] private Vector3 defaultEquippedLocalEuler = Vector3.zero;
     [SerializeField] private float dropForwardForce = 4.5f;
@@ -100,6 +106,16 @@ public class WeaponSwitcher : MonoBehaviour
     public GrenadeWeapon CurrentGrenadeWeapon => (grenadeWeapons != null && currentWeaponIndex >= 0 && currentWeaponIndex < grenadeWeapons.Length) ? grenadeWeapons[currentWeaponIndex] : null;
     public PlayerShield CurrentShieldWeapon => (shieldWeapons != null && currentWeaponIndex >= 0 && currentWeaponIndex < shieldWeapons.Length) ? shieldWeapons[currentWeaponIndex] : null;
 
+    /// <summary>Bang phu kien cua khau vu khi dang cam (null neu khau nay khong ho tro phu kien).</summary>
+    public WeaponAttachmentManager CurrentAttachmentManager
+    {
+        get
+        {
+            GameObject current = CurrentWeaponObject;
+            return current != null ? current.GetComponentInChildren<WeaponAttachmentManager>(true) : null;
+        }
+    }
+
     public GrenadeWeapon EquippedGrenadeSlot => (grenadeWeapons != null && grenadeWeapons.Length > (int)WeaponCategory.Grenade)
         ? grenadeWeapons[(int)WeaponCategory.Grenade]
         : null;
@@ -139,6 +155,57 @@ public class WeaponSwitcher : MonoBehaviour
         for (int i = 0; i < rbs.Length; i++)
         {
             SetKinematicSafe(rbs[i], kinematic: true, useGravity: false, interp: RigidbodyInterpolation.None);
+        }
+    }
+
+    private static void DestroySafe(Object obj)
+    {
+        if (obj == null) return;
+
+        if (Application.isPlaying)
+        {
+            Destroy(obj);
+        }
+        else
+        {
+            DestroyImmediate(obj);
+        }
+    }
+
+    private static void SanitizeCollidersForDrop(GameObject weaponToDrop)
+    {
+        if (weaponToDrop == null) return;
+
+        Collider[] cols = weaponToDrop.GetComponentsInChildren<Collider>(true);
+        for (int i = 0; i < cols.Length; i++)
+        {
+            Collider col = cols[i];
+            if (col == null) continue;
+
+            // Phu kien dang gan tren sung: giu collider o trang thai TAT (khong xoa component).
+            if (col.GetComponentInParent<WeaponAttachment>() != null)
+            {
+                col.enabled = false;
+                continue;
+            }
+
+            // MeshCollider concave (ProBuilder) khong hop le voi Rigidbody dong -> chuyen sang convex.
+            // Khong bao gio Destroy component; neu mesh khong convex hoa duoc thi tat collider do.
+            MeshCollider meshCol = col as MeshCollider;
+            if (meshCol != null && !meshCol.convex)
+            {
+                if (meshCol.sharedMesh != null)
+                {
+                    meshCol.convex = true;
+                }
+                else
+                {
+                    meshCol.enabled = false;
+                    continue;
+                }
+            }
+
+            col.enabled = true;
         }
     }
 
@@ -570,8 +637,13 @@ public class WeaponSwitcher : MonoBehaviour
 
         if (isSwitchesInProgress) return;
 
+        // Menu phu kien dang mo: khoa hoan toan doi/nhat/vut vu khi.
+        if (AttachmentMenuGate.IsOpen) return;
+
         if (ActivePickupAction != null && ActivePickupAction.WasPressedThisFrame())
         {
+            // Uu tien: raycast tim phu kien hop le trong ban kinh truoc.
+            if (TryPickupAttachmentByRaycast()) return;
             TryPickupNearbyWeapon();
             return;
         }
@@ -703,6 +775,59 @@ public class WeaponSwitcher : MonoBehaviour
 
         if (bestCandidate == null) return false;
         return EquipPickedUpWeapon(bestCandidate);
+    }
+
+    /// <summary>
+    /// Uu tien nhat phu kien: raycast tu tam nhin truoc; neu khong trung thi quet hinh cau
+    /// trong ban kinh attachmentPickupRadius. Chi nhat khi phu kien TUONG THICH va CHUA so huu.
+    /// Tra ve true neu da nhat duoc (de Update khong fallback sang nhat vu khi).
+    /// </summary>
+    public bool TryPickupAttachmentByRaycast()
+    {
+        WeaponAttachmentManager manager = CurrentAttachmentManager;
+        if (manager == null) return false;
+
+        Transform view = Camera.main != null ? Camera.main.transform : transform;
+
+        // 1) Raycast tu tam nhin - uu tien cao nhat.
+        RaycastHit[] rayHits = Physics.RaycastAll(view.position, view.forward, attachmentPickupRadius, attachmentPickupLayerMask, QueryTriggerInteraction.Collide);
+        if (rayHits != null && rayHits.Length > 0)
+        {
+            System.Array.Sort(rayHits, (a, b) => a.distance.CompareTo(b.distance));
+            for (int i = 0; i < rayHits.Length; i++)
+            {
+                AttachmentPickup pickup = rayHits[i].collider != null
+                    ? rayHits[i].collider.GetComponentInParent<AttachmentPickup>()
+                    : null;
+                if (pickup == null || !pickup.enabled) continue;
+                if (!pickup.CanBePickedUpBy(manager)) continue;
+                if (pickup.TryPickupInto(manager)) return true;
+            }
+        }
+
+        // 2) Fallback: quet hinh cau trong ban kinh (phu kien nam tren mat dat, khong nam giua tam ngam).
+        Collider[] nearHits = Physics.OverlapSphere(view.position, attachmentPickupRadius, attachmentPickupLayerMask, QueryTriggerInteraction.Collide);
+        if (nearHits == null || nearHits.Length == 0) return false;
+
+        AttachmentPickup best = null;
+        float bestDist = float.MaxValue;
+        for (int i = 0; i < nearHits.Length; i++)
+        {
+            if (nearHits[i] == null) continue;
+            AttachmentPickup pickup = nearHits[i].GetComponentInParent<AttachmentPickup>();
+            if (pickup == null || !pickup.enabled) continue;
+            if (!pickup.CanBePickedUpBy(manager)) continue;
+
+            float dist = Vector3.Distance(view.position, pickup.transform.position);
+            if (dist < bestDist)
+            {
+                bestDist = dist;
+                best = pickup;
+            }
+        }
+
+        if (best == null) return false;
+        return best.TryPickupInto(manager);
     }
 
     private bool LaLuuDanCungLoaiVaDaDay(GameObject candidate)
@@ -951,11 +1076,7 @@ public class WeaponSwitcher : MonoBehaviour
         droppedWeaponInstances.Add(weaponToDrop);
         WeaponClassifier.RefreshWeaponVisualState(weaponToDrop, forceHeldState: false);
 
-        Collider[] cols = weaponToDrop.GetComponentsInChildren<Collider>(true);
-        for (int i = 0; i < cols.Length; i++)
-        {
-            cols[i].enabled = true;
-        }
+        SanitizeCollidersForDrop(weaponToDrop);
 
         Rigidbody rb = weaponToDrop.GetComponent<Rigidbody>();
         if (rb == null)

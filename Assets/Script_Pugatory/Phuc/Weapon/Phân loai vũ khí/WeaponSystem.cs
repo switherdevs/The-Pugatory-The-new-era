@@ -2,7 +2,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 [RequireComponent(typeof(AudioSource))]
-public class WeaponSystem : MonoBehaviour
+public class WeaponSystem : MonoBehaviour, IWeaponAttachmentTarget
 {
     public enum WeaponType { SemiAuto, FullAuto }
 
@@ -19,6 +19,12 @@ public class WeaponSystem : MonoBehaviour
     [Tooltip("Số lượng đạn tối đa trong một băng.")]
     [SerializeField] private int maxAmmo = 30;
     private int currentAmmo;
+    private int baseMaxAmmo = -1;
+
+    // He so phu kien (do WeaponAttachmentManager day xuong, mac dinh trung tinh)
+    private float attachmentRecoilMultiplier = 1f;
+    private float attachmentSpreadMultiplier = 1f;
+    private bool attachmentSuppressMuzzleFlash = false;
 
     [Header("Ammo & Reserve System (Hệ thống đạn dự phòng)")]
     [Tooltip("Số lượng đạn dự phòng hiện tại.")]
@@ -249,6 +255,11 @@ public class WeaponSystem : MonoBehaviour
             return;
         }
 
+        if (AttachmentMenuGate.IsOpen)
+        {
+            return;
+        }
+
         if (isReloading)
         {
             reloadTimer -= Time.deltaTime;
@@ -316,7 +327,7 @@ public class WeaponSystem : MonoBehaviour
 
         currentAmmo--;
 
-        float recoilMultiplier = IsCurrentlyAiming() ? aimRecoilMultiplier : 1f;
+        float recoilMultiplier = (IsCurrentlyAiming() ? aimRecoilMultiplier : 1f) * attachmentRecoilMultiplier;
         float appliedRecoilUp = recoilUp * recoilMultiplier;
         float appliedRecoilSide = recoilSide * recoilMultiplier;
 
@@ -327,7 +338,7 @@ public class WeaponSystem : MonoBehaviour
 
         if (crosshairUI != null)
         {
-            crosshairUI.SpreadCrosshair(spreadForce);
+            crosshairUI.SpreadCrosshair(spreadForce * attachmentSpreadMultiplier);
         }
 
         if (bulletPrefab != null && firePoint != null)
@@ -351,7 +362,7 @@ public class WeaponSystem : MonoBehaviour
             Instantiate(bulletPrefab, firePoint.position, shootRot);
         }
 
-        if (muzzleFlashPrefab != null && firePoint != null)
+        if (muzzleFlashPrefab != null && firePoint != null && !attachmentSuppressMuzzleFlash)
         {
             Instantiate(muzzleFlashPrefab, firePoint.position, firePoint.rotation, firePoint);
         }
@@ -359,6 +370,34 @@ public class WeaponSystem : MonoBehaviour
         if (audioSource != null && shootAudioClip != null)
         {
             audioSource.PlayOneShot(shootAudioClip, shootVolume);
+        }
+    }
+
+    /// <summary>Nhan bo he so phu kien tu WeaponAttachmentManager va ap dung ngay lap tuc.</summary>
+    public void ApplyAttachmentModifiers(AttachmentModifiers modifiers)
+    {
+        if (baseMaxAmmo < 0)
+        {
+            baseMaxAmmo = maxAmmo;
+        }
+
+        attachmentRecoilMultiplier = Mathf.Clamp(modifiers.recoilMultiplier, 0.05f, 2f);
+        attachmentSpreadMultiplier = Mathf.Clamp(modifiers.spreadMultiplier, 0.05f, 2f);
+        attachmentSuppressMuzzleFlash = modifiers.suppressMuzzleFlash;
+
+        int newMaxAmmo = Mathf.Max(1, baseMaxAmmo + Mathf.Max(0, modifiers.bonusAmmoCapacity));
+        if (newMaxAmmo != maxAmmo)
+        {
+            int delta = newMaxAmmo - maxAmmo;
+            maxAmmo = newMaxAmmo;
+            if (delta > 0)
+            {
+                currentAmmo = Mathf.Min(maxAmmo, currentAmmo + delta);
+            }
+            else
+            {
+                currentAmmo = Mathf.Clamp(currentAmmo, 0, maxAmmo);
+            }
         }
     }
 

@@ -15,6 +15,8 @@ GameObject:
   - component: {fileID: 2892304899827275913}
   - component: {fileID: 3072297968432550101}
   - component: {fileID: 5241025461790216877}
+  - component: {fileID: 497498992834559717}
+  - component: {fileID: 7695297139868901529}
   m_Layer: 0
   m_Name: Suppreotr
   m_TagString: Untagged
@@ -353,9 +355,9 @@ MeshCollider:
   m_LayerOverridePriority: 0
   m_IsTrigger: 0
   m_ProvidesContacts: 0
-  m_Enabled: 1
+  m_Enabled: 0
   serializedVersion: 5
-  m_Convex: 0
+  m_Convex: 1
   m_CookingOptions: 30
   m_Mesh: {fileID: 0}
 --- !u!114 &5241025461790216877
@@ -370,5 +372,57 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ed7d0cc918aec134088e8f207203cc43, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SuppressorAttachment
+  displayName: SUPPRESSOR
+  patternCode: MUZ-IV / MK.III
+  loreLine: A shroud of silence, so the Emperor's work goes unheard.
+  effectSummary: Recoil -15%  |  Spread -5%  |  Muzzle flash suppressed
   recoilMultiplier: 0.85
   suppressMuzzleFlash: 1
+--- !u!54 &497498992834559717
+Rigidbody:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7965421291329743644}
+  serializedVersion: 5
+  m_Mass: 0.5
+  m_LinearDamping: 0
+  m_AngularDamping: 0.05
+  m_CenterOfMass: {x: 0, y: 0, z: 0}
+  m_InertiaTensor: {x: 1, y: 1, z: 1}
+  m_InertiaRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ImplicitCom: 1
+  m_ImplicitTensor: 1
+  m_UseGravity: 0
+  m_IsKinematic: 1
+  m_Interpolate: 0
+  m_Constraints: 0
+  m_CollisionDetection: 0
+--- !u!65 &7695297139868901529
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7965421291329743644}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 1.0079093, y: 0.9665905, z: 1.995544}
+  m_Center: {x: 0, y: 0, z: 0}

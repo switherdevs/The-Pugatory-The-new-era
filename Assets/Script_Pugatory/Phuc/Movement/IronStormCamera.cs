@@ -314,6 +314,10 @@ public class IronStormCamera : MonoBehaviour
 
     private Vector2 ReadLookInput()
     {
+        // Menu phu kien dang mo: khoa xoay camera de nguoi choi thao tac menu khong lam lech tam nhin.
+        // Khong dong toi Cursor.* - guardrail: khong chiem cursor OS.
+        if (AttachmentMenuGate.IsOpen) return Vector2.zero;
+
         Vector2 raw = Vector2.zero;
 
         if (lookAction != null && lookAction.action != null)
@@ -573,6 +577,9 @@ public class IronStormCamera : MonoBehaviour
         aimFovOverride = -1f;
         aimWeaponFovOverride = -1f;
     }
+
+    /// <summary>True khi camera dang duoc mot script khac dieu khien FOV (zoom scope / ADS).</summary>
+    public bool HasAimFovOverride => aimFovOverride >= 0f;
 
     public void SetJumpPackFlying(bool flying, bool boosting)
     {

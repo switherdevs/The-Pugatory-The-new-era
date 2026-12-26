@@ -2,13 +2,20 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 [RequireComponent(typeof(AudioSource))]
-public class SemiAutoWeapon : MonoBehaviour
+public class SemiAutoWeapon : MonoBehaviour, IWeaponAttachmentTarget
 {
     [Header("Semi-Auto Config")]
     [SerializeField] private float fireRate = 450f;
     [SerializeField] private bool requireReleaseBeforeNextShot = true;
     [SerializeField] private int maxAmmo = 15;
     private int currentAmmo;
+    private int baseMaxAmmo = -1;
+
+    // He so phu kien (do WeaponAttachmentManager day xuong, mac dinh trung tinh)
+    private float attachmentRecoilMultiplier = 1f;
+    private float attachmentSpreadMultiplier = 1f;
+    private float attachmentAdsFovMultiplier = 1f;
+    private bool attachmentSuppressMuzzleFlash = false;
 
     [Header("Ammo & Reserve System")]
     [SerializeField] private int reserveAmmo = 60;
@@ -443,6 +450,13 @@ public class SemiAutoWeapon : MonoBehaviour
             return;
         }
 
+        if (AttachmentMenuGate.IsOpen)
+        {
+            wasFireHeldLastFrame = false;
+            ClearAimState(snapToBase: false);
+            return;
+        }
+
         CacheBaseHeldTransform(force: false, snapToZeroIfEquipped: false);
 
         float dt = Time.deltaTime;
@@ -470,7 +484,7 @@ public class SemiAutoWeapon : MonoBehaviour
         {
             if (isAiming && !shieldEquipped)
             {
-                cameraRecoilRef.SetAimFovOverride(aimMainCameraFov, aimWeaponCameraFov);
+                cameraRecoilRef.SetAimFovOverride(aimMainCameraFov * attachmentAdsFovMultiplier, aimWeaponCameraFov);
             }
             else
             {
@@ -589,7 +603,7 @@ public class SemiAutoWeapon : MonoBehaviour
 
         currentAmmo--;
 
-        float recoilMultiplier = isAiming ? aimRecoilMultiplier : 1f;
+        float recoilMultiplier = (isAiming ? aimRecoilMultiplier : 1f) * attachmentRecoilMultiplier;
         if (cameraRecoilRef != null)
         {
             cameraRecoilRef.AddRecoil(recoilUp * recoilMultiplier, recoilSide * recoilMultiplier);
@@ -601,7 +615,7 @@ public class SemiAutoWeapon : MonoBehaviour
 
         if (crosshairUI != null)
         {
-            crosshairUI.SpreadCrosshair(spreadForce);
+            crosshairUI.SpreadCrosshair(spreadForce * attachmentSpreadMultiplier);
         }
 
         if (bulletPrefab != null && firePoint != null)
@@ -621,7 +635,7 @@ public class SemiAutoWeapon : MonoBehaviour
             Instantiate(bulletPrefab, firePoint.position, shootRot);
         }
 
-        if (muzzleFlashPrefab != null && firePoint != null)
+        if (muzzleFlashPrefab != null && firePoint != null && !attachmentSuppressMuzzleFlash)
         {
             Instantiate(muzzleFlashPrefab, firePoint.position, firePoint.rotation, firePoint);
         }
@@ -629,6 +643,35 @@ public class SemiAutoWeapon : MonoBehaviour
         if (audioSource != null && shootAudioClip != null)
         {
             audioSource.PlayOneShot(shootAudioClip, shootVolume);
+        }
+    }
+
+    /// <summary>Nhan bo he so phu kien tu WeaponAttachmentManager va ap dung ngay lap tuc.</summary>
+    public void ApplyAttachmentModifiers(AttachmentModifiers modifiers)
+    {
+        if (baseMaxAmmo < 0)
+        {
+            baseMaxAmmo = maxAmmo;
+        }
+
+        attachmentRecoilMultiplier = Mathf.Clamp(modifiers.recoilMultiplier, 0.05f, 2f);
+        attachmentSpreadMultiplier = Mathf.Clamp(modifiers.spreadMultiplier, 0.05f, 2f);
+        attachmentAdsFovMultiplier = Mathf.Clamp(modifiers.adsFovMultiplier, 0.3f, 1f);
+        attachmentSuppressMuzzleFlash = modifiers.suppressMuzzleFlash;
+
+        int newMaxAmmo = Mathf.Max(1, baseMaxAmmo + Mathf.Max(0, modifiers.bonusAmmoCapacity));
+        if (newMaxAmmo != maxAmmo)
+        {
+            int delta = newMaxAmmo - maxAmmo;
+            maxAmmo = newMaxAmmo;
+            if (delta > 0)
+            {
+                currentAmmo = Mathf.Min(maxAmmo, currentAmmo + delta);
+            }
+            else
+            {
+                currentAmmo = Mathf.Clamp(currentAmmo, 0, maxAmmo);
+            }
         }
     }
 
