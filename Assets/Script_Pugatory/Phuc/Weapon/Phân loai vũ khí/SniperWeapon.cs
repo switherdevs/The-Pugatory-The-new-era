@@ -243,7 +243,7 @@ public class SniperWeapon : MonoBehaviour, IWeaponAttachmentTarget
             return;
         }
 
-        if (AttachmentMenuGate.IsOpen)
+        if (AttachmentMenuGate.IsOpen || SquadWheelChatUI.IsOpen)
         {
             ResetZoomState();
             if (mainCam != null)
@@ -414,6 +414,7 @@ public class SniperWeapon : MonoBehaviour, IWeaponAttachmentTarget
     {
         if (!IsEquippedByPlayer()) return;
 
+        PlayerAttackSignal.Notify();
         currentAmmo--;
 
         if (shootAudioSource != null && shootAudioClip != null)

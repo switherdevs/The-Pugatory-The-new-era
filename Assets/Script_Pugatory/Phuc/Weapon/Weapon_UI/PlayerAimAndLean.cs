@@ -377,9 +377,9 @@ public class PlayerAimAndLean : MonoBehaviour
         }
 
         bool nhanTrai = ActiveLeanLeftAction != null && ActiveLeanLeftAction.WasPressedThisFrame();
-        bool nhanPhai = ActiveLeanRightAction != null && ActiveLeanRightAction.WasPressedThisFrame();
+        bool nhanPhai = !SquadManager.SquadOwnsX && ActiveLeanRightAction != null && ActiveLeanRightAction.WasPressedThisFrame();
         bool giuTrai = ActiveLeanLeftAction != null && ActiveLeanLeftAction.IsPressed();
-        bool giuPhai = ActiveLeanRightAction != null && ActiveLeanRightAction.IsPressed();
+        bool giuPhai = !SquadManager.SquadOwnsX && ActiveLeanRightAction != null && ActiveLeanRightAction.IsPressed();
 
         if (toggleLeanMode)
         {

@@ -156,6 +156,7 @@ public class WeaponSystem : MonoBehaviour, IWeaponAttachmentTarget
 
     private bool IsCurrentlyAiming()
     {
+        if (SquadWheelChatUI.IsOpen) return false;
         if (aimAndLeanRef == null)
         {
             aimAndLeanRef = GetComponentInParent<PlayerAimAndLean>();
@@ -175,6 +176,7 @@ public class WeaponSystem : MonoBehaviour, IWeaponAttachmentTarget
 
     private bool ReadFireInputForCurrentMode()
     {
+        if (SquadWheelChatUI.IsOpen) return false;
         bool actionPressed = fireAction != null && fireAction.action != null && fireAction.action.IsPressed();
         bool actionTriggered = fireAction != null && fireAction.action != null && fireAction.action.WasPressedThisFrame();
         bool mousePressed = Mouse.current != null && Mouse.current.leftButton.isPressed;
@@ -255,7 +257,7 @@ public class WeaponSystem : MonoBehaviour, IWeaponAttachmentTarget
             return;
         }
 
-        if (AttachmentMenuGate.IsOpen)
+        if (AttachmentMenuGate.IsOpen || SquadWheelChatUI.IsOpen)
         {
             return;
         }
@@ -325,6 +327,7 @@ public class WeaponSystem : MonoBehaviour, IWeaponAttachmentTarget
     {
         if (!IsEquippedByPlayer()) return;
 
+        PlayerAttackSignal.Notify();
         currentAmmo--;
 
         float recoilMultiplier = (IsCurrentlyAiming() ? aimRecoilMultiplier : 1f) * attachmentRecoilMultiplier;

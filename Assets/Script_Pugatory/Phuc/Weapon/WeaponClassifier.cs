@@ -156,6 +156,12 @@ public class WeaponClassifier : MonoBehaviour
     private readonly Dictionary<Renderer, Material[]> originalRendererMaterials = new Dictionary<Renderer, Material[]>();
     private readonly List<Material> tempMaterialsList = new List<Material>(8);
 
+    // Squad layer rule: when a teammate owns the weapon, the layer is pinned to this value
+    // (Default = 0) both while held and after it is dropped, overriding the "Weapon" layer rule.
+    private bool squadLayerOverrideActive = false;
+    private int squadLayerOverride = 0;
+    private bool squadLayerOverrideChildren = true;
+
     public WeaponCategory Category => category;
 
     // Tra ve dung index tuong ung (0..5) de WeaponSwitcher nhan dien
@@ -170,6 +176,9 @@ public class WeaponClassifier : MonoBehaviour
     public bool RequirePickupRadius => requirePickupRadius;
 
     public float PickupRadius => Mathf.Max(0.1f, pickupRadius);
+
+    public bool SquadLayerOverrideActive => squadLayerOverrideActive;
+    public int SquadLayerOverride => squadLayerOverride;
 
     public Material OutlineMaterial
     {
@@ -563,7 +572,8 @@ public class WeaponClassifier : MonoBehaviour
         if (transform.parent == null) return false;
 
         return GetComponentInParent<CharacterController>() != null ||
-               GetComponentInParent<WeaponSwitcher>() != null;
+               GetComponentInParent<WeaponSwitcher>() != null ||
+               GetComponentInParent<SquadTeammate>() != null;
     }
 
     public void EvaluateAndApplyLayerState(bool forceApply = false)
@@ -571,19 +581,49 @@ public class WeaponClassifier : MonoBehaviour
         if (!autoSwitchLayerOnEquipDrop) return;
 
         bool currentlyHeld = CheckIsHeldByPlayer();
-        if (!forceApply && hasEvaluatedHeldState && currentlyHeld == lastHeldState)
-        {
-            return;
-        }
+        if (!forceApply && hasEvaluatedHeldState && currentlyHeld == lastHeldState) return;
 
         lastHeldState = currentlyHeld;
         hasEvaluatedHeldState = true;
+
+        // Squad rule: weapons handled by a teammate stay on Default (0) both while held and after
+        // being dropped. Without this, the held branch resolves the "Weapon" layer (8) and the
+        // dropped gun drifts off Default again.
+        if (squadLayerOverrideActive)
+        {
+            int forced = Mathf.Clamp(squadLayerOverride, 0, 31);
+            SetLayerRecursive(gameObject, forced, squadLayerOverrideChildren);
+            return;
+        }
 
         int targetLayer = currentlyHeld
             ? ResolveWeaponHeldLayer()
             : (unheldLayerIndex >= 0 && unheldLayerIndex < 32 ? unheldLayerIndex : defaultLayerIndex);
 
         SetLayerRecursive(gameObject, targetLayer, applyToChildren);
+    }
+
+    /// <summary>
+    /// Pins the weapon (and optionally its children) to a fixed layer for as long as it belongs to
+    /// the squad, overriding the automatic held/dropped layer switch.
+    /// </summary>
+    public void ApplySquadLayerOverride(int layer, bool includeChildren = true)
+    {
+        squadLayerOverride = Mathf.Clamp(layer, 0, 31);
+        squadLayerOverrideChildren = includeChildren;
+        squadLayerOverrideActive = true;
+
+        if (includeChildren) cachedChildTransforms = GetComponentsInChildren<Transform>(true);
+        SetLayerRecursive(gameObject, squadLayerOverride, includeChildren);
+        hasEvaluatedHeldState = true;
+        lastHeldState = CheckIsHeldByPlayer();
+    }
+
+    public void ClearSquadLayerOverride()
+    {
+        squadLayerOverrideActive = false;
+        hasEvaluatedHeldState = false;
+        EvaluateAndApplyLayerState(forceApply: true);
     }
 
     public static void RefreshWeaponLayer(GameObject weaponObj)

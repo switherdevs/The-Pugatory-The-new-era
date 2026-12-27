@@ -202,8 +202,11 @@ public class IronStormCamera : MonoBehaviour
 
     private void Start()
     {
-        Cursor.lockState = CursorLockMode.Locked;
-        Cursor.visible = false;
+        if (!SquadWheelChatUI.IsOpen)
+        {
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+        }
 
         ResolveCameraReferences();
         CacheBaseFovs();
@@ -316,7 +319,7 @@ public class IronStormCamera : MonoBehaviour
     {
         // Menu phu kien dang mo: khoa xoay camera de nguoi choi thao tac menu khong lam lech tam nhin.
         // Khong dong toi Cursor.* - guardrail: khong chiem cursor OS.
-        if (AttachmentMenuGate.IsOpen) return Vector2.zero;
+        if (AttachmentMenuGate.IsOpen || SquadWheelChatUI.IsOpen) return Vector2.zero;
 
         Vector2 raw = Vector2.zero;
 

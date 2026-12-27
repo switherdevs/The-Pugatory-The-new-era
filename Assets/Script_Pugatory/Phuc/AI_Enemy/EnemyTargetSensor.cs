@@ -150,8 +150,58 @@ public class EnemyTargetSensor : MonoBehaviour
     private void BuildObstacleMask()
     {
         int selfLayer = gameObject.layer;
-        int playerLayer = player != null ? player.gameObject.layer : selfLayer;
-        obstacleMask = ~((1 << selfLayer) | (1 << playerLayer));
+        int allyLayer = LayerMask.NameToLayer("Ally");
+        int mask = ~(1 << selfLayer);
+        if (player != null) mask &= ~(1 << player.gameObject.layer);
+        if (allyLayer >= 0) mask &= ~(1 << allyLayer);
+        obstacleMask = mask;
+    }
+
+    private static bool IsTargetAlive(Transform t)
+    {
+        if (t == null || !t.gameObject.activeInHierarchy) return false;
+        SquadTeammate mate = t.GetComponent<SquadTeammate>();
+        if (mate != null) return !mate.IsDead;
+        HealthSystem hp = t.GetComponentInParent<HealthSystem>();
+        if (hp != null) return !hp.DaChet;
+        return true;
+    }
+
+    private Transform SelectTargetCandidate()
+    {
+        if (CurrentTarget != null && IsTargetAlive(CurrentTarget))
+        {
+            float curSqr = (CurrentTarget.position - transform.position).sqrMagnitude;
+            if (curSqr <= loseTargetRange * loseTargetRange) return CurrentTarget;
+        }
+
+        Transform best = null;
+        float bestSqr = detectionRange * detectionRange;
+
+        if (IsTargetAlive(s_cachedPlayer))
+        {
+            float sqr = (s_cachedPlayer.position - transform.position).sqrMagnitude;
+            if (sqr <= bestSqr)
+            {
+                bestSqr = sqr;
+                best = s_cachedPlayer;
+            }
+        }
+
+        var allies = SquadManager.AliveTeammates;
+        for (int i = 0; i < allies.Count; i++)
+        {
+            SquadTeammate mate = allies[i];
+            if (mate == null || mate.IsDead) continue;
+            float sqr = (mate.transform.position - transform.position).sqrMagnitude;
+            if (sqr <= bestSqr)
+            {
+                bestSqr = sqr;
+                best = mate.transform;
+            }
+        }
+
+        return best;
     }
 
     private void Update()
@@ -168,16 +218,24 @@ public class EnemyTargetSensor : MonoBehaviour
 
         UpdateGrenadeThreat();
 
-        if (player == null)
+        if (s_cachedPlayer == null)
         {
             CachePlayer();
-            if (player == null)
+            if (s_cachedPlayer == null && SquadManager.AliveTeammates.Count == 0)
             {
                 ClearTarget();
                 return;
             }
             BuildObstacleMask();
         }
+
+        Transform candidate = SelectTargetCandidate();
+        if (candidate == null)
+        {
+            ClearTarget();
+            return;
+        }
+        player = candidate;
 
         DistanceToPlayer = Vector3.Distance(transform.position, player.position);
 
@@ -187,6 +245,10 @@ public class EnemyTargetSensor : MonoBehaviour
             {
                 CurrentTarget = player;
             }
+        }
+        else if (CurrentTarget != player)
+        {
+            CurrentTarget = null;
         }
         else
         {

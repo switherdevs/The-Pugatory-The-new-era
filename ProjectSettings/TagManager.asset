@@ -9,6 +9,7 @@ TagManager:
   - Grenade
   - Flash
   - Bush
+  - Ally
   layers:
   - Default
   - TransparentFX
@@ -26,7 +27,7 @@ TagManager:
   - grenade
   - Flash
   - Wall
-  - 
+  - Ally
   - 
   - 
   - 

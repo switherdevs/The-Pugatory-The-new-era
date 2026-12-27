@@ -1,0 +1,864 @@
+using System.Collections.Generic;
+using System.Reflection;
+using UnityEngine;
+using UnityEngine.AI;
+
+/// <summary>
+/// IRON STORM combat half of <see cref="SquadTeammate"/>:
+/// Ambush Gate (no pre-emptive fire until the enemy reveals the Player / Player attacks /
+/// Player walks in / ATTACK order / self-defense), Strafe-Shoot orbit inside the ranged band,
+/// hard ~2.0m melee lunge, LOS raycast before firing, real Bullet-prefab projectiles with
+/// strict friendly-fire guards and a strict "unarmed = 0 attacks" rule.
+/// Once unlocked and engaged the teammate DETACHES from follow/formation and hunts on its own,
+/// only returning to the Player when no valid enemy remains (or a non-attack order arrives).
+/// </summary>
+public partial class SquadTeammate
+{
+    // Ambush Gate
+    private bool ambushGateEnabled = true;
+    private float ambushAwarenessRadius = 15f;
+    private float playerAttackSignalWindow = 3f;
+    private float playerApproachUnlockDistance = 10f;
+    private float playerApproachDot = 0.5f;
+    private float allyThreatUnlockRange = 18f;
+
+    // Strafe-Shoot
+    private float meleeSwitchDistance = 2f;
+    private float rangedBandMin = 4f;
+    private float rangedBandMax = 14f;
+    private float strafeSpeed = 2.4f;
+    private float strafeFlipInterval = 1.6f;
+    private float strafeOrbitStep = 3.2f;
+    private float attackLosHeight = 1.2f;
+    private float attackLosTargetHeight = 1f;
+    private float rangedFireRange = 24f;
+
+    // Combat commitment / detach (new)
+    private float combatCommitDuration = 2f;
+    private float combatRepathInterval = 0.35f;
+    private float combatRepathThreshold = 0.6f;
+    private float meleeLungeDistance = 2f;
+    private float meleeLungeBand = 1.6f;
+    private float meleeLungeSpeed = 6.5f;
+    private int combatBurstSize = 3;
+    private float combatBurstPause = 0.45f;
+    private bool combatDetachEnabled = true;
+    private float combatEngagementRadius = 38f;
+    private float combatClearTimeout = 1.5f;
+
+    // Ally bullet wiring (new)
+    private GameObject allyBulletPrefab;
+    private float allyBulletDamage = 10f;
+    private float allyBulletFireHeight = 1.15f;
+    private bool allyBulletOwnerGuard = true;
+
+    // Yield gate (new)
+    private bool yieldCombatSuppress = true;
+    private float yieldBlockDistance = 1f;
+    private float yieldContactRadius = 0.9f;
+
+    // Runtime combat state
+    private EnemyAI attackEnemy;
+    private HealthSystem attackTarget;
+    private float nextAttackTime;
+    private float nextEnemyScanTime;
+    private float nextStrafeFlipTime;
+    private int strafeSide = 1;
+    private bool ambushLocked;
+    private bool ambushUnlocked;
+    private bool hasAttackLos;
+    private bool isStrafing;
+
+    // Commitment / detachment state
+    private bool combatEngaged;
+    private float combatEngageStartTime;
+    private float targetLockUntil;
+    private Vector3 combatAnchor;
+    private float nextCombatRepathTime;
+    private float combatClearTimer;
+    private int burstShotsLeft = 1;
+    private int combatRepathCount;
+    private int bulletsFired;
+    private GameObject lastBulletInstance;
+
+    private const float ScanInterval = 0.4f;
+
+    // Static caches (reset on SubsystemRegistration so domain reload disabled builds stay clean).
+    private static GameObject s_resolvedBulletPrefab;
+    private static GameObject s_runtimeBulletTemplate;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetCombatStatics()
+    {
+        s_resolvedBulletPrefab = null;
+        s_runtimeBulletTemplate = null;
+    }
+
+    public bool IsAmbushLocked => ambushLocked;
+    public bool IsAmbushUnlocked => ambushUnlocked;
+    public bool HasAttackLineOfSight => hasAttackLos;
+    public bool IsStrafing => isStrafing;
+    public EnemyAI AttackEnemy => attackEnemy;
+    public float MeleeSwitchDistance => meleeSwitchDistance;
+    public float RangedBandMin => rangedBandMin;
+    public float RangedBandMax => rangedBandMax;
+
+    // New observability for verification harnesses.
+    public bool IsCombatEngaged => combatEngaged;
+    public bool IsTargetLocked => Time.time < targetLockUntil;
+    public float TargetLockUntil => targetLockUntil;
+    public Vector3 CombatAnchor => combatAnchor;
+    public int CombatRepathCount => combatRepathCount;
+    public int BulletsFired => bulletsFired;
+    public GameObject LastBulletInstance => lastBulletInstance;
+    public float CombatClearTimer => combatClearTimer;
+
+    private void InitIronStormCombat(SquadConfig cfg)
+    {
+        ambushGateEnabled = cfg.ambushGateEnabled;
+        ambushAwarenessRadius = Mathf.Max(0f, cfg.ambushAwarenessRadius);
+        playerAttackSignalWindow = Mathf.Max(0.1f, cfg.playerAttackSignalWindow);
+        playerApproachUnlockDistance = Mathf.Max(0f, cfg.playerApproachUnlockDistance);
+        playerApproachDot = Mathf.Clamp01(cfg.playerApproachDot);
+        allyThreatUnlockRange = Mathf.Max(0f, cfg.allyThreatUnlockRange);
+
+        meleeSwitchDistance = Mathf.Max(0.2f, cfg.meleeSwitchDistance);
+        rangedBandMin = Mathf.Max(meleeSwitchDistance, cfg.rangedBandMin);
+        rangedBandMax = cfg.rangedBandMax > 0f
+            ? Mathf.Max(rangedBandMin, cfg.rangedBandMax)
+            : Mathf.Max(rangedBandMin, maxRangedRange);
+        strafeSpeed = Mathf.Max(0.1f, cfg.strafeSpeed);
+        strafeFlipInterval = Mathf.Max(0.2f, cfg.strafeFlipInterval);
+        strafeOrbitStep = Mathf.Max(0.5f, cfg.strafeOrbitStep);
+        attackLosHeight = cfg.attackLosHeight;
+        attackLosTargetHeight = cfg.attackLosTargetHeight;
+        rangedFireRange = Mathf.Max(meleeSwitchDistance, cfg.rangedFireRange);
+
+        // Commitment / detach
+        combatCommitDuration = Mathf.Max(0f, cfg.combatCommitDuration);
+        combatRepathInterval = Mathf.Max(0f, cfg.combatRepathInterval);
+        combatRepathThreshold = Mathf.Max(0.05f, cfg.combatRepathThreshold);
+        meleeLungeDistance = Mathf.Max(meleeSwitchDistance, cfg.meleeLungeDistance);
+        meleeLungeBand = Mathf.Max(0f, cfg.meleeLungeBand);
+        meleeLungeSpeed = Mathf.Max(0.5f, cfg.meleeLungeSpeed);
+        combatBurstSize = Mathf.Max(1, cfg.combatBurstSize);
+        combatBurstPause = Mathf.Max(0f, cfg.combatBurstPause);
+        combatDetachEnabled = cfg.combatDetachEnabled;
+        combatEngagementRadius = Mathf.Max(rangedFireRange, cfg.combatEngagementRadius);
+        combatClearTimeout = Mathf.Max(0.1f, cfg.combatClearTimeout);
+
+        // Bullet wiring
+        allyBulletPrefab = cfg.allyBulletPrefab;
+        allyBulletDamage = cfg.allyBulletDamage;
+        allyBulletFireHeight = cfg.allyBulletFireHeight;
+        allyBulletOwnerGuard = cfg.allyBulletOwnerGuard;
+
+        // Yield gate (keep local defaults until SquadConfig defines these fields)
+        yieldCombatSuppress = true;
+        yieldBlockDistance = Mathf.Max(0.1f, yieldBlockDistance);
+        yieldContactRadius = Mathf.Max(0.1f, yieldContactRadius);
+
+        strafeSide = UnityEngine.Random.value < 0.5f ? -1 : 1;
+        nextStrafeFlipTime = Time.time + strafeFlipInterval;
+        ambushLocked = ambushGateEnabled;
+        ambushUnlocked = false;
+        burstShotsLeft = combatBurstSize;
+    }
+
+    /// <summary>
+    /// Auto-spot during Follow/Hold: while an enemy sits inside the Player's awareness leash the
+    /// teammate switches to the combat tick (Ambush Gate still decides whether it may fire).
+    /// Once the fight is joined the leash no longer applies: the ally stays detached and hunts.
+    /// </summary>
+    private bool TickAutoSpot()
+    {
+        if (manager == null) return false;
+
+        // Detached combat: no Player leash, no formation pull — keep fighting until cleared.
+        if (combatEngaged)
+        {
+            TickAttack();
+            return true;
+        }
+
+        Transform player = manager.PlayerTransform;
+        if (player == null) return false;
+        if (ambushAwarenessRadius <= 0f) return false;
+
+        if (Time.time >= nextEnemyScanTime)
+        {
+            nextEnemyScanTime = Time.time + ScanInterval;
+            ScanNearestEnemy();
+        }
+
+        if (!IsTargetUsable(attackEnemy, attackTarget)) return false;
+        if (FlatDistance(player.position, attackEnemy.transform.position) > ambushAwarenessRadius) return false;
+
+        TickAttack();
+        return true;
+    }
+
+    private void TickAttack()
+    {
+        // TickYield is already the highest-priority gate in Update(); no need to re-run it here.
+
+        if (Time.time >= nextEnemyScanTime)
+        {
+            nextEnemyScanTime = Time.time + ScanInterval;
+            ScanNearestEnemy();
+        }
+
+        if (!IsTargetUsable(attackEnemy, attackTarget))
+        {
+            attackEnemy = null;
+            attackTarget = null;
+            isStrafing = false;
+            hasAttackLos = false;
+
+            if (combatEngaged)
+            {
+                // Detached: hold the ground instead of being pulled back to formation while
+                // waiting for the clear timeout (post-clear return).
+                combatClearTimer += Time.deltaTime;
+                if (agent != null && agent.isOnNavMesh) StopAgent();
+                if (combatClearTimer >= combatClearTimeout)
+                {
+                    ClearCombatEngagement();
+                    TickMovement();
+                }
+                return;
+            }
+
+            ambushLocked = ambushGateEnabled && !ambushUnlocked;
+            TickMovement();
+            return;
+        }
+
+        combatClearTimer = 0f;
+
+        Vector3 targetPos = attackTarget.transform.position;
+        float dist = Vector3.Distance(transform.position, targetPos);
+
+        // Rotation is driven by the agent except in the melee branch (where it is stopped).
+        if (agent != null) agent.updateRotation = true;
+
+        // Ambush Gate latch: once unlocked the squad stays unlocked for this fight.
+        if (ambushGateEnabled && !ambushUnlocked && EvaluateAmbushUnlock(attackEnemy, targetPos, dist))
+        {
+            ambushUnlocked = true;
+        }
+        ambushLocked = ambushGateEnabled && !ambushUnlocked;
+
+        // Ambush Gate: no pre-emptive shot and no charge while the enemy has not revealed itself.
+        if (ambushLocked)
+        {
+            isStrafing = false;
+            hasAttackLos = false;
+            TickMovement();
+            return;
+        }
+
+        // Unarmed rule: a teammate without a weapon never attacks (0 shots / 0 swings).
+        if (!HasWeapon)
+        {
+            isStrafing = false;
+            hasAttackLos = false;
+            if (combatEngaged) ClearCombatEngagement();
+            ambushUnlocked = false;
+            TickMovement();
+            return;
+        }
+
+        // Detach from follow/formation/pickup/wander as soon as the fight is real.
+        if (combatDetachEnabled && !combatEngaged)
+        {
+            combatEngaged = true;
+            combatEngageStartTime = Time.time;
+            combatAnchor = transform.position;
+            combatClearTimer = 0f;
+            if (isWandering) StopWandering();
+            ClearPickupTarget();
+            isChasing = false;
+            reactionTimer = -1f;
+        }
+
+        hasAttackLos = CheckAttackLineOfSight(attackTarget.transform, targetPos);
+
+        // Close-combat switch at the hard ~2.0m threshold.
+        if (dist <= meleeSwitchDistance)
+        {
+            isStrafing = false;
+            DecayBlitz();
+            if (agent != null && agent.isOnNavMesh)
+            {
+                StopAgent();
+                agent.updateRotation = false;
+            }
+            FaceTarget(targetPos);
+            if (hasAttackLos && Time.time >= nextAttackTime)
+            {
+                attackTarget.TakeDamage(meleeDamage);
+                nextAttackTime = Time.time + meleeCooldown;
+            }
+            return;
+        }
+
+        // Ledge drop: target is clearly below us and the path is blocked -> controlled drop.
+        if (TryLedgeDrop(targetPos))
+        {
+            isStrafing = false;
+            return;
+        }
+
+        bool lunging = dist <= Mathf.Max(meleeLungeDistance, meleeSwitchDistance) + meleeLungeBand;
+
+        if (agent != null && agent.isOnNavMesh)
+        {
+            if (lunging)
+            {
+                // Decisive melee lunge: charge straight to the ~2.0m switch instead of hovering.
+                isStrafing = false;
+                MoveCombatToward(targetPos, dist, meleeLungeSpeed);
+            }
+            else if (dist > rangedBandMax || dist < rangedBandMin)
+            {
+                // Outside the firing band (too far or too close to the 2.0m switch): reposition.
+                isStrafing = false;
+                MoveCombatToward(targetPos, dist, -1f);
+            }
+            else
+            {
+                // Inside the band: orbit/reposition while firing.
+                TickStrafe(targetPos, dist);
+            }
+        }
+
+        if (dist > rangedFireRange) return;
+        if (!hasAttackLos) return;
+        if (Time.time < nextAttackTime) return;
+
+        // Real Bullet-prefab projectile from the project weapon pipeline.
+        FireAllyBullet(targetPos);
+
+        // Burst cadence: combatBurstSize shots spaced by rangedCooldown, then a short pause.
+        burstShotsLeft--;
+        if (burstShotsLeft <= 0)
+        {
+            burstShotsLeft = Mathf.Max(1, combatBurstSize);
+            nextAttackTime = Time.time + combatBurstPause;
+        }
+        else
+        {
+            nextAttackTime = Time.time + rangedCooldown;
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Ambush Gate
+    // ---------------------------------------------------------------------
+
+    private bool EvaluateAmbushUnlock(EnemyAI enemy, Vector3 targetPos, float distToEnemy)
+    {
+        // (3) Explicit Wheel Chat ATTACK order.
+        if (command == SquadCommand.Attack) return true;
+
+        // (1) The Player just landed a weapon/melee hit.
+        if (PlayerAttackSignal.WasRaisedWithin(playerAttackSignalWindow)) return true;
+
+        Transform player = manager != null ? manager.PlayerTransform : null;
+        if (player == null) return false;
+        Vector3 playerPos = player.position;
+
+        EnemyTargetSensor sensor = enemy.Sensor;
+
+        // The enemy's sensor has actually detected the Player (not merely any ally).
+        if (sensor != null && sensor.CurrentTarget == player) return true;
+
+        // (2) The Player is walking toward the enemy inside the approach radius.
+        if (playerApproachUnlockDistance > 0f)
+        {
+            Vector3 toEnemy = targetPos - playerPos;
+            toEnemy.y = 0f;
+            float flat = toEnemy.magnitude;
+            if (flat > 0.05f && flat <= playerApproachUnlockDistance)
+            {
+                Vector3 playerVel = ReadPlayerVelocity(player);
+                playerVel.y = 0f;
+                if (playerVel.sqrMagnitude > 0.04f &&
+                    Vector3.Dot(playerVel.normalized, toEnemy / flat) >= playerApproachDot)
+                {
+                    return true;
+                }
+            }
+        }
+
+        // Self-defense: the enemy is targeting an ally (not the Player).
+        if (sensor != null && sensor.CurrentTarget != null && sensor.CurrentTarget != player)
+        {
+            SquadTeammate targeted = sensor.CurrentTarget.GetComponent<SquadTeammate>();
+            if (targeted == null) targeted = sensor.CurrentTarget.GetComponentInParent<SquadTeammate>();
+            if (targeted != null && !targeted.IsDead) return true;
+        }
+
+        // Self-defense fallback: the enemy is already in Attack state next to the squad.
+        if (allyThreatUnlockRange > 0f && distToEnemy <= allyThreatUnlockRange &&
+            enemy.CurrentState == EnemyState.Attack)
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static Vector3 ReadPlayerVelocity(Transform player)
+    {
+        CharacterController cc = player.GetComponent<CharacterController>();
+        if (cc != null && cc.velocity.sqrMagnitude > 0.04f) return cc.velocity;
+        Rigidbody rb = player.GetComponent<Rigidbody>();
+        if (rb != null && rb.linearVelocity.sqrMagnitude > 0.04f) return rb.linearVelocity;
+        return Vector3.zero;
+    }
+
+    // ---------------------------------------------------------------------
+    // Targeting / LOS
+    // ---------------------------------------------------------------------
+
+    private static bool IsTargetUsable(EnemyAI enemy, HealthSystem hp)
+    {
+        if (enemy == null || enemy.IsDead) return false;
+        if (hp == null || hp.DaChet) return false;
+        if (!enemy.gameObject.activeInHierarchy) return false;
+        return true;
+    }
+
+    private void ScanNearestEnemy()
+    {
+        // Commitment window: never swap a live, locked target mid-fight (no hesitation).
+        if (IsTargetUsable(attackEnemy, attackTarget) && Time.time < targetLockUntil)
+        {
+            return;
+        }
+
+        float scanRadius = combatEngaged
+            ? Mathf.Max(combatEngagementRadius, rangedFireRange)
+            : rangedFireRange;
+
+        EnemyAI best = null;
+        HealthSystem bestHp = null;
+        float bestSqr = scanRadius * scanRadius;
+
+        var all = EnemyAI.AllEnemies;
+        for (int i = 0; i < all.Count; i++)
+        {
+            EnemyAI enemy = all[i];
+            if (enemy == null || enemy.IsDead) continue;
+            if (!enemy.gameObject.activeInHierarchy) continue;
+
+            float sqr = (enemy.transform.position - transform.position).sqrMagnitude;
+            if (sqr > bestSqr) continue;
+
+            HealthSystem hp = enemy.GetComponent<HealthSystem>();
+            if (hp == null) hp = enemy.GetComponentInParent<HealthSystem>();
+            if (hp == null || hp.DaChet) continue;
+
+            bestSqr = sqr;
+            best = enemy;
+            bestHp = hp;
+        }
+
+        attackEnemy = best;
+        attackTarget = bestHp;
+        if (best != null)
+        {
+            targetLockUntil = Time.time + combatCommitDuration;
+            if (!combatEngaged) combatAnchor = best.transform.position;
+        }
+    }
+
+    private bool CheckAttackLineOfSight(Transform target, Vector3 targetPos)
+    {
+        Vector3 from = transform.position + Vector3.up * attackLosHeight;
+        Vector3 to = targetPos + Vector3.up * attackLosTargetHeight;
+        Vector3 delta = to - from;
+        float dist = delta.magnitude;
+        if (dist < 0.05f) return true;
+
+        if (!Physics.Raycast(from, delta / dist, out RaycastHit hit, dist, pickupLosMask, QueryTriggerInteraction.Ignore))
+        {
+            return true;
+        }
+
+        // Hitting the target's own body counts as clear LOS.
+        if (target != null && hit.collider != null)
+        {
+            Transform ht = hit.collider.transform;
+            if (ht == target || ht.IsChildOf(target)) return true;
+        }
+        return false;
+    }
+
+    // ---------------------------------------------------------------------
+    // Strafe-Shoot / decisive movement
+    // ---------------------------------------------------------------------
+
+    /// <summary>
+    /// Decisive approach/charge. Destination is only re-issued once per
+    /// <see cref="combatRepathInterval"/> AND only when the target drifted past
+    /// <see cref="combatRepathThreshold"/>, which kills the per-frame SetDestination thrash.
+    /// </summary>
+    private void MoveCombatToward(Vector3 targetPos, float dist, float speedOverride)
+    {
+        if (agent == null || !agent.isOnNavMesh) return;
+
+        speedBrakeFactor = 1f;
+        if (speedOverride > 0f)
+        {
+            DecayBlitz();
+        }
+        else
+        {
+            UpdateBlitz(dist, chasing: true);
+        }
+
+        agent.isStopped = false;
+
+        if (Time.time >= nextCombatRepathTime &&
+            (!hasDestination || Vector3.Distance(targetPos, lastDestination) > combatRepathThreshold))
+        {
+            agent.SetDestination(targetPos);
+            lastDestination = targetPos;
+            hasDestination = true;
+            nextCombatRepathTime = Time.time + combatRepathInterval;
+            combatRepathCount++;
+        }
+
+        if (speedOverride > 0f) ApplyAgentSpeed(speedOverride);
+        else ApplyAgentSpeed();
+    }
+
+    private void TickStrafe(Vector3 targetPos, float dist)
+    {
+        if (agent == null || !agent.isOnNavMesh) return;
+
+        isStrafing = true;
+        DecayBlitz();
+        speedBrakeFactor = 1f;
+        agent.isStopped = false;
+
+        if (Time.time >= nextStrafeFlipTime)
+        {
+            nextStrafeFlipTime = Time.time + strafeFlipInterval;
+            strafeSide = -strafeSide;
+        }
+
+        // Repath throttle: the orbit waypoint is recomputed from the live position, so without
+        // this gate SetDestination ran every single frame (the old thrash).
+        if (Time.time < nextCombatRepathTime)
+        {
+            ApplyAgentSpeed(strafeSpeed);
+            return;
+        }
+
+        Vector3 toSelf = transform.position - targetPos;
+        toSelf.y = 0f;
+        if (toSelf.sqrMagnitude < 0.0001f) toSelf = -transform.forward;
+        toSelf.Normalize();
+
+        // Orbit around the target on a fixed angular step; radial bias keeps it inside the band.
+        float orbitAngle = Mathf.Clamp(strafeOrbitStep * 9f, 22f, 55f) * strafeSide;
+        Vector3 orbitDir = Quaternion.AngleAxis(orbitAngle, Vector3.up) * toSelf;
+
+        float desiredRadius = Mathf.Clamp(dist, rangedBandMin + 0.4f, Mathf.Max(rangedBandMin + 0.5f, rangedBandMax - 0.4f));
+        Vector3 candidate = targetPos + orbitDir * desiredRadius;
+
+        if (NavMesh.SamplePosition(candidate, out NavMeshHit hit, 2f, NavMesh.AllAreas))
+        {
+            candidate = hit.position;
+        }
+        else
+        {
+            candidate = transform.position + orbitDir * (strafeOrbitStep * 0.5f);
+            if (!NavMesh.SamplePosition(candidate, out hit, 2f, NavMesh.AllAreas))
+            {
+                ApplyAgentSpeed(strafeSpeed);
+                return;
+            }
+            candidate = hit.position;
+        }
+
+        // Apply combat collision avoidance (allies + enemies) and maneuver smoothing
+        ApplyCombatAvoidance(ref candidate);
+
+        if (!hasDestination || Vector3.Distance(candidate, lastDestination) > combatRepathThreshold)
+        {
+            Vector3 smoothedCandidate = Vector3.Lerp(transform.position, candidate, Time.deltaTime * combatManeuverSmoothing);
+            agent.SetDestination(smoothedCandidate);
+            lastDestination = smoothedCandidate;
+            hasDestination = true;
+            combatRepathCount++;
+        }
+        nextCombatRepathTime = Time.time + combatRepathInterval;
+
+        ApplyAgentSpeed(strafeSpeed);
+    }
+
+    private void ApplyCombatAvoidance(ref Vector3 dest)
+    {
+        Vector3 pos = transform.position;
+        Vector3 avoidance = Vector3.zero;
+
+        // 1. Avoid other teammates
+        var mates = SquadManager.AliveTeammates;
+        for (int i = 0; i < mates.Count; i++)
+        {
+            SquadTeammate other = mates[i];
+            if (other == null || other == this) continue;
+            Vector3 diff = pos - other.transform.position;
+            diff.y = 0f;
+            float d = diff.magnitude;
+            if (d > 0.001f && d < combatAllyAvoidRadius)
+            {
+                avoidance += (diff / d) * (combatAllyAvoidRadius - d) * combatAllyAvoidWeight;
+            }
+        }
+
+        // 2. Avoid enemies (prevent nose-stacking while maintaining engagement distance)
+        var allEnemies = EnemyAI.AllEnemies;
+        for (int i = 0; i < allEnemies.Count; i++)
+        {
+            EnemyAI enemy = allEnemies[i];
+            if (enemy == null || enemy.IsDead) continue;
+            Vector3 diff = pos - enemy.transform.position;
+            diff.y = 0f;
+            float d = diff.magnitude;
+            if (d > 0.001f && d < combatEnemyAvoidRadius)
+            {
+                avoidance += (diff / d) * (combatEnemyAvoidRadius - d) * combatEnemyAvoidWeight;
+            }
+        }
+
+        if (avoidance.sqrMagnitude > 0.001f)
+        {
+            dest += avoidance;
+            if (NavMesh.SamplePosition(dest, out NavMeshHit hit, 2f, NavMesh.AllAreas))
+            {
+                dest = hit.position;
+            }
+        }
+    }
+
+    private void FaceTarget(Vector3 targetPos)
+    {
+        Vector3 dir = targetPos - transform.position;
+        dir.y = 0f;
+        if (dir.sqrMagnitude < 0.0001f) return;
+        transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dir), Time.deltaTime * 12f);
+    }
+
+    // ---------------------------------------------------------------------
+    // Detach / post-clear return
+    // ---------------------------------------------------------------------
+
+    private void ClearCombatEngagement()
+    {
+        combatEngaged = false;
+        combatClearTimer = 0f;
+        combatEngageStartTime = 0f;
+        attackEnemy = null;
+        attackTarget = null;
+        targetLockUntil = 0f;
+        ambushUnlocked = false;
+        ambushLocked = ambushGateEnabled;
+        isStrafing = false;
+        hasAttackLos = false;
+        hasDestination = false;
+        nextCombatRepathTime = 0f;
+        burstShotsLeft = Mathf.Max(1, combatBurstSize);
+    }
+
+    // ---------------------------------------------------------------------
+    // Real Bullet prefab firing
+    // ---------------------------------------------------------------------
+
+    private void FireAllyBullet(Vector3 targetPos)
+    {
+        Vector3 flatDir = targetPos - transform.position;
+        flatDir.y = 0f;
+        if (flatDir.sqrMagnitude < 0.0001f) flatDir = transform.forward;
+        flatDir.Normalize();
+
+        Vector3 muzzle = transform.position + Vector3.up * allyBulletFireHeight + flatDir * 0.55f;
+        Vector3 aim = targetPos + Vector3.up * attackLosTargetHeight;
+        Vector3 shootDir = aim - muzzle;
+        if (shootDir.sqrMagnitude < 0.0001f) shootDir = flatDir;
+        shootDir.Normalize();
+
+        Quaternion shootRot = Quaternion.LookRotation(shootDir, Vector3.up);
+
+        GameObject prefab = ResolveAllyBulletPrefab();
+        GameObject bulletGo = null;
+        if (prefab != null)
+        {
+            bulletGo = Instantiate(prefab, muzzle, shootRot);
+        }
+        else
+        {
+            GameObject template = GetRuntimeBulletTemplate();
+            if (template != null)
+            {
+                bulletGo = Instantiate(template, muzzle, shootRot);
+                bulletGo.SetActive(true);
+            }
+        }
+        if (bulletGo == null) return;
+
+        Bullet bullet = bulletGo.GetComponent<Bullet>();
+        if (bullet != null)
+        {
+            if (allyBulletDamage > 0f) bullet.SetDamage(allyBulletDamage);
+            if (allyBulletOwnerGuard)
+            {
+                bullet.SetOwner(transform);
+                GuardAllyBulletCollisions(bulletGo);
+            }
+            bullet.Initialize(shootDir);
+        }
+
+        bulletsFired++;
+        lastBulletInstance = bulletGo;
+    }
+
+    /// <summary>
+    /// Strict friendly-fire guard: an ally bullet must never be able to touch the Player or any
+    /// squadmate. Colliders are paired out explicitly in addition to the Bullet-side guard.
+    /// </summary>
+    private void GuardAllyBulletCollisions(GameObject bulletGo)
+    {
+        Collider bulletCol = bulletGo.GetComponent<Collider>();
+        if (bulletCol == null) return;
+
+        Transform player = manager != null ? manager.PlayerTransform : null;
+        if (player == null)
+        {
+            GameObject found = GameObject.FindGameObjectWithTag("Player");
+            if (found != null) player = found.transform;
+        }
+        if (player != null)
+        {
+            IgnoreColliderPairs(bulletCol, player.GetComponentsInChildren<Collider>(true));
+        }
+
+        List<SquadTeammate> mates = SquadManager.AliveTeammates;
+        for (int i = 0; i < mates.Count; i++)
+        {
+            if (mates[i] == null) continue;
+            IgnoreColliderPairs(bulletCol, mates[i].GetComponentsInChildren<Collider>(true));
+        }
+    }
+
+    private static void IgnoreColliderPairs(Collider bulletCol, Collider[] others)
+    {
+        if (bulletCol == null || others == null) return;
+        for (int i = 0; i < others.Length; i++)
+        {
+            if (others[i] == null) continue;
+            Physics.IgnoreCollision(bulletCol, others[i], true);
+        }
+    }
+
+    private GameObject ResolveAllyBulletPrefab()
+    {
+        if (allyBulletPrefab != null) return allyBulletPrefab;
+
+        if (heldWeapon != null)
+        {
+            GameObject fromHeld = ExtractBulletPrefab(heldWeapon);
+            if (fromHeld != null) return fromHeld;
+        }
+
+        if (s_resolvedBulletPrefab != null) return s_resolvedBulletPrefab;
+
+        // 1) Reuse the bullet prefab of the Player's CURRENT weapon (true Player-bullet reuse).
+        WeaponSwitcher switcher = FindFirstObjectByType<WeaponSwitcher>();
+        if (switcher != null)
+        {
+            GameObject fromPlayerWeapon = ExtractBulletPrefab(switcher.CurrentWeaponObject);
+            if (fromPlayerWeapon != null)
+            {
+                s_resolvedBulletPrefab = fromPlayerWeapon;
+                return fromPlayerWeapon;
+            }
+        }
+
+        // 2) Any weapon owned by the Player hierarchy.
+        Transform player = manager != null ? manager.PlayerTransform : null;
+        if (player != null)
+        {
+            MonoBehaviour[] playerComps = player.GetComponentsInChildren<MonoBehaviour>(true);
+            GameObject fromPlayer = ExtractBulletPrefabFrom(playerComps);
+            if (fromPlayer != null)
+            {
+                s_resolvedBulletPrefab = fromPlayer;
+                return fromPlayer;
+            }
+        }
+
+        // 3) Scene-wide fallback, preferring the canonical Player bullet prefab by name.
+        WeaponClassifier[] classifiers = FindObjectsByType<WeaponClassifier>(FindObjectsSortMode.None);
+        GameObject fallback = null;
+        for (int i = 0; i < classifiers.Length; i++)
+        {
+            WeaponClassifier cl = classifiers[i];
+            if (cl == null) continue;
+            GameObject prefab = ExtractBulletPrefab(cl.gameObject);
+            if (prefab == null) continue;
+            if (prefab.name == "Dan_player")
+            {
+                s_resolvedBulletPrefab = prefab;
+                return prefab;
+            }
+            if (fallback == null) fallback = prefab;
+        }
+        if (fallback != null) s_resolvedBulletPrefab = fallback;
+        return fallback;
+    }
+
+    private static GameObject ExtractBulletPrefab(GameObject weapon)
+    {
+        if (weapon == null) return null;
+        return ExtractBulletPrefabFrom(weapon.GetComponentsInChildren<MonoBehaviour>(true));
+    }
+
+    private static GameObject ExtractBulletPrefabFrom(MonoBehaviour[] comps)
+    {
+        if (comps == null) return null;
+        for (int i = 0; i < comps.Length; i++)
+        {
+            MonoBehaviour mb = comps[i];
+            if (mb == null) continue;
+            FieldInfo field = mb.GetType().GetField(
+                "bulletPrefab",
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            if (field == null) continue;
+            GameObject prefab = field.GetValue(mb) as GameObject;
+            if (prefab != null) return prefab;
+        }
+        return null;
+    }
+
+    private static GameObject GetRuntimeBulletTemplate()
+    {
+        if (s_runtimeBulletTemplate != null) return s_runtimeBulletTemplate;
+
+        GameObject go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        go.name = "SquadBulletTemplate";
+        go.transform.localScale = new Vector3(0.1f, 0.1f, 0.28f);
+        Rigidbody rb = go.AddComponent<Rigidbody>();
+        rb.isKinematic = true;
+        rb.useGravity = false;
+        go.AddComponent<Bullet>();
+        go.SetActive(false);
+        s_runtimeBulletTemplate = go;
+        return go;
+    }
+}

@@ -450,7 +450,7 @@ public class SemiAutoWeapon : MonoBehaviour, IWeaponAttachmentTarget
             return;
         }
 
-        if (AttachmentMenuGate.IsOpen)
+        if (AttachmentMenuGate.IsOpen || SquadWheelChatUI.IsOpen)
         {
             wasFireHeldLastFrame = false;
             ClearAimState(snapToBase: false);
@@ -601,6 +601,7 @@ public class SemiAutoWeapon : MonoBehaviour, IWeaponAttachmentTarget
     {
         if (!IsEquippedByPlayer()) return;
 
+        PlayerAttackSignal.Notify();
         currentAmmo--;
 
         float recoilMultiplier = (isAiming ? aimRecoilMultiplier : 1f) * attachmentRecoilMultiplier;

@@ -127,6 +127,13 @@ public class MeleeWeapon : MonoBehaviour
             return;
         }
 
+        if (SquadWheelChatUI.IsOpen)
+        {
+            attackBuffer = false;
+            UpdateSwordAnimation();
+            return;
+        }
+
         bool isAttackInput = attackAction != null && attackAction.action.triggered;
 
         // Lưu lại tín hiệu bấm đánh (Attack Buffer) nếu người chơi bấm trong lúc kiếm đang thu về
@@ -366,7 +373,10 @@ public class MeleeWeapon : MonoBehaviour
         }
 
         if (isEnemyHit)
+        {
+            PlayerAttackSignal.Notify();
             hit.collider.SendMessage("TakeDamage", attackDamage, SendMessageOptions.DontRequireReceiver);
+        }
 
         Rigidbody hitRb = hit.collider.GetComponentInParent<Rigidbody>();
         if (hitRb != null && !hitRb.isKinematic)

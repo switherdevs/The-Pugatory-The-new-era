@@ -64,6 +64,7 @@ public class Bullet : MonoBehaviour
     private Rigidbody rb;
     private Collider bulletCollider;
     private Transform ownerRoot;
+    private bool ownerIsAlly;
     private Vector3 moveDirection = Vector3.forward;
     private bool hasCollided;
     private bool hasDamaged;
@@ -117,13 +118,7 @@ public class Bullet : MonoBehaviour
         if (ownerRoot != null)
         {
             Collider[] ownerCols = ownerRoot.GetComponentsInChildren<Collider>(true);
-            for (int i = 0; i < ownerCols.Length; i++)
-            {
-                if (ownerCols[i] != null)
-                {
-                    Physics.IgnoreCollision(bulletCollider, ownerCols[i], true);
-                }
-            }
+            IgnoreColliderArray(ownerCols);
         }
 
         HealthSystem.LoaiDoiTuong pheDongDoi = pheMucTieu == HealthSystem.LoaiDoiTuong.QuaiVat
@@ -136,16 +131,49 @@ public class Bullet : MonoBehaviour
             HealthSystem hp = allHealths[i];
             if (hp != null && hp.Phe == pheDongDoi)
             {
-                Collider[] allyCols = hp.GetComponentsInChildren<Collider>(true);
-                for (int j = 0; j < allyCols.Length; j++)
-                {
-                    if (allyCols[j] != null)
-                    {
-                        Physics.IgnoreCollision(bulletCollider, allyCols[j], true);
-                    }
-                }
+                IgnoreColliderArray(hp.GetComponentsInChildren<Collider>(true));
             }
         }
+
+        // Ally-fired bullets: squadmates are plain capsules with NO HealthSystem, so they are not
+        // covered by the faction pass above. Ignore every squadmate and the Player explicitly so
+        // the guard is self-contained in Bullet (not dependent on the caller).
+        if (ownerIsAlly)
+        {
+            SquadTeammate[] mates = FindObjectsByType<SquadTeammate>(FindObjectsSortMode.None);
+            for (int i = 0; i < mates.Length; i++)
+            {
+                if (mates[i] == null) continue;
+                IgnoreColliderArray(mates[i].GetComponentsInChildren<Collider>(true));
+            }
+
+            Transform playerRoot = ResolvePlayerRoot();
+            if (playerRoot != null)
+            {
+                IgnoreColliderArray(playerRoot.GetComponentsInChildren<Collider>(true));
+            }
+        }
+    }
+
+    private void IgnoreColliderArray(Collider[] cols)
+    {
+        if (cols == null) return;
+        for (int i = 0; i < cols.Length; i++)
+        {
+            if (cols[i] != null)
+            {
+                Physics.IgnoreCollision(bulletCollider, cols[i], true);
+            }
+        }
+    }
+
+    private Transform ResolvePlayerRoot()
+    {
+        SquadManager mgr = SquadManager.Instance;
+        if (mgr != null && mgr.PlayerTransform != null) return mgr.PlayerTransform.root;
+
+        GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
+        return playerObj != null ? playerObj.transform.root : null;
     }
 
     public void Initialize(Vector3 direction)
@@ -166,13 +194,43 @@ public class Bullet : MonoBehaviour
     public void SetOwner(Transform owner)
     {
         ownerRoot = owner != null ? owner.root : null;
+        ownerIsAlly = owner != null && IsAllyTransform(owner);
         IgnoreOwnerAndAlliedCollisions();
+    }
+
+    /// <summary>
+    /// Ally-fired bullets must never be able to damage the Player or any squadmate, even though
+    /// squadmates are plain capsules without a HealthSystem. When the owner is an ally, every
+    /// collider that belongs to the Player or to a SquadTeammate is treated as friendly.
+    /// </summary>
+    private static bool IsAllyTransform(Transform t)
+    {
+        if (t == null) return false;
+        if (t.GetComponentInParent<SquadTeammate>() != null) return true;
+        if (t.CompareTag("Ally")) return true;
+        int allyLayer = LayerMask.NameToLayer("Ally");
+        return allyLayer >= 0 && t.gameObject.layer == allyLayer;
+    }
+
+    private static bool IsPlayerTransform(Transform t)
+    {
+        if (t == null) return false;
+        HealthSystem hp = t.GetComponentInParent<HealthSystem>();
+        if (hp != null && hp.Phe == HealthSystem.LoaiDoiTuong.NguoiChoi) return true;
+        return t.CompareTag("Player");
     }
 
     private bool IsFriendlyTarget(GameObject obj)
     {
         if (obj == null) return false;
         if (ownerRoot != null && obj.transform.root == ownerRoot) return true;
+
+        // Ally bullets: Player and every squadmate are strictly friendly regardless of HealthSystem.
+        if (ownerIsAlly)
+        {
+            if (IsAllyTransform(obj.transform)) return true;
+            if (IsPlayerTransform(obj.transform)) return true;
+        }
 
         HealthSystem hp = obj.GetComponentInParent<HealthSystem>();
         return hp != null && hp.Phe != pheMucTieu;

@@ -950,6 +950,16 @@ public class WeaponSwitcher : MonoBehaviour
         pickedWeapon.transform.localRotation = Quaternion.Euler(defaultEquippedLocalEuler);
         pickedWeapon.transform.localScale = savedScale;
 
+        WeaponClassifier pickedClassifier = pickedWeapon.GetComponent<WeaponClassifier>();
+        if (pickedClassifier == null)
+        {
+            pickedClassifier = pickedWeapon.GetComponentInChildren<WeaponClassifier>(true);
+        }
+        if (pickedClassifier != null && pickedClassifier.SquadLayerOverrideActive)
+        {
+            pickedClassifier.ClearSquadLayerOverride();
+        }
+
         WeaponClassifier.RefreshWeaponVisualState(pickedWeapon, forceHeldState: true);
 
         weapons[targetIndex] = pickedWeapon;
