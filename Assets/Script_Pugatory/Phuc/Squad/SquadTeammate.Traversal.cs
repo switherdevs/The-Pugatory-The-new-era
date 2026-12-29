@@ -1001,9 +1001,25 @@ public partial class SquadTeammate
         // Phase 3 fix pass (Failure 2): a point-anchored order (Rally with a live ping, MoveToArea,
         // DefenseSquare on a ping) is anchored on the PING, not on the Player. distToPlayer is
         // meaningless for it: warping to the formation slot teleports the ally back to the Player
-        // and the order never completes. The only escape hatch is the order-stall recovery warp in
-        // MoveToOrderPost (WarpReason.Fallback after fallbackWarpExhaustionTime of dead stall).
-        if (IsPointAnchoredOrder) return false;
+        // and the order never completes. The ONLY legal warp here is the recovery warp to the
+        // order's own recovery point, and ONLY once the order-stall clock has run for the full
+        // unrecoverable-stall timeout (a normal long march never reaches that state).
+        if (IsPointAnchoredOrder)
+        {
+            if (orderStallTime < fallbackWarpExhaustionTime) return false;
+            if (orderRecoveryWarpCount >= fallbackWarpAttemptLimit) return false;
+            if (Time.time < nextOrderRecoveryWarpTime) return false;
+            if (agent == null || !agent.enabled) return false;
+
+            nextOrderRecoveryWarpTime = Time.time + fallbackWarpCooldown;
+            Vector3 orderRecovery = ResolveOrderRecoveryPoint(manager != null ? manager.PlayerTransform : null);
+            if (!TryWarp(orderRecovery, WarpPlayerClearance, WarpReason.Fallback)) return false;
+
+            orderRecoveryWarpCount++;
+            orderRecoveryWarpTotal++;
+            ResetOrderStallClock();
+            return true;
+        }
 
         if (distToPlayer <= warpReleaseDistance)
         {
@@ -1042,17 +1058,13 @@ public partial class SquadTeammate
         }
 
         // Phase 3 fix pass (Failure 2): a point-anchored order must never be pulled back to the
-        // Player's formation slot by the generic fallback warp. Its recovery path is the explicit
-        // order-stall recovery inside MoveToOrderPost (WarpReason.Fallback, after the full
-        // exhaustion timeout on an unrecoverable void stall).
-        if (IsPointAnchoredOrder)
-        {
-            brokenPathStallTime = 0f;
-            return false;
-        }
+        // Player's formation slot by the generic fallback warp. Instead the recovery target is the
+        // ORDER's own recovery point (never the Player slot), and the Player-proximity gate does
+        // not apply because the order is anchored on the ping, not on the Player.
+        bool pointAnchored = IsPointAnchoredOrder;
 
         // Never fallback-warp a nearby ally back onto the Player.
-        if (distToPlayer <= fallbackWarpMinPlayerDistance)
+        if (!pointAnchored && distToPlayer <= fallbackWarpMinPlayerDistance)
         {
             brokenPathStallTime = 0f;
             fallbackWarpAttemptsUsed = 0;
@@ -1065,7 +1077,35 @@ public partial class SquadTeammate
 
         bool pathBroken = agent.pathStatus == NavMeshPathStatus.PathPartial ||
                           agent.pathStatus == NavMeshPathStatus.PathInvalid;
-        bool stalled = !agent.isStopped && agent.velocity.sqrMagnitude < 0.04f;
+
+        // Point-anchored orders judge stall on the NET-displacement clock (orderStallTime), never on
+        // instantaneous velocity: an ally pinned on an island rim oscillates 0.1..3.2 m/s while its
+        // net displacement stays zero, so a velocity veto kept the escape hatch permanently shut.
+        if (pointAnchored)
+        {
+            if (!pathBroken)
+            {
+                brokenPathStallTime = 0f;
+                return false;
+            }
+            if (orderStallTime < fallbackWarpExhaustionTime) return false;
+
+            nextFallbackWarpTime = Time.time + fallbackWarpCooldown;
+            Transform orderPlayer = manager != null ? manager.PlayerTransform : null;
+            Vector3 recovery = ResolveOrderRecoveryPoint(orderPlayer);
+            if (TryWarp(recovery, WarpPlayerClearance, WarpReason.Fallback))
+            {
+                fallbackWarpAttemptsUsed++;
+                brokenPathStallTime = 0f;
+                ResetOrderStallClock();
+                return true;
+            }
+            return false;
+        }
+
+        // `agent.isStopped` must not veto the stall test: StopAgent() sets it, so a legitimately
+        // dead route that had already been stopped could never be classified as stalled.
+        bool stalled = agent.velocity.sqrMagnitude < 0.04f;
         if (!pathBroken || !stalled)
         {
             brokenPathStallTime = 0f;

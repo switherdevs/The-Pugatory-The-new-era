@@ -113,12 +113,39 @@ public partial class SquadTeammate : MonoBehaviour
     // Order-transit stall telemetry for the point-anchored recovery warp (Failure 2 escape hatch).
     private Vector3 lastOrderPos;
     private bool hasLastOrderPos;
+    private float lastOrderSampleTime;
+    private bool orderMakingProgress;
     private float orderStallTime;
     private float nextOrderRecoveryWarpTime;
     private int orderRecoveryWarpCount;
+    private int orderRecoveryBudgetResets;
+    private int orderRecoveryWarpTotal;
+    private int orderRecoveryBudgetResetTotal;
+    private float nextOrderRepathTime;
+    private float nextReseatTime;
+
+    /// <summary>Recovery warps spent on the CURRENT point-anchored transit (reset when the order
+    /// changes or the ally actually reaches its post).</summary>
+    public int OrderRecoveryWarpCount => orderRecoveryWarpCount;
+    /// <summary>How many times the recovery budget was cleared (new order or arrival).</summary>
+    public int OrderRecoveryBudgetResets => orderRecoveryBudgetResets;
+    /// <summary>Session-lifetime total of recovery warps (never cleared by order change or arrival),
+    /// so evidence runs can still report the count after the per-episode counter resets on arrival.</summary>
+    public int OrderRecoveryWarpTotal => orderRecoveryWarpTotal;
+    /// <summary>Session-lifetime total of recovery-budget refunds (episode resets + cooldown refunds).</summary>
+    public int OrderRecoveryBudgetResetTotal => orderRecoveryBudgetResetTotal;
+    /// <summary>Seconds the ally has been unable to make progress on the current point order.</summary>
+    public float OrderStallTime => orderStallTime;
 
     private static readonly System.Collections.Generic.HashSet<int> s_claimedPickupIds = new System.Collections.Generic.HashSet<int>();
     private static readonly float[] WarpRadii = { 6f, 12f, 20f };
+
+    // Net-displacement progress window. Measured bug: an ally jittering against an island rim
+    // keeps agent.velocity oscillating (0.1..3.2 m/s) while its NET displacement is zero, so a
+    // per-frame "moved / deltaTime" test reset the stall clock forever and the recovery warp
+    // never fired. Progress is therefore judged on net displacement over this window.
+    private const float OrderProgressWindow = 0.5f;
+    private const float OrderProgressMinDisplacement = 0.35f;
 
     /// <summary>
     /// Why a warp happened. Every warp goes through TryWarp with an explicit reason so a landing
@@ -1505,7 +1532,15 @@ public partial class SquadTeammate : MonoBehaviour
     /// <summary>Walk to (and hold) the order post, never through the Player bubble.</summary>
     private void MoveToOrderPost(Transform player)
     {
-        if (agent == null || !agent.isOnNavMesh) return;
+        if (agent == null || !agent.enabled) return;
+        if (!agent.isOnNavMesh)
+        {
+            // Off-mesh is the worst case of a dead order route, so the stall detector MUST still
+            // run here (the old early return skipped it, so the escape hatch never fired).
+            atOrderPost = false;
+            TickOrderStall(player, false);
+            return;
+        }
 
         Vector3 post = ResolveOrderPostPosition();
         Vector3 anchor = hasOrderAnchor ? orderAnchor : (player != null ? new Vector3(player.position.x, PlayerFloorY(player), player.position.z) : transform.position);
@@ -1528,15 +1563,29 @@ public partial class SquadTeammate : MonoBehaviour
         DecayBlitz();
         ApplyAgentSpeed();
 
-        if (flatToPost <= Mathf.Max(followDeadzone, 0.4f))
+        // Phase 3 fix pass (Failure 2, arrival honesty): flat distance alone counted an ally that
+        // had dropped onto a LOWER island directly under the post as "arrived" (measured: ping at
+        // y 1.06, ally resting at y -6.86 on the same XZ, 8.9 m below, yet atOrderPost=true and the
+        // whole squad retired the order). Arrival therefore also requires the ally to be on the
+        // post's own floor band: transform.position.y is navY + agent.baseOffset, target.y is the
+        // nav surface, so the two floor heights must agree within 1.5 m.
+        float allyFloorY = transform.position.y - agent.baseOffset;
+        float verticalGap = Mathf.Abs(allyFloorY - target.y);
+        if (flatToPost <= Mathf.Max(followDeadzone, 0.4f) && verticalGap <= 1.5f)
         {
+            // Counter honesty: this branch runs every frame while the ally holds the post, so the
+            // full ResetOrderStall (which refunds the recovery-warp budget and bumps the reset
+            // counters) must only fire on the arrival TRANSITION. Measured bug: calling it every
+            // frame inflated orderRecoveryBudgetResetTotal to ~22k in a single 70 s run.
+            bool wasAtPost = atOrderPost;
             atOrderPost = true;
             // Arrived: clear the chase flag or IsChasing stays true forever at the post and every
             // observer (and the combat detach gate) reads the ally as still chasing.
             isChasing = false;
             if (!agent.isStopped) StopAgent();
             FaceOrderDirection(player);
-            ResetOrderStall();
+            if (wasAtPost) ResetOrderStallClock();
+            else ResetOrderStall();
             return;
         }
 
@@ -1551,6 +1600,20 @@ public partial class SquadTeammate : MonoBehaviour
     // ---------------------------------------------------------------------
 
     private void ResetOrderStall()
+    {
+        ResetOrderStallClock();
+        // A NEW order (or a genuine arrival) is a new transit episode, so the recovery-warp budget
+        // must be refunded. Measured bug: only the timer was cleared here while the counter was
+        // only ever incremented, so after 3 recovery warps the escape hatch was permanently dead
+        // (orderRecoveryWarpCount stayed 3 >= fallbackWarpAttemptLimit for the rest of the session).
+        orderRecoveryWarpCount = 0;
+        nextOrderRecoveryWarpTime = 0f;
+        orderRecoveryBudgetResets++;
+        orderRecoveryBudgetResetTotal++;
+    }
+
+    /// <summary>Clears only the stall CLOCK (progress tracking), never the warp budget.</summary>
+    private void ResetOrderStallClock()
     {
         hasLastOrderPos = false;
         orderStallTime = 0f;
@@ -1567,44 +1630,75 @@ public partial class SquadTeammate : MonoBehaviour
     /// </summary>
     private void TickOrderStall(Transform player, bool movingTowardPost)
     {
-        if (!IsPointAnchoredOrder) { ResetOrderStall(); return; }
-        if (agent == null || !agent.enabled || !agent.isOnNavMesh) return;
+        if (!IsPointAnchoredOrder) { ResetOrderStallClock(); return; }
+        if (agent == null || !agent.enabled) return;
 
         bool motorBusy = flowMotor != null && flowMotor.RouteWarpExempt;
         bool motorState = flowMotor != null && flowMotor.CurrentState != SquadFlowMotor.State.Ground;
         if (motorBusy || motorState || isJumping || isLedgeDropping || isDetouring)
         {
-            orderStallTime = 0f;
-            hasLastOrderPos = false;
+            ResetOrderStallClock();
             return;
         }
 
-        // Progress tracking: any real displacement resets the stall clock, so a slow but moving
-        // march (step-up, vault, gap jump) is never mistaken for a dead route.
+        // An agent that fell off the NavMesh is the textbook unrecoverable stall, and the old build
+        // returned here (`!agent.isOnNavMesh`), so the stall clock NEVER accrued and the escape
+        // hatch could never fire. Try a cheap local reseat first (pop back onto the nearest
+        // walkable island under our own feet), and if that keeps failing let the clock run.
+        bool onNavMesh = agent.isOnNavMesh;
+        if (!onNavMesh && Time.time >= nextReseatTime)
+        {
+            nextReseatTime = Time.time + 1f;
+            if (TryWarp(transform.position, 0f, WarpReason.Landing)) onNavMesh = true;
+        }
+
+        // Progress tracking: NET displacement over a fixed window resets the stall clock, so a slow
+        // but genuinely advancing march is never mistaken for a dead route, while an ally jittering
+        // in place against an island rim (velocity oscillates, net movement ~0) keeps accruing
+        // orderStallTime and therefore reaches the escape hatch.
         Vector3 pos = transform.position;
         if (!hasLastOrderPos)
         {
             lastOrderPos = pos;
             hasLastOrderPos = true;
+            lastOrderSampleTime = Time.time;
             orderStallTime = 0f;
+            return;
         }
-        else
+        if (Time.time - lastOrderSampleTime >= OrderProgressWindow)
         {
-            float moved = Vector3.Distance(pos, lastOrderPos);
+            float netMoved = Vector3.Distance(pos, lastOrderPos);
             lastOrderPos = pos;
-            if (moved / Mathf.Max(Time.deltaTime, 0.0001f) >= 0.25f) orderStallTime = 0f;
-            else orderStallTime += Time.deltaTime;
+            lastOrderSampleTime = Time.time;
+            if (netMoved >= OrderProgressMinDisplacement) orderStallTime = 0f;
+            else orderStallTime += OrderProgressWindow;
         }
 
-        bool pathBroken = agent.pathStatus == NavMeshPathStatus.PathPartial ||
+        bool pathBroken = !onNavMesh ||
+                          agent.pathStatus == NavMeshPathStatus.PathPartial ||
                           agent.pathStatus == NavMeshPathStatus.PathInvalid;
-        bool stalled = !agent.isStopped && agent.velocity.sqrMagnitude < 0.04f;
-        bool exhausted = !movingTowardPost || (pathBroken && stalled);
+        // `agent.isStopped` must NOT veto the stall test: MoveToOrderPost calls StopAgent() when the
+        // post cannot be resolved, and StopAgent sets isStopped = true, so requiring !isStopped
+        // meant a stopped ally could never be classified as stalled.
+        // The instantaneous-velocity veto is gone for the same reason: an ally pinned on an island
+        // rim oscillates 0.1..3.2 m/s while its NET displacement stays zero, so velocity is not a
+        // progress signal. orderStallTime (net-displacement window) IS the stall proof.
+        bool exhausted = !movingTowardPost || pathBroken;
 
         if (!exhausted) return;
         if (orderStallTime < fallbackWarpExhaustionTime) return;
         if (Time.time < nextOrderRecoveryWarpTime) return;
-        if (orderRecoveryWarpCount >= fallbackWarpAttemptLimit) return;
+        if (orderRecoveryWarpCount >= fallbackWarpAttemptLimit)
+        {
+            // Budget spent for this episode: cool down for a longer window, then refund it. The old
+            // build returned here forever (the counter was never reset), so 3 failed recovery warps
+            // permanently deadlocked the ally.
+            orderRecoveryWarpCount = 0;
+            nextOrderRecoveryWarpTime = Time.time + fallbackWarpCooldown * 3f;
+            orderRecoveryBudgetResets++;
+            orderRecoveryBudgetResetTotal++;
+            return;
+        }
 
         // Recover onto the resolved post itself (never onto the Player's slot). TryWarp refuses
         // void and keeps WarpReason.Fallback so the threshold-warp counter stays honest.
@@ -1613,20 +1707,51 @@ public partial class SquadTeammate : MonoBehaviour
         if (TryWarp(recovery, WarpPlayerClearance, WarpReason.Fallback))
         {
             orderRecoveryWarpCount++;
-            ResetOrderStall();
+            orderRecoveryWarpTotal++;
+            ResetOrderStallClock();
+            return;
+        }
+
+        // The post itself has no NavMesh inside the warp radii: step the recovery point out toward
+        // the ally (a ring around the anchor) so the warp still lands on walkable ground instead of
+        // spending the whole budget failing at one void point.
+        float[] ring = { 6f, 12f, 20f, 32f };
+        for (int i = 0; i < ring.Length; i++)
+        {
+            Vector3 dir = transform.position - recovery;
+            dir.y = 0f;
+            if (dir.sqrMagnitude < 0.0001f) dir = Vector3.forward;
+            dir.Normalize();
+            Vector3 candidate = recovery + dir * ring[i];
+            if (TryWarp(candidate, WarpPlayerClearance, WarpReason.Fallback))
+            {
+                orderRecoveryWarpCount++;
+                orderRecoveryWarpTotal++;
+                ResetOrderStallClock();
+                return;
+            }
         }
     }
 
     /// <summary>Recovery destination for a dead point-anchored order: the anchor itself when it is
-    /// on the NavMesh, otherwise the nearest walkable sample around it.</summary>
+    /// on the NavMesh, otherwise the nearest walkable sample around it (escalating radii), and as a
+    /// last resort the nearest NavMesh under the ally so it never warps into void.</summary>
     private Vector3 ResolveOrderRecoveryPoint(Transform player)
     {
         if (hasOrderAnchor)
         {
             Vector3 anchorPoint = orderAnchor;
-            if (NavMesh.SamplePosition(anchorPoint, out NavMeshHit hit, 4f, NavMesh.AllAreas))
+            float[] radii = { 4f, 8f, 16f, 32f };
+            for (int i = 0; i < radii.Length; i++)
             {
-                return hit.position;
+                if (NavMesh.SamplePosition(anchorPoint, out NavMeshHit hit, radii[i], NavMesh.AllAreas))
+                {
+                    return hit.position;
+                }
+            }
+            if (NavMesh.SamplePosition(transform.position, out NavMeshHit selfHit, 20f, NavMesh.AllAreas))
+            {
+                return selfHit.position;
             }
             return anchorPoint;
         }
@@ -1742,7 +1867,18 @@ public partial class SquadTeammate : MonoBehaviour
 
     private void MoveToDestination(Vector3 destination, float distanceToDestination)
     {
-        if (agent == null || !agent.isOnNavMesh) return;
+        if (agent == null || !agent.enabled) return;
+        if (!agent.isOnNavMesh)
+        {
+            // The agent is not on the NavMesh at all: SetDestination would be a silent no-op, so
+            // the ally froze forever. Reseat it onto the nearest walkable island under its feet.
+            if (Time.time >= nextReseatTime)
+            {
+                nextReseatTime = Time.time + 0.5f;
+                TryWarp(transform.position, 0f, WarpReason.Landing);
+            }
+            return;
+        }
 
         // NavMesh-project the destination BEFORE handing it to the agent. SetDestination does its
         // own projection, and when the Player stands on elevated/uneven ground the formation slot
@@ -1770,7 +1906,26 @@ public partial class SquadTeammate : MonoBehaviour
 
         if (!motorOwnsTraversal && TickDetour(destination)) return;
 
-        if (!hasDestination || Vector3.Distance(destination, lastDestination) > destinationRepathThreshold)
+        // Repath when the destination moved, AND when the agent lost its path entirely
+        // (!hasPath) or is sitting on a broken path while we are not closing the distance. The old
+        // build only re-issued SetDestination on a destination change, so a PathPartial issued once
+        // stayed partial forever even after the ally moved to a spot where a full path exists.
+        bool needsRepath = !hasDestination ||
+                           Vector3.Distance(destination, lastDestination) > destinationRepathThreshold;
+        if (!needsRepath && Time.time >= nextOrderRepathTime)
+        {
+            bool noPath = !agent.hasPath;
+            bool brokenAndStuck = (agent.pathStatus == NavMeshPathStatus.PathPartial ||
+                                   agent.pathStatus == NavMeshPathStatus.PathInvalid) &&
+                                  agent.velocity.sqrMagnitude < 0.04f;
+            if (noPath || brokenAndStuck)
+            {
+                needsRepath = true;
+                nextOrderRepathTime = Time.time + 0.5f;
+            }
+        }
+
+        if (needsRepath)
         {
             agent.isStopped = false;
             agent.SetDestination(destination);
@@ -1810,15 +1965,22 @@ public partial class SquadTeammate : MonoBehaviour
         if (IsPointAnchoredOrder)
         {
             Vector3 orderDest = destination;
-            if (NavMesh.SamplePosition(orderDest, out NavMeshHit orderHit, 2.5f, NavMesh.AllAreas) &&
-                Mathf.Abs(orderHit.position.y - orderDest.y) <= 0.75f)
+            // Escalating sample: a ping on a roof / far bank / platform can sit metres away from
+            // any NavMesh, and the old build gave up after 6 m and returned the RAW off-mesh point
+            // (SetDestination then silently projected it somewhere else entirely, so the ally
+            // walked to the wrong island and the order never completed).
+            float[] radii = { 2.5f, 6f, 12f, 20f, 32f };
+            for (int i = 0; i < radii.Length; i++)
             {
+                if (!NavMesh.SamplePosition(orderDest, out NavMeshHit orderHit, radii[i], NavMesh.AllAreas)) continue;
+                if (Mathf.Abs(orderHit.position.y - orderDest.y) > 3f) continue;
                 return orderHit.position;
             }
-            if (NavMesh.SamplePosition(orderDest, out orderHit, 6f, NavMesh.AllAreas) &&
-                Mathf.Abs(orderHit.position.y - orderDest.y) <= 0.75f)
+            // Nothing near the ping at all: keep the destination's own XZ but pull it onto the
+            // nearest NavMesh under the ally so the agent always receives a walkable point.
+            if (NavMesh.SamplePosition(transform.position, out NavMeshHit selfHit, 20f, NavMesh.AllAreas))
             {
-                return orderHit.position;
+                return selfHit.position;
             }
             return orderDest;
         }

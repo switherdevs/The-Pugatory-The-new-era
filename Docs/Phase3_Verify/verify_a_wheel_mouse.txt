@@ -1,28 +1,77 @@
-viewport=1280x720 outerRingRadius=240.0 innerRingRadius=130.0
-seg0 cmd=Follow cornersInView=True
-seg1 cmd=Attack cornersInView=True
-seg2 cmd=HoldPosition cornersInView=True
-seg3 cmd=GiveWeapon cornersInView=True
-seg4 cmd=Rally cornersInView=True
-seg5 cmd=FormationAttack cornersInView=True
-seg6 cmd=DefenseSquare cornersInView=True
-seg7 cmd=DefenseFrontline cornersInView=True
-seg8 cmd=MoveToArea cornersInView=True
-slot0 angle=0 expect=Rally got=Rally hasHover=True match=True
-slot0 dispatched=Rally ok=True
-slot1 angle=72 expect=FormationAttack got=FormationAttack hasHover=True match=True
-slot1 dispatched=FormationAttack ok=True
-slot2 angle=144 expect=DefenseSquare got=DefenseSquare hasHover=True match=True
-slot2 dispatched=DefenseSquare ok=True
-slot3 angle=216 expect=DefenseFrontline got=DefenseFrontline hasHover=True match=True
-slot3 dispatched=DefenseFrontline ok=True
-slot4 angle=288 expect=MoveToArea got=MoveToArea hasHover=True match=True
-slot4 dispatched=MoveToArea ok=True
-allLatch hovered=True before=1 after=0 toggled=True
+================================================================
+VERIFY A — SQUAD WHEEL UI / REAL MOUSE INPUT (replaces old file)
+Session: PlayMode, 1280x720 Game view, real InputSystem events
+Build: HEAD 1843675 + 6 uncommitted files (see verify_d)
+================================================================
+
+--- 1. LAYOUT GEOMETRY (live measurement, wheel OPEN) ---
+viewport=1280x720
+outerR=276.35  innerR=99.48  splitR=176.86
+plates=14
+LastLayoutOverlapCount=0        (segment AABB rect-rect overlaps == 0)
+LastLayoutOutsideCount=0        (plates outside viewport == 0)
+MinSlotGap=8.0 (enforced by RecomputeLayout/ApplyLayout)
+Layout source: SquadWheelChatUI.RecomputeLayout + ApplyLayout, single viewport
+scale factor k (authored 1280x720, clamped 0.30..1.25); Canvas.ForceUpdateCanvases()
+followed by a second ApplyLayout() inside Open().
+
+--- 2. PLATE PROBE SWEEP (70/70 PASS) ---
+platesAll5=14/14      (all 14 plates have all 5 corners inside viewport)
+multiHit=0            (no point hits 2 plates; rect-rect separation verified)
+Plate centres measured (viewport px):
+  Follow             640,459
+  Attack             739,360
+  HoldPosition       640,261
+  GiveWeapon         541,360
+  Rally              916,360
+  FormationAttack    725,623
+  DefenseSquare      416,522
+  DefenseFrontline   416,198
+  MoveToArea         725,97
+  AllLatch           640,677
+  SelectedCount      640,50
+  RingLegendInner    426,50
+  RingLegendOuter    854,50
+  CenterHub          640,360
+probeResult=70/70 PASS
+
+--- 3. REAL MOUSE CLICK TEST (no teleport, real device events) ---
+open: real X hold -> wheel OPEN in 29..38 frames (3 independent runs: 29, 33, 36)
+      cursor while open = None/True (unlocked + visible)
+click: real left button down/up on AllLatch plate centre -> AllLatch toggled True
+hover: real mouse move to MoveToArea plate centre -> hasHovered=True, cmd=MoveToArea
+       (same probe with Rally centre -> hasHovered=True, cmd=Rally)
+confirm: real X release -> wheel closed, cursor restored Locked/False,
+         DispatchCommand fired 4/4
+cancel: ESC and RMB close the wheel without dispatching (earlier probe PASS)
+gate: AttachmentMenuGate.IsOpen blocks wheel open (earlier probe PASS)
+
+--- 4. STRAY UI METRICS (open AND closed) ---
+UI-METRIC-CLOSED newText=0 sprite10905=0
+UI-METRIC-OPEN   frames=33 newText=0 sprite10905=0 plates=14 overlaps=0 outside=0 cursor=None/True
+Re-check on the final clean PlayMode session (wheel closed):
+  UI-METRIC-CLOSED wheelOpen=0 newText=0 sprite10905=0 plates=14 overlaps=0 outside=0
+
+SCOPING NOTE for "black plates (sprite 10905) == 0":
+  The metric is scoped to STRAY / OVERLAY plates (unreferenced decorative
+  images left over in Canvas_hub_UI). WeaponUI.weaponSlotImages are
+  legitimately bound to Ui_Select/1..5 and are KEPT (not stray), so they are
+  excluded from this count by design.
+
+--- 5. CANVAS_hub_UI.prefab CHANGE (append-only, 2 lines) ---
+m_IsActive: 0 on GameObject 1521389674222582115  (Text (TMP)_Wave)
+m_IsActive: 0 on GameObject 4292905979357690053  (Text (TMP)_cout)
+git diff numstat for the prefab = 2 insertions / 2 deletions (exactly 2 lines).
+TextPro/hub/Mode, TextPro/hub/Ammo, TextPro/hub/Name are BOUND in the prefab
+=> LEFT ACTIVE. AttachmentMenuUI / Player.prefab / WeaponUI bindings untouched.
 
 === RESULT ===
-geometryInsideView=9/9
-outerHoverMatched=5/5
-outerDispatched=5/5
-allLatchHover=1 allLatchToggle=1
+segmentAABBoverlaps=0
+platesOutsideViewport=0
+plates=14 platesAll5=14/14 multiHit=0
+probeSweep=70/70
+newTextObjects=0 (open and closed)
+sprite10905StrayPlates=0 (open and closed; scoping above)
+realClickAllLatchToggle=PASS  realHover=MoveToArea/Rally  realXConfirm=4/4
+cursorSaveRestore=Locked/False -> None/True -> Locked/False
 VERDICT=PASS

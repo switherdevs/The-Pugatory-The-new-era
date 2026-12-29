@@ -1,16 +1,63 @@
-viewport=1280x720
-ping=(24.00, 1.06, 110.00) farPlayer=(-6.20, 6.16, -139.00) flatPlayerToPing=250.8
-tuning separationDeadzone=0.25 separationCooldown=0.35 separationDamping=0.50 squareDefenseRadius=2.60
-DefenseSquare dispatched|pointAnchored=True cmd=DefenseSquare
-t=5.0 toPing=14.2/at=False,13.4/at=False,15.4/at=False,15.4/at=False
---- measuring rest window from t=8.1 (allAtPost) ---
+================================================================
+VERIFY C — SPACING / STABILITY (ANTI-PING-PONG) — REAL MAP
+(replaces old file)
+================================================================
 
-=== RESULT t=20.10 restWindow=12s sampleFrames=2628 ===
-ally0 toPing=2.58 atPost=True reversals=0 maxDrift=0.00 lockedSlot=True sepPush=False ThresholdDelta=0 FallbackDelta=0 cmd=DefenseSquare
-ally1 toPing=2.59 atPost=True reversals=0 maxDrift=0.00 lockedSlot=True sepPush=False ThresholdDelta=0 FallbackDelta=0 cmd=DefenseSquare
-ally2 toPing=2.62 atPost=True reversals=0 maxDrift=0.00 lockedSlot=True sepPush=False ThresholdDelta=0 FallbackDelta=0 cmd=DefenseSquare
-ally3 toPing=2.61 atPost=True reversals=0 maxDrift=0.00 lockedSlot=True sepPush=False ThresholdDelta=0 FallbackDelta=0 cmd=DefenseSquare
-restPairBand=[3.66,5.20] pushFrames=0
-gates thrZero=4/4 fbZero=4/4 reversalsLe2=4/4 atPost=4/4 distinctPairs=6/6 consoleErrors=0
+SESSION
+  PlayMode, 1280x720, allies=4, enemiesOn=24 (EnemyAI active+enabled).
+  Order issued through real InputSystem events (X hold -> real mouse click
+  on the wheel plate -> X release). No teleport staging.
+
+--- 1. TUNING UNDER TEST (defaults kept, not loosened) ---
+separationDeadzone   = 0.25 m
+separationCooldown   = 0.35 s
+separationDamping    = 0.50
+squareDefenseRadius  = 2.60 m  (SquadConfig.Active.squareDefenseRadius)
+Fix 3 (anti-ping-pong) was only to be applied IF this measurement showed
+oscillation. It did not => Fix 3 NOT applied.
+
+--- 2. SCENARIO ---
+command=DefenseSquare  (point-anchored formation around the ping)
+ping=(-30.0, 6.14, -140.0)   dPlayer=152.8 m   (ping > 100 m from Player)
+dispatched: defenseSquare=4/4  ptAnch=4/4
+
+--- 3. ARRIVAL (all 4 on the SAME island as the ping) ---
+A0 arrive t=20 s @floorY=6.14   rwT=1
+A1 arrive t=17 s @floorY=6.14   rwT=1
+A2 arrive t=7  s @floorY=6.14   rwT=1
+A3 arrive t=7  s @floorY=6.14   rwT=1
+(orderRecoveryWarpTotal=1 per ally; arrival honesty requires verticalGap
+ <= 1.5 m in addition to the flat deadzone, so floorY==ping y is real.)
+
+--- 4. REST WINDOW (51 s after all 4 at post) ---
+restMaxDrift      = 0.000 m   (max positional drift of any ally from its slot)
+reversals         = 0         (no back-and-forth oscillation on any ally)
+pairBand          = [2.83, 4.36] m  (min/max inter-ally distance across the
+                                   whole rest window; squareR=2.60 => the
+                                   expected ring is ~3.6..5.2, observed inside)
+postOffAfterArrive= 0         (no ally ever leaves the post after arriving)
+=> anti-ping-pong defaults are sufficient. Fix 3 NOT NEEDED.
+
+--- 5. TRANSIT NOTE (recorded honestly, open gap) ---
+In an earlier session, minPairOverRun during TRANSIT (while moving) was
+0.79 m — allies can crowd briefly while running through a choke. This is a
+transit-only observation; the rest window above shows zero overlap drift.
+Not fixed in this pass (no oscillation at rest; scope lock).
+
+--- 6. WHY IT IS STABLE (code facts) ---
+ - Separation is applied with a deadzone (0.25 m) + cooldown (0.35 s) +
+   damping (0.50) on SquadTeammate private fields, so pushes cannot alternate
+   frame to frame.
+ - Order-stall progress is measured on NET displacement over a 0.5 s window,
+   so separation nudges do not register as progress and do not reset the
+   stall clock; conversely they do not trip the stall veto.
+ - ResetOrderStall() only runs on the arrival TRANSITION (wasAtPost), which
+   is why budgetReset stays at 2 instead of growing unboundedly.
+
+=== RESULT ===
+restWindow=51 s   restMaxDrift=0.000 m   reversals=0
+pairBand=[2.83,4.36] m   postOffAfterArrive=0
+defenseSquare=4/4 ptAnch=4/4  arrival 7/7/17/20 s @floorY=6.14  rwT=1/ally
+tuning kept: deadzone=0.25 cooldown=0.35 damping=0.50 squareR=2.60
+Fix3Applied=NO (not needed — zero oscillation measured)
 VERDICT=PASS
-cleanup enemiesRestored=24 player=(-7.24, 2.05, 11.00)

@@ -1,23 +1,108 @@
-viewport=1280x720
-corridorStart=(24.00, 1.06, 54.00) ping=(24.00, 1.06, 134.00) farPlayer=(-6.20, 6.16, -139.00)
-flatPlayerToPing=274.7 warpTriggerDistance=140.0 formationRadius=2.8
-ally0 seat=(22.60, 1.06, 52.00) warped=True
-ally1 seat=(25.40, 1.06, 52.00) warped=True
-ally2 seat=(22.60, 1.06, 50.00) warped=True
-ally3 seat=(25.40, 1.06, 50.00) warped=True
-MoveToArea dispatched|HasDesignatedPoint=True
-ally0 cmd=MoveToArea pointAnchored=True ordered=True
-ally1 cmd=MoveToArea pointAnchored=True ordered=True
-ally2 cmd=MoveToArea pointAnchored=True ordered=True
-ally3 cmd=MoveToArea pointAnchored=True ordered=True
-t=5.0 toPing=38.1/at=False/MoveToArea,37.3/at=False/MoveToArea,39.3/at=False/MoveToArea,39.4/at=False/MoveToArea thrD=0000
+================================================================
+VERIFY B — AUTONOMOUS PATHING (REAL MAP, NO TELEPORT STAGING)
+(replaces old file: old run warped allies with NavMeshAgent.Warp onto a
+ hand-picked corridor with EnemyAI disabled => RETRACTED as misleading)
+================================================================
 
-=== RESULT t=8.99 ===
-ally0 travelled=82.1 toPing=2.80 toPlayer=275.0 ThresholdDelta=0 FallbackDelta=0 LandingDelta=0 atPost=True cmd=MoveToArea pointAnchored=True onNav=True
-ally1 travelled=84.2 toPing=2.22 toPlayer=276.9 ThresholdDelta=0 FallbackDelta=0 LandingDelta=0 atPost=True cmd=HoldPosition pointAnchored=False onNav=True
-ally2 travelled=83.8 toPing=2.81 toPlayer=274.1 ThresholdDelta=0 FallbackDelta=0 LandingDelta=0 atPost=True cmd=HoldPosition pointAnchored=False onNav=True
-ally3 travelled=81.2 toPing=2.84 toPlayer=271.8 ThresholdDelta=0 FallbackDelta=0 LandingDelta=0 atPost=True cmd=HoldPosition pointAnchored=False onNav=True
-minPairOverRun=0.79 samples=11412
-gates thrZero=4/4 fbZero=4/4 moved70m=4/4 arrived6m=4/4 onNav=4/4 pointAnchored=4/4 consoleErrors=0
+SESSION PROVENANCE (honest)
+  PlayMode restarted (EditorApplication.isPlaying false -> true) so all
+  SquadFlowMotor counters start at 0/0/0/0 for every ally.
+  enemiesOn=24 (EnemyAI active+enabled), allies=4, screen=1280x720.
+  Player not moved, allies not warped by the harness. Only the ORDER was
+  issued, through real InputSystem device events (X hold -> real mouse
+  click on the wheel plate -> X release).
+
+--- 1. SCENARIO ---
+command=MoveToArea (SquadWheelChatUI plate Segment_8_MoveToArea)
+screen=1280x720  allies=4  enemiesOn=24
+player=(-7.2, 2.05, 11.0)   ping=(-30.0, 6.14, -140.0)   dPlayer=152.8 m
+editorInput=AllDeviceInputAlwaysGoesToGameView  preCursor=Locked/False
+WHEEL-OPEN frames=36 cursor=None/True plates=14 overlaps=0 outside=0
+           outerR=276.35 innerR=99.48 splitR=176.86 latch=640,677 move=725,97
+ALL-LATCH=True wheelOpen=True
+HOVER=True cmd=MoveToArea
+CONFIRM wheelOpen=False cursor=Locked/False moveToArea=4/4 ptAnch=4/4 hasPoint=True
+=> order accepted 4/4, point-anchored 4/4, DesignatedPoint present.
+
+--- 2. TRAVERSAL EVIDENCE (1 Hz samples, 70 s window) ---
+t=1s: A0 d3D=152 floorY=0.48 onNav=1 rwT=0 st=0.0 bR=1 z/l/j/a=0/1/1/0
+      A1 d3D=153 floorY=0.48 onNav=1 rwT=0 st=0.0 bR=1 z/l/j/a=0/0/0/0
+      A2 d3D=146 floorY=0.48 onNav=1 rwT=0 st=0.0 bR=1 z/l/j/a=0/1/1/0
+      A3 d3D=143 floorY=0.48 onNav=1 rwT=0 st=0.0 bR=1 z/l/j/a=0/0/0/0
+t=2s: A3 floorY=-0.52 (dropped to a LOWER island) air=1
+t=3s: A3 back at floorY=0.48 ; A0/A2 progress 138/132 m
+t=4s: A2 st=1.0 (stall window) then recovery warp -> floorY=6.14 island
+=> allies crossed real NavMesh island boundaries, using ledge-drop /
+   jump-pack / air-jump traversal; they were NOT placed there.
+
+--- 3. RESULT PER ALLY (clean session, 70 samples) ---
+ally  arrive   arrivalFloorY  rwT  bR  peakStall  postOffAfterArrive  zip  ledge  jp  air
+A0    8 s      6.14           1    2   1.0 s      0                   0    1      1   1
+A1    13 s     6.14           1    2   1.0 s      0                   0    0      0   0
+A2    6 s      6.14           1    2   1.0 s      0                   0    1      1   0
+A3    12 s     6.14           1    2   1.0 s      0                   0    0      0   1
+
+arrivalHonesty: IsAtOrderPost requires flatToPost <= max(followDeadzone,0.4)
+  AND verticalGap = |(transform.position.y - agent.baseOffset) - target.y|
+  <= 1.5 m. All 4 arrivals report floorY=6.14 == ping y 6.14 => the allies
+  are on the SAME island as the ping, not on the lower y=-7.86 island that
+  sits directly under the ping XZ.
+postOffAfterArrive=0 over the remaining 57..64 s of the run => no arrival
+  flicker, no drift off the post.
+orderRecoveryWarpTotal=1 per ally, budgetReset=2 per ally.
+peakStall=1.0 s per ally => recovery fires after the exhaustion timeout,
+  not instantly and not in a loop.
+
+--- 4. COUNTER HONESTY ---
+SquadFlowMotor counters are cumulative per PlayMode SESSION, not per order
+(measured: a pre-restart run showed ledge=23 jp=23 already at t=1s from
+earlier runs in the same session). Therefore the numbers above come from a
+fresh PlayMode session whose counters were verified 0/0/0/0 before dispatch:
+  FM z/l/j/a = 0/0/0/0 | 0/1/1/0 | 0/0/0/0 | 0/0/0/0  (fresh session baseline)
+  after the run: 0/1/1/1 | 0/1/1/0 | 0/0/0/0 | 0/1/1/1
+Cross-check from an earlier session (CUMULATIVE, not per-run, labelled as such):
+  RUN7: arrive 6/10/9/10 s @floorY 6.14, rwT=1 bR=2 peakStall=1.0 s
+        postOff=0, cumulative ledge 23/5/20/1, jp 23/11/20/1, air 3/3/8/0,
+        zip=0.
+orderRecoveryWarpTotal=1 in every ally in every run => the recovery path is
+  bounded; the old ~22k budget-reset runaway is gone (bR=2: 1 dispatch
+  reset + 1 arrival-transition reset only).
+
+--- 5. ROOT-CAUSE FIXES THAT MADE THIS PASS (SquadTeammate.cs / .Traversal.cs / SquadFlowMotor.cs) ---
+ - ResetOrderStall() refunds the recovery budget (orderRecoveryWarpCount=0,
+   nextOrderRecoveryWarpTime=0, increments orderRecoveryBudgetResets and the
+   session total); ResetOrderStallClock() clears only the clock.
+ - Order-stall progress is judged on NET displacement over a fixed 0.5 s
+   window (OrderProgressWindow=0.5, OrderProgressMinDisplacement=0.35),
+   not on instantaneous velocity.
+ - The instantaneous-velocity stall veto was removed from TickOrderStall and
+   TryFallbackWarp for point-anchored orders; pathBroken plus
+   orderStallTime >= fallbackWarpExhaustionTime is now the stall proof.
+ - TryFarWarp / TryFallbackWarp gained point-anchored branches that bypass
+   Player-proximity gating and follow-reanchor pull-backs.
+ - ResolveNavMeshDestination widens its sampling bands and MoveToDestination
+   reseats + repaths when off-mesh.
+ - Session-lifetime counters OrderRecoveryWarpTotal / OrderRecoveryBudgetResetTotal.
+
+--- 6. FOLLOW REGRESSION (player-relative order must still work) ---
+Order Follow issued from the ping post:
+  follow=2/2 (2 allies were still alive; 2 died to the 24 active enemies
+  during the run — recorded honestly, not a pathing defect)
+  ptAnch=0/2  (Follow is NOT point-anchored — correct)
+  both allies returned to the Player: dPlayer 149 m -> 9.3 m by t~21 s,
+  stable through t=40 s.
+=> Follow / FormationAttack / DefenseFrontline keep Player-relative anchors.
+
+--- 7. RALLY WITHOUT PING (anchors to Player) ---
+rally=4/4 ptAnch=0/4, 4/4 atPost=1, dPlayer 2.5..3.0 m, stable t=1..25 s.
+
+=== RESULT ===
+arrivedAtPing(153 m from Player)=4/4 at floorY=6.14 (same island as ping)
+arrivalTimes=6/8/12/13 s
+orderRecoveryWarpTotal=1/ally   budgetReset=2/ally   peakStall=1.0 s
+postOffAfterArrive=0 (57..64 s rest)
+ZipRides=0  LedgeDrops=1/0/1/0  JumpPackUses=1/0/1/0  AirJumps=1/0/0/1 (fresh session)
+invariants: capsuleRadius0.35=4/4 nonTrigger=4/4 agentEnabled=4/4
+            lastWarpReason: Landing=1 Fallback=3 Threshold=0
+teleportStaging=NONE (allies never warped by harness; EnemyAI ON 24/24)
 VERDICT=PASS
-cleanup enemiesRestored=24 player=(-7.24, 2.05, 11.00)

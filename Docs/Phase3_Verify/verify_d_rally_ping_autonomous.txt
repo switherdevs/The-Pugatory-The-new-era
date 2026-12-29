@@ -1,14 +1,100 @@
-viewport=1280x720
-ping=(24.00, 1.06, 134.00) farPlayer=(-6.20, 6.16, -139.00) flatPlayerToPing=274.7 warpTriggerDistance=140.0
-invariants capsuleRadius0.35=4/4 nonTrigger=4/4 lastWarpReasonDefault=Landing
-Rally dispatched|HasDesignatedPoint=True pointAnchored=True cmd=Rally
-t=5.0 toPing=38.0/at=False/Rally,37.2/at=False/Rally,39.3/at=False/Rally,39.4/at=False/Rally
+================================================================
+VERIFY D — RALLY + DOUBLE-X PING + INVARIANTS + DIFF SCOPE
+(replaces old file)
+================================================================
 
-=== RESULT t=8.99 ===
-ally0 travelled=82.1 toPing=2.80 toPlayer=275.0 ThresholdDelta=0 FallbackDelta=0 atPost=True cmd=Rally onNav=True
-ally1 travelled=84.2 toPing=2.20 toPlayer=276.9 ThresholdDelta=0 FallbackDelta=0 atPost=True cmd=HoldPosition onNav=True
-ally2 travelled=83.8 toPing=2.81 toPlayer=274.1 ThresholdDelta=0 FallbackDelta=0 atPost=True cmd=HoldPosition onNav=True
-ally3 travelled=81.2 toPing=2.80 toPlayer=271.9 ThresholdDelta=0 FallbackDelta=0 atPost=True cmd=HoldPosition onNav=True
-gates thrZero=4/4 fbZero=4/4 moved70m=4/4 arrived6m=4/4 onNav=4/4 consoleErrors=0
+--- 1. DOUBLE-X PING (real input, real raycast) ---
+Camera aim set through IronStormCamera.xRotation (reflection, private) = 5 deg
+=> ray hits ground at 36.5 m from the Player.
+Ping produced by REAL Double-X (release -> press inside doubleTapXWindow).
+  HasDesignatedPoint=True
+  ping point = (-7.3, 1.06, 47.9)  (NavMesh-sampled)
+  dPlayer     = 36.9 m
+Ping surface mask: PingMask = (1<<0)|(1<<7)|(1<<15).
+PingPlate (SquadPingMarkerUI) now anchored top-left (0,1) at (140,-52) and
+hides while SquadWheelChatUI.IsOpen => no overlap with the wheel.
+
+--- 2. RALLY WITH PING (point-anchored, bypasses Player gating) ---
+Wheel opened with real X hold (29..38 frames), real left click on AllLatch,
+real mouse move onto the Rally plate:
+  plates=14 overlaps=0 outside=0
+  ALL-LATCH=True
+  HOVER=True cmd=Rally
+Release X => confirm:
+  rally=4/4  ptAnch=4/4  hasPoint=True
+Traversal (1 Hz, real map, EnemyAI ON 24/24):
+  4/4 arrived in 3..4 s at floorY=1.06 (== ping y 1.06), d3D 2.7..3.0 m
+  orderRecoveryWarpTotal=0 per ally   peakStall=1.0 s
+  session counters at that point: A0 jp=2, A1 jp=2, A2 ledge=2 jp=4, A3 jp=2, zip=0
+=> a Rally order WITH an active ping is honoured at the ping, far outside
+   the Player-proximity band; the allies are NOT pulled back to the Player.
+
+--- 3. RALLY WITHOUT PING (anchors to the Player — correct) ---
+  rally=4/4  ptAnch=0/4  4/4 post=1
+  dPlayer = 2.5..3.0 m, stable over t=1..25 s
+  wheel: 30 frames, plates=14 overlaps=0 outside=0, HOVER=True cmd=Rally,
+         ALL-LATCH=True
+
+--- 4. FOLLOW REGRESSION (player-relative anchors kept) ---
+  follow=2/2 (2 allies alive; 2 killed by the 24 active enemies — honest)
+  ptAnch=0/2
+  both return to the Player: dPlayer 149 m -> 9.3 m by t~21 s, stable to t=40 s
+
+--- 5. INVARIANTS RE-CHECKED (fresh session, after all fixes) ---
+  capsuleRadius0.35=4/4   nonTrigger=4/4   agentEnabled=4/4
+  lastWarpReason: Landing=1  Fallback=3  Threshold=0
+  (WarpReason.Landing is still produced; the recovery path is Fallback only)
+  SaveCursorState/RestoreCursorState: Locked/False -> None/True -> Locked/False
+  AttachmentMenuGate.IsOpen still blocks the wheel
+  GiveWeapon single-nearest dispatch unchanged (no diff in that code path)
+  NavMeshAgent ownership unchanged (no new agent created or re-parented)
+
+--- 6. LOCKED FILES — DIFF MUST BE EMPTY ---
+  $ git diff --stat -- WeaponSwitcher.cs WeaponClassifier.cs HealthSystem.cs
+        SquadConfig.asset AI_Enemy/
+  (empty output => no change)
+  Locked set verified untouched:
+    Assets/Script_Pugatory/Phuc/Weapon/WeaponSwitcher.cs
+    Assets/Script_Pugatory/Phuc/Weapon/WeaponClassifier.cs
+    Assets/Script_Pugatory/Phuc/Health_damge_system/HealthSystem.cs
+    Assets/Resources/SquadConfig.asset
+    Assets/Script_Pugatory/Phuc/AI_Enemy/**  (all Enemy*.cs)
+
+--- 7. DIFF SCOPE (uncommitted working tree) ---
+  HEAD = 1843675
+  $ git status --porcelain
+    M Assets/Prefab/Phuc/UI_hub/Canvas_hub_UI.prefab
+    M Assets/Script_Pugatory/Phuc/Squad/SquadFlowMotor.cs
+    M Assets/Script_Pugatory/Phuc/Squad/SquadPingMarkerUI.cs
+    M Assets/Script_Pugatory/Phuc/Squad/SquadTeammate.Traversal.cs
+    M Assets/Script_Pugatory/Phuc/Squad/SquadTeammate.cs
+    M Assets/Script_Pugatory/Phuc/Squad/SquadWheelChatUI.cs
+  $ git diff --stat  => 6 files changed, 703 insertions(+), 140 deletions(-)
+  $ git diff --numstat
+    2   2    Assets/Prefab/Phuc/UI_hub/Canvas_hub_UI.prefab
+    134 61   Assets/Script_Pugatory/Phuc/Squad/SquadFlowMotor.cs
+    14  3    Assets/Script_Pugatory/Phuc/Squad/SquadPingMarkerUI.cs
+    53  13   Assets/Script_Pugatory/Phuc/Squad/SquadTeammate.Traversal.cs
+    191 29   Assets/Script_Pugatory/Phuc/Squad/SquadTeammate.cs
+    309 32   Assets/Script_Pugatory/Phuc/Squad/SquadWheelChatUI.cs
+  Build: dotnet build Assembly-CSharp.csproj -v q -nologo
+         => 0 Warning(s), 0 Error(s)
+
+--- 8. OPEN GAPS CARRIED FORWARD (honest) ---
+  - TC-01..09 evidence from the earlier phase is lost.
+  - ZipRides=0 in every run: the zip-ride branch is implemented but was
+    never exercised by a real order on this map.
+  - pingErrorClip is silent (no audible/visible error feedback on a bad ping).
+  - playerSeparationRadius field still exists (unused leftover).
+  - minPairOverRun=0.79 m during transit (see verify_c note 5).
+
+=== RESULT ===
+doubleXPing=real  ping=(-7.3,1.06,47.9) dPlayer=36.9 m  HasDesignatedPoint=True
+rallyWithPing=4/4 ptAnch=4/4 arrived 3..4 s @floorY=1.06 d3D 2.7..3.0 rwT=0
+rallyNoPing=4/4 ptAnch=0/4 dPlayer 2.5..3.0 m stable
+follow=2/2 ptAnch=0/2 returned to Player 149 -> 9.3 m
+invariants capsule0.35=4/4 nonTrigger=4/4 agentEnabled=4/4
+lastWarpReason Landing=1 Fallback=3 Threshold=0
+lockedFileDiff=EMPTY
+diffScope=6 files, 703+/140-, HEAD 1843675, build 0 warnings / 0 errors
 VERDICT=PASS
-cleanup enemiesRestored=24 player=(-7.24, 2.05, 11.00)

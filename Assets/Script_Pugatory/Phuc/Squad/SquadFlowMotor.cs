@@ -403,24 +403,43 @@ public class SquadFlowMotor : MonoBehaviour
         bool stalled = !agent.isStopped && agent.velocity.sqrMagnitude < 0.04f;
         stallTime = stalled ? stallTime + dt : 0f;
 
+        // `pathBroken` MUST be computed before the zip branch. DriveToZipApproach overwrites the
+        // agent destination with the wire approach, so the agent's pathStatus reads PathComplete
+        // while walking there and every traversal guard below was skipped. An ally whose wire
+        // start has no NavMesh near it (measured: Du_day start has none within 12 m) therefore
+        // never fell through to step-up/vault/gap/ledge/jumppack and just stood there.
+        bool pathBroken = agent.pathStatus == NavMeshPathStatus.PathPartial ||
+                          agent.pathStatus == NavMeshPathStatus.PathInvalid;
+
+        // A committed zip route that has stopped making progress loses its exemption (and its
+        // commitment) after the route grace window, so a dead wire can never hijack the ally.
+        if (zipRouteCommitted && routeStallTime > routeWarpGrace)
+        {
+            zipRouteCommitted = false;
+            hasZipApproach = false;
+        }
+
         // Zip first: when the destination sits on the far island the only connector is the wire
-        // (measured: zipStartNav -> zipEndNav = PathPartial, 0 NavMesh along t=0.10..0.85), and
-        // the motor itself overwrites the agent destination with the approach point — so the
-        // agent's pathStatus reads PathComplete while approaching. Gating on pathStatus here
-        // deadlocked the ally at the wire start.
+        // (measured: zipStartNav -> zipEndNav = PathPartial, 0 NavMesh along t=0.10..0.85).
         ZipLineTrack zipCandidate = null;
         if (zipEnabled && FindZipForDestination(destination, out zipCandidate))
         {
-            zipRouteCommitted = true;
-            if (TryZipEntry(zipCandidate)) return;
-            DriveToZipApproach(zipCandidate);
-            return;
+            Vector3 approachPoint;
+            if (TryFindZipApproach(zipCandidate, out approachPoint))
+            {
+                zipRouteCommitted = true;
+                if (TryZipEntry(zipCandidate)) return;
+                DriveToZipApproach(approachPoint);
+                // Keep walking to the wire while traversal still gets a say on a broken path.
+                if (!pathBroken) return;
+            }
         }
-        zipRouteCommitted = false;
-        hasZipApproach = false;
+        else
+        {
+            zipRouteCommitted = false;
+            hasZipApproach = false;
+        }
 
-        bool pathBroken = agent.pathStatus == NavMeshPathStatus.PathPartial ||
-                          agent.pathStatus == NavMeshPathStatus.PathInvalid;
         if (!pathBroken) return;
 
         if (Time.time >= nextAirTime)
@@ -436,47 +455,54 @@ public class SquadFlowMotor : MonoBehaviour
     }
 
     /// <summary>
+    /// Resolves the walkable NavMesh point under a wire start, walking down from the anchor
+    /// (measured 6.77 m above ground on Du_day) and widening the sample radius. Returns false when
+    /// the entry is unreachable: the caller must then drop the zip route instead of committing to
+    /// a wire it can never board (measured deadlock: the ally walked to a wire start with no
+    /// NavMesh within 12 m and stalled there forever).
+    /// </summary>
+    private bool TryFindZipApproach(ZipLineTrack track, out Vector3 approach)
+    {
+        approach = Vector3.zero;
+        if (track == null || track.StartPoint == null) return false;
+        Vector3 start = track.StartPoint.position;
+        float[] drops = { 2f, 4f, 6f, 7.5f, 9f, 12f };
+        for (int i = 0; i < drops.Length; i++)
+        {
+            Vector3 probe = start - Vector3.up * drops[i];
+            float[] radii = { 1.5f, 3f, 6f, 12f };
+            for (int r = 0; r < radii.Length; r++)
+            {
+                if (!NavMesh.SamplePosition(probe, out NavMeshHit hit, radii[r], NavMesh.AllAreas)) continue;
+                // Reject an island that is not under the wire (a roof/table far above the ground).
+                if (Mathf.Abs(hit.position.y - probe.y) > 4f) continue;
+                approach = hit.position;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
     /// Steer the NavMeshAgent to the walkable NavMesh point under the wire start. This is a
     /// destination command only — the agent still owns transform.position in State.Ground.
     /// </summary>
-    private void DriveToZipApproach(ZipLineTrack track)
+    private void DriveToZipApproach(Vector3 approach)
     {
-        Vector3 start = track.StartPoint.position;
-        Vector3 approach;
-        bool found = false;
-
-        // The wire start hangs above the walkable ground (measured 6.77m on Du_day). Walk the
-        // sample down from the anchor until it lands on the NavMesh instead of guessing a height.
-        float[] drops = { 2f, 4f, 6f, 7.5f, 9f };
-        for (int i = 0; i < drops.Length && !found; i++)
+        // Re-issue the approach destination whenever the AGENT's own destination is not the
+        // approach point. Comparing against the cached zipApproach was a bug: the cache survived
+        // across runs, so on a repeat trip the SetDestination was skipped and the agent kept
+        // walking the formation-slot path (measured run 2: walked the high island north and
+        // stalled at the edge -> fallback warp).
+        if (!hasZipApproach ||
+            Vector3.Distance(approach, zipApproach) > 0.5f ||
+            Vector3.Distance(agent.destination, approach) > 1.0f)
         {
-            Vector3 probe = start - Vector3.up * drops[i];
-            for (int r = 0; r < 3 && !found; r++)
-            {
-                float radius = r == 0 ? 1.5f : (r == 1 ? 3f : 6f);
-                if (NavMesh.SamplePosition(probe, out NavMeshHit hit, radius, NavMesh.AllAreas))
-                {
-                    approach = hit.position;
-                    found = true;
-                    // Re-issue the approach destination whenever the AGENT's own destination is not
-                    // the approach point. Comparing against the cached zipApproach was a bug: the
-                    // cache survived across runs, so on a repeat trip the SetDestination was
-                    // skipped and the agent kept walking the formation-slot path (measured run 2:
-                    // walked the high island north and stalled at the edge -> fallback warp).
-                    if (!hasZipApproach ||
-                        Vector3.Distance(approach, zipApproach) > 0.5f ||
-                        Vector3.Distance(agent.destination, approach) > 1.0f)
-                    {
-                        zipApproach = approach;
-                        hasZipApproach = true;
-                        agent.isStopped = false;
-                        agent.SetDestination(approach);
-                    }
-                }
-            }
+            zipApproach = approach;
+            hasZipApproach = true;
+            agent.isStopped = false;
+            agent.SetDestination(approach);
         }
-
-        if (!found) return;
         if (agent.isStopped) agent.isStopped = false;
     }
 
@@ -708,10 +734,16 @@ public class SquadFlowMotor : MonoBehaviour
         if (agent == null || !agent.isOnNavMesh) return false;
 
         Vector3 origin = FeetPos;
-        float dropNeeded = origin.y - dest.y;
+        // The destination handed in is frequently NOT on the NavMesh (it is the resolved order post
+        // or a formation point projected off-mesh), and the old build compared dropNeeded against
+        // that RAW y, so a genuine lower floor was rejected (or a phantom drop was accepted).
+        // Sample the destination onto its own NavMesh band first.
+        Vector3 destNav;
+        if (!TrySampleLanding(dest, out destNav)) return false;
+        float dropNeeded = origin.y - destNav.y;
         if (dropNeeded < ledgeDropMinHeight || dropNeeded > ledgeDropMaxHeight) return false;
 
-        Vector3 toDest = dest - origin;
+        Vector3 toDest = destNav - origin;
         toDest.y = 0f;
         float flat = toDest.magnitude;
         if (flat < 0.5f) return false;
@@ -736,7 +768,7 @@ public class SquadFlowMotor : MonoBehaviour
 
         // 2) Find a walkable landing on the lower floor beyond the edge.
         Vector3 landing;
-        if (!TryFindLedgeLanding(origin, dir, edgeDist, flat, dest, out landing)) return false;
+        if (!TryFindLedgeLanding(origin, dir, edgeDist, flat, destNav, out landing)) return false;
 
         BeginLedgeDrop(landing);
         return true;
@@ -998,27 +1030,68 @@ public class SquadFlowMotor : MonoBehaviour
         // NOTE: the previous guard compared the landing distance against dist - 0.25 and so
         // rejected every real jump — the landing IS the destination (measured: jp=0 in both the
         // prototype and the GroundNav A/B). The meaningful guard is min/max pack range.
-        if (!NavMesh.SamplePosition(dest, out NavMeshHit landHit, 2.0f, NavMesh.AllAreas)) return false;
-        // Landing must sit on the level the DESTINATION asked for, not merely the nearest island
-        // in 3D. Without this band the pack sampled a table NavMesh 2 m above the floor and flew
-        // the ally up onto the table during a plain Follow (measured jp=15, warps=24, drops=7 in
-        // 15 s with zero player input). A legitimate climb still passes because the caller's
-        // destination already sits on the upper platform.
-        if (Mathf.Abs(landHit.position.y - dest.y) > 0.75f) return false;
-        if (!HasClearLanding(landHit.position)) return false;
+        //
+        // The sample used to be a single 2.0 m sphere with a 0.75 m height band, so a destination
+        // on a platform lip / uneven floor was rejected outright and the ally never jumped. The
+        // radii now escalate and the band is generous, but the landing is still required to sit
+        // on the level the destination asked for (never a table 2 m above the floor).
+        Vector3 destNav;
+        if (!TrySampleLanding(dest, out destNav)) return false;
 
-        float landingDist = FlatDist(landHit.position, origin);
+        float landingDist = FlatDist(destNav, origin);
         if (landingDist < 1.5f) return false;
+
         float gravity = Mathf.Abs(jumpPackAirGravity);
         float packAirTime = gravity > 0.01f ? 2f * jumpPackLaunchUpSpeed / gravity : 0f;
         float maxRange = jumpPackBoostMoveSpeed * packAirTime;
-        if (landingDist > maxRange * 0.9f) return false;
+        float rise = destNav.y - origin.y;
+        // A pack can only gain as much altitude as its launch impulse buys: v0^2 / 2g.
+        float maxRise = gravity > 0.01f
+            ? Mathf.Max(2f, (jumpPackLaunchUpSpeed * jumpPackLaunchUpSpeed) / (2f * gravity))
+            : 6f;
+        if (rise > maxRise + 0.5f) return false;
 
-        float rise = landHit.position.y - origin.y;
-        if (rise > 6f) return false; // pack can't gain that much altitude in one burn
+        // Too far for one burn: hop toward the destination instead of refusing. The old guard
+        // (`landingDist > maxRange * 0.9`) rejected the whole jump, so a long cross-island gap was
+        // never attempted at all (measured: jumpPackUses = 0 on the whole map).
+        if (landingDist > maxRange * 0.9f)
+        {
+            Vector3 hopDir = toDest / Mathf.Max(0.001f, dist);
+            float hopDist = Mathf.Min(landingDist * 0.85f, maxRange * 0.8f);
+            Vector3 hopProbe = origin + hopDir * hopDist;
+            Vector3 hopNav;
+            if (!TrySampleLanding(hopProbe, out hopNav)) return false;
+            float hopRise = hopNav.y - origin.y;
+            if (hopRise > maxRise + 0.5f) return false;
+            if (FlatDist(hopNav, origin) < 1.5f) return false;
+            if (!HasClearLanding(hopNav)) return false;
+            BeginJumpPack(hopNav);
+            return true;
+        }
 
-        BeginJumpPack(landHit.position);
+        if (!HasClearLanding(destNav)) return false;
+
+        BeginJumpPack(destNav);
         return true;
+    }
+
+    /// <summary>
+    /// NavMesh landing sample with escalating radii. Keeps the landing on the destination's own
+    /// level band (never a table/roof island metres above) but tolerates uneven floors.
+    /// </summary>
+    private bool TrySampleLanding(Vector3 dest, out Vector3 nav)
+    {
+        nav = Vector3.zero;
+        float[] radii = { 2f, 4f, 8f, 12f };
+        float[] bands = { 0.75f, 1.5f, 2.5f, 3.5f };
+        for (int i = 0; i < radii.Length; i++)
+        {
+            if (!NavMesh.SamplePosition(dest, out NavMeshHit hit, radii[i], NavMesh.AllAreas)) continue;
+            if (Mathf.Abs(hit.position.y - dest.y) > bands[i]) continue;
+            nav = hit.position;
+            return true;
+        }
+        return false;
     }
 
     private void BeginJumpPack(Vector3 targetNav)

@@ -140,6 +140,14 @@ public class SquadPingMarkerUI : MonoBehaviour
     {
         if (hudLabel == null) return;
 
+        // The wheel is a modal overlay that dims the whole Game view; the world-anchored ping plate
+        // would otherwise be drawn under (or, when clamped, across) the wheel plates. Yield to it.
+        if (SquadWheelChatUI.IsOpen)
+        {
+            if (hudRoot != null) hudRoot.gameObject.SetActive(false);
+            return;
+        }
+
         if (!SquadManager.HasDesignatedPoint)
         {
             bool error = Time.time < s_errorFeedbackUntil;
@@ -260,11 +268,14 @@ public class SquadPingMarkerUI : MonoBehaviour
         GameObject rootGo = new GameObject("PingPlate");
         rootGo.transform.SetParent(canvasGo.transform, false);
         hudRoot = rootGo.AddComponent<RectTransform>();
-        hudRoot.anchorMin = new Vector2(0f, 0f);
-        hudRoot.anchorMax = new Vector2(0f, 0f);
+        // Top-left corner, out of the wheel's centre band and off the weapon HUD plate that sits
+        // bottom-left (measured overlap of the old (140, 90) placement: x[20,260] y[61,119] on top
+        // of the weapon panel x[15,272] y[8,210]).
+        hudRoot.anchorMin = new Vector2(0f, 1f);
+        hudRoot.anchorMax = new Vector2(0f, 1f);
         hudRoot.pivot = new Vector2(0.5f, 0.5f);
         hudRoot.sizeDelta = new Vector2(240f, 58f);
-        hudRoot.anchoredPosition = new Vector2(140f, 90f);
+        hudRoot.anchoredPosition = new Vector2(140f, -52f);
 
         // 2 px brass frame (parent image) + inset iron fill (child) — no sprite assets required.
         hudBorder = rootGo.AddComponent<Image>();
