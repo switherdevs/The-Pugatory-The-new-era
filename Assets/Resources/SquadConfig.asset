@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SquadConfig
   teammateCount: 4
   spawnRadius: 5
-  formationRadius: 2
+  formationRadius: 2.8
   allyRadius: 0.35
   allyHeight: 1.8
   allySpeed: 5
@@ -27,7 +27,11 @@ MonoBehaviour:
   meleeCooldown: 0.8
   rangedCooldown: 0.35
   maxHealth: 100
-  warpTriggerDistance: 100
+  warpTriggerDistance: 140
+  warpReleaseDistance: 18
+  warpCooldown: 2
+  warpMaxAttempts: 3
+  warpPostWarpGrace: 1.5
   holdThreshold: 0.3
   gazeRange: 30
   followActivationDistance: 1.5
@@ -35,7 +39,7 @@ MonoBehaviour:
   followReactionDelay: 0.35
   destinationRepathThreshold: 0.25
   separationRadius: 0.9
-  playerSeparationRadius: 5
+  playerSeparationRadius: 2
   arrivalBrakeDistance: 2
   arrivalMinSpeedFactor: 0.35
   useObstacleAvoidance: 1
@@ -107,21 +111,31 @@ MonoBehaviour:
   blitzSprintRampTime: 0.35
   ledgeDropEnabled: 1
   ledgeDropMinHeight: 1.2
-  ledgeDropMaxHeight: 5
+  ledgeDropMaxHeight: 6
   ledgeDropProbeDistance: 1.4
   ledgeDropClearanceRadius: 0.6
   ledgeDropCooldown: 2.5
   ledgeDropTimeout: 1.2
   jumpUpEnabled: 1
-  jumpUpMaxHeight: 1
+  jumpUpMaxHeight: 1.4
   jumpUpProbeDistance: 1.6
   jumpGapEnabled: 1
-  jumpGapMaxDistance: 3.5
+  jumpGapMaxDistance: 4.5
   jumpGapProbeDistance: 1.5
   fallbackWarpEnabled: 1
   fallbackWarpMaxAttempts: 3
   fallbackWarpCooldown: 3
   fallbackWarpRadius: 8
+  fallbackWarpExhaustionTime: 2.5
+  fallbackWarpMinPlayerDistance: 22
+  fallbackWarpAttemptLimit: 3
+  footstepClip: {fileID: 8300000, guid: ace7742998c126b44af47bd1daee6e83, type: 3}
+  landingClip: {fileID: 8300000, guid: ace7742998c126b44af47bd1daee6e83, type: 3}
+  footstepVolume: 0.45
+  landingVolume: 0.65
+  footstepStepDistance: 1.8
+  footstepPitchRandomness: 0.08
+  footstepMinSpeed: 0.6
   combatCommitDuration: 2
   combatRepathInterval: 0.35
   combatRepathThreshold: 0.6
@@ -142,3 +156,38 @@ MonoBehaviour:
   combatEnemyAvoidRadius: 1.6
   combatEnemyAvoidWeight: 2
   combatManeuverSmoothing: 8
+  useFlowMotor: 1
+  flowStepUpEnabled: 1
+  flowStepUpMaxHeight: 1.6
+  flowStepUpProbeDistance: 1.6
+  flowVaultEnabled: 1
+  flowGapJumpEnabled: 1
+  flowGapJumpMaxDistance: 5.5
+  flowJumpPackEnabled: 1
+  flowZipEnabled: 1
+  flowZipEntryRadius: 10
+  flowZipMountHeight: 1.5
+  flowZipSpeedStart: 8
+  flowZipSpeedMax: 16
+  flowZipAcceleration: 6
+  flowZipExitSampleRadius: 6
+  flowAirTimeout: 3
+  flowFootstepStepDistance: 1.8
+  flowFootstepMinSpeed: 0.6
+  flowRouteWarpGrace: 8
+  unifyPlayerBubble: 1
+  playerBubbleMaxFraction: 1
+  doubleTapXWindow: 0.3
+  pingMaxDistance: 85
+  pingMarkerLifetime: 30
+  pingErrorClip: {fileID: 0}
+  pingErrorVolume: 0.5
+  pingNavSampleRadius: 2
+  scatterFlankRadius: 12
+  squareDefenseRadius: 2.6
+  frontlineDefenseDistance: 4
+  frontlineSpacing: 1.8
+  combatEngagementRadiusOrdered: 55
+  flowZipEntryStaggerDelay: 0.45
+  flowZipExitOffsetRadius: 1
+

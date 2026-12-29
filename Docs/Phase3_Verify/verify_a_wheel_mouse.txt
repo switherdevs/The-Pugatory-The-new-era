@@ -1,0 +1,28 @@
+viewport=1280x720 outerRingRadius=240.0 innerRingRadius=130.0
+seg0 cmd=Follow cornersInView=True
+seg1 cmd=Attack cornersInView=True
+seg2 cmd=HoldPosition cornersInView=True
+seg3 cmd=GiveWeapon cornersInView=True
+seg4 cmd=Rally cornersInView=True
+seg5 cmd=FormationAttack cornersInView=True
+seg6 cmd=DefenseSquare cornersInView=True
+seg7 cmd=DefenseFrontline cornersInView=True
+seg8 cmd=MoveToArea cornersInView=True
+slot0 angle=0 expect=Rally got=Rally hasHover=True match=True
+slot0 dispatched=Rally ok=True
+slot1 angle=72 expect=FormationAttack got=FormationAttack hasHover=True match=True
+slot1 dispatched=FormationAttack ok=True
+slot2 angle=144 expect=DefenseSquare got=DefenseSquare hasHover=True match=True
+slot2 dispatched=DefenseSquare ok=True
+slot3 angle=216 expect=DefenseFrontline got=DefenseFrontline hasHover=True match=True
+slot3 dispatched=DefenseFrontline ok=True
+slot4 angle=288 expect=MoveToArea got=MoveToArea hasHover=True match=True
+slot4 dispatched=MoveToArea ok=True
+allLatch hovered=True before=1 after=0 toggled=True
+
+=== RESULT ===
+geometryInsideView=9/9
+outerHoverMatched=5/5
+outerDispatched=5/5
+allLatchHover=1 allLatchToggle=1
+VERDICT=PASS

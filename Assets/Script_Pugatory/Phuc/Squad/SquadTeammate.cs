@@ -82,8 +82,55 @@ public partial class SquadTeammate : MonoBehaviour
 
     private int pickupLosMask = ~0;
 
+    // ---- Phase 3 orders (FR-01 scatter hunt, FR-04..FR-08 formation/defense/move orders) ----
+    private float scatterFlankRadius = 12f;
+    private float squareDefenseRadius = 2.6f;
+    private float frontlineDefenseDistance = 4f;
+    private float frontlineSpacing = 1.8f;
+    private float combatEngagementRadiusOrdered = 55f;
+    private float formationRadius = 2.8f;
+    private Vector3 orderAnchor;
+    private bool hasOrderAnchor;
+    private bool orderAnchorFromPoint;
+    private int orderAnchorVersion;
+    private bool atOrderPost;
+
+    // ---- Phase 3 fix pass: anti-ping-pong (deadzone / cooldown / damping) ----
+    // Locked defaults per pre-flight decision 4: 0.25 m deadzone, 0.35 s cooldown, 0.5 damping.
+    private float separationDeadzone = 0.25f;
+    private float separationCooldown = 0.35f;
+    private float separationDamping = 0.5f;
+    private Vector3 separationPush;
+    private bool hasSeparationPush;
+    private float nextSeparationPushTime;
+    private Vector3 lockedRingSlot;
+    private Vector3 lockedRingAnchor;
+    private bool hasLockedRingSlot;
+    private Vector3 scatterPointCache;
+    private int scatterCacheTargetId;
+    private float scatterCacheUntil;
+
+    // Order-transit stall telemetry for the point-anchored recovery warp (Failure 2 escape hatch).
+    private Vector3 lastOrderPos;
+    private bool hasLastOrderPos;
+    private float orderStallTime;
+    private float nextOrderRecoveryWarpTime;
+    private int orderRecoveryWarpCount;
+
     private static readonly System.Collections.Generic.HashSet<int> s_claimedPickupIds = new System.Collections.Generic.HashSet<int>();
     private static readonly float[] WarpRadii = { 6f, 12f, 20f };
+
+    /// <summary>
+    /// Why a warp happened. Every warp goes through TryWarp with an explicit reason so a landing
+    /// warp (zip exit / jump land) or a fallback warp can NEVER be counted as a distance-threshold
+    /// warp. warpTriggerDistance only ever applies to WarpReason.Threshold.
+    /// </summary>
+    public enum WarpReason
+    {
+        Threshold,
+        Fallback,
+        Landing
+    }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetPickupClaims()
@@ -112,6 +159,7 @@ public partial class SquadTeammate : MonoBehaviour
 
     private SquadManager manager;
     private NavMeshAgent agent;
+    private SquadFlowMotor flowMotor;
     private Renderer bodyRenderer;
     private Vector3 slotOffset;
     private Vector3 lastValidNavMeshPos;
@@ -167,6 +215,55 @@ public partial class SquadTeammate : MonoBehaviour
     public float CatchUpBlend => catchUpBlend;
     public float CurrentSpeedSetting => agent != null ? agent.speed : allySpeed;
     public Vector3 FollowAnchor => followAnchor;
+    public bool IsAtOrderPost => atOrderPost;
+
+    /// <summary>
+    /// FR-04..FR-08: the five Phase 3 commands that pin the teammate to a formation post instead
+    /// of free-roaming. While one of these is active the ally still fires (and still obeys the
+    /// Ambush Gate) but never detaches to chase.
+    /// </summary>
+    public bool IsOrderedFormation
+    {
+        get
+        {
+            return command == SquadCommand.Rally || command == SquadCommand.FormationAttack ||
+                   command == SquadCommand.DefenseSquare || command == SquadCommand.DefenseFrontline ||
+                   command == SquadCommand.MoveToArea;
+        }
+    }
+
+    /// <summary>
+    /// Decision H: only the three combat formations unlock the extended 55 m leash. Rally and
+    /// MoveToArea are transit orders and keep the default 38 m scatter leash.
+    /// </summary>
+    public bool HasExtendedLeash
+    {
+        get
+        {
+            return command == SquadCommand.FormationAttack || command == SquadCommand.DefenseSquare ||
+                   command == SquadCommand.DefenseFrontline;
+        }
+    }
+
+    /// <summary>
+    /// Phase 3 fix pass (Failure 2): true while the ally is marching to an order anchored on a
+    /// DesignatedPoint (Rally with an active ping, MoveToArea, DefenseSquare on a ping). Those
+    /// orders are POINT-anchored, not Player-anchored, so Player-proximity gating must never pull
+    /// them back: the far-warp, the fallback warp and the follow re-anchor are all suppressed while
+    /// this is true and the ally is not stalled. Rally WITHOUT a ping anchors on the Player and
+    /// therefore returns false (it keeps every Player-relative guard).
+    /// </summary>
+    public bool IsPointAnchoredOrder
+    {
+        get
+        {
+            if (!IsOrderedFormation) return false;
+            if (!hasOrderAnchor || !orderAnchorFromPoint) return false;
+            return command == SquadCommand.MoveToArea ||
+                   command == SquadCommand.Rally ||
+                   command == SquadCommand.DefenseSquare;
+        }
+    }
 
     public void Init(SquadManager owner, Vector3 formationOffset)
     {
@@ -175,7 +272,7 @@ public partial class SquadTeammate : MonoBehaviour
         SquadConfig cfg = SquadConfig.Active;
         rangedMeleeThreshold = Mathf.Max(0f, cfg.rangedMeleeThreshold);
         maxRangedRange = Mathf.Max(0.1f, cfg.maxRangedRange);
-        warpTriggerDistance = Mathf.Max(30f, cfg.warpTriggerDistance);
+        warpTriggerDistance = Mathf.Max(1f, cfg.warpTriggerDistance);
         maxHealth = Mathf.Max(1f, cfg.maxHealth);
         health = maxHealth;
         meleeDamage = cfg.meleeDamage;
@@ -190,6 +287,14 @@ public partial class SquadTeammate : MonoBehaviour
 
         separationRadius = Mathf.Max(0f, cfg.separationRadius);
         playerSeparationRadius = Mathf.Max(0f, cfg.playerSeparationRadius);
+
+        // Bubble unification (Phase 1, decision G): the conflicting clamp branch is neutralised.
+        // The asset now carries consistent values (playerSeparationRadius 2.0 vs formationRadius
+        // 2.8), so the Player bubble no longer fights the formation ring. Both legacy config
+        // fields (unifyPlayerBubble / playerBubbleMaxFraction) stay in SquadConfig for
+        // backwards-compatible asset loading and are intentionally unused here.
+        // playerSeparationRadius is taken as authored.
+
         arrivalBrakeDistance = Mathf.Max(0.01f, cfg.arrivalBrakeDistance);
         arrivalMinSpeedFactor = Mathf.Clamp(cfg.arrivalMinSpeedFactor, 0.05f, 1f);
         useObstacleAvoidance = cfg.useObstacleAvoidance;
@@ -229,15 +334,22 @@ public partial class SquadTeammate : MonoBehaviour
         playerYieldStepDistance = Mathf.Max(0.1f, cfg.playerYieldStepDistance);
         playerYieldApproachDot = Mathf.Clamp01(cfg.playerYieldApproachDot);
         playerYieldSpeedMultiplier = Mathf.Max(1f, cfg.playerYieldSpeedMultiplier);
-        yieldCombatSuppress = true;
-        yieldBlockDistance = Mathf.Max(0.1f, 1.2f);
-        yieldContactRadius = Mathf.Max(0.1f, 0.75f);
+        yieldCombatSuppress = cfg.yieldCombatSuppress;
+        yieldBlockDistance = Mathf.Max(0.1f, cfg.yieldBlockDistance);
+        yieldContactRadius = Mathf.Max(0.1f, cfg.yieldContactRadius);
 
         catchUpEnabled = cfg.catchUpEnabled;
         catchUpActivationDistance = Mathf.Max(0f, cfg.catchUpActivationDistance);
         catchUpReleaseDistance = Mathf.Clamp(cfg.catchUpReleaseDistance, 0f, catchUpActivationDistance);
         catchUpSpeedMultiplier = Mathf.Max(1f, cfg.catchUpSpeedMultiplier);
         catchUpRampTime = Mathf.Max(0.01f, cfg.catchUpRampTime);
+
+        scatterFlankRadius = Mathf.Max(0f, cfg.scatterFlankRadius);
+        squareDefenseRadius = Mathf.Max(0.5f, cfg.squareDefenseRadius);
+        frontlineDefenseDistance = Mathf.Max(0.5f, cfg.frontlineDefenseDistance);
+        frontlineSpacing = Mathf.Max(0.2f, cfg.frontlineSpacing);
+        combatEngagementRadiusOrdered = Mathf.Max(1f, cfg.combatEngagementRadiusOrdered);
+        formationRadius = Mathf.Max(0.5f, cfg.formationRadius);
 
         int allyLayer = LayerMask.NameToLayer("Ally");
         int playerLayer = LayerMask.NameToLayer("Player");
@@ -260,6 +372,18 @@ public partial class SquadTeammate : MonoBehaviour
             agent.avoidancePriority = 30 + Mathf.Abs(GetInstanceID() % 30);
         }
 
+        // Phase 2 flow motor (behind useFlowMotor, default OFF = Phase 1 NavMeshAgent behaviour).
+        flowMotor = GetComponent<SquadFlowMotor>();
+        if (flowMotor == null) flowMotor = gameObject.AddComponent<SquadFlowMotor>();
+        flowMotor.Init(cfg, agent, FlowMotorWarpAuthority);
+        if (flowMotor.Active)
+        {
+            flowMotor.OnFootstep += PlayFootstep;
+            flowMotor.OnLand += PlayLanding;
+            flowMotor.OnJumpPack += PlayFlowJumpPack;
+            flowMotor.OnZip += PlayFlowZip;
+        }
+
         // IRON STORM subsystems (ambush/strafe, mobility/ledge-drop, lane detour).
         InitIronStormCombat(cfg);
         InitIronStormTraversal(cfg);
@@ -269,9 +393,12 @@ public partial class SquadTeammate : MonoBehaviour
 
         if (agent != null && agent.isOnNavMesh)
         {
-            lastValidNavMeshPos = transform.position;
+            lastValidNavMeshPos = SelfNavPos;
             hasValidNavMeshPos = true;
         }
+        lastFootstepPos = transform.position;
+        hasLastFootstepPos = true;
+        footstepAccum = 0f;
         if (manager != null && manager.PlayerTransform != null)
         {
             followAnchor = manager.PlayerTransform.position;
@@ -311,6 +438,10 @@ public partial class SquadTeammate : MonoBehaviour
         ClearPickupTarget();
         reactionTimer = -1f;
         isChasing = false;
+        atOrderPost = false;
+        // Phase 3 fix pass: a new order invalidates the ring slot lock and the transit stall clock.
+        hasLockedRingSlot = false;
+        ResetOrderStall();
         // Non-attack recall (Follow / HoldPosition) must immediately end the detached combat
         // state so the teammate re-anchors to the Player formation on the very next tick.
         // An explicit Attack order re-arms the Ambush Gate unlock instead.
@@ -330,9 +461,45 @@ public partial class SquadTeammate : MonoBehaviour
             hasFollowAnchor = true;
         }
         command = newCommand;
+        ResolveOrderAnchor(newCommand);
         if ((command == SquadCommand.HoldPosition || command == SquadCommand.Follow) && agent != null && agent.isOnNavMesh)
         {
             StopAgent();
+        }
+    }
+
+    /// <summary>
+    /// FR-04/FR-06/FR-08 anchor resolution: Rally and MoveToArea honour a live DesignatedPoint,
+    /// every other order anchors on the Player. When Rally/MoveToArea run without a point, Rally
+    /// falls back to the Player (SRS CMD-02) while MoveToArea is rejected by SquadManager before
+    /// it ever reaches here.
+    /// </summary>
+    private void ResolveOrderAnchor(SquadCommand order)
+    {
+        bool wantsPoint = order == SquadCommand.MoveToArea ||
+                          order == SquadCommand.Rally ||
+                          order == SquadCommand.DefenseSquare;
+
+        if (wantsPoint && SquadManager.HasDesignatedPoint)
+        {
+            orderAnchor = SquadManager.DesignatedPoint;
+            hasOrderAnchor = true;
+            orderAnchorFromPoint = true;
+            orderAnchorVersion = SquadManager.DesignatedPointVersion;
+            return;
+        }
+
+        Transform player = manager != null ? manager.PlayerTransform : null;
+        orderAnchorFromPoint = false;
+        orderAnchorVersion = SquadManager.DesignatedPointVersion;
+        if (player != null)
+        {
+            orderAnchor = player.position;
+            hasOrderAnchor = true;
+        }
+        else
+        {
+            hasOrderAnchor = false;
         }
     }
 
@@ -369,10 +536,57 @@ public partial class SquadTeammate : MonoBehaviour
         if (heldWeapon != null) SquadWeaponInteract.MarkSquadDropped(heldWeapon);
     }
 
+    /// <summary>
+    /// Phase 2 A/B seam (prototype only): re-read SquadConfig into the flow motor at runtime so
+    /// the 1-NPC prototype can toggle useFlowMotor without editing the shipped asset.
+    /// Unsubscribes before re-subscribing so repeated calls never double-fire audio events.
+    /// </summary>
+    public void RefreshFlowMotor()
+    {
+        if (flowMotor == null) return;
+
+        flowMotor.OnFootstep -= PlayFootstep;
+        flowMotor.OnLand -= PlayLanding;
+        flowMotor.OnJumpPack -= PlayFlowJumpPack;
+        flowMotor.OnZip -= PlayFlowZip;
+
+        SquadConfig cfg = SquadConfig.Active;
+        flowMotor.Init(cfg, agent, FlowMotorWarpAuthority);
+        if (flowMotor.Active)
+        {
+            flowMotor.OnFootstep += PlayFootstep;
+            flowMotor.OnLand += PlayLanding;
+            flowMotor.OnJumpPack += PlayFlowJumpPack;
+            flowMotor.OnZip += PlayFlowZip;
+        }
+    }
+
     private void Update()
     {
         if (isDead) return;
         if (agent == null) return;
+
+        bool motorActive = flowMotor != null && flowMotor.Active;
+
+        // Air/Zip: the motor owns transform.position and the agent is disabled, so none of the
+        // Phase 1 follow/combat/traversal logic may run (it would fight the motor for the rig).
+        if (motorActive && flowMotor.CurrentState != SquadFlowMotor.State.Ground)
+        {
+            flowMotor.Tick(Time.deltaTime);
+            return;
+        }
+
+        TickPhase1Update();
+
+        if (motorActive) flowMotor.Tick(Time.deltaTime);
+    }
+
+    private void TickPhase1Update()
+    {
+        // Footsteps run on every mode (follow/combat/hold/yield) so the cadence always tracks
+        // real movement and goes silent when stopped, jumping, ledge-dropping or freshly warped.
+        // When the flow motor is active IT owns the cadence (OnFootstep event) — no double count.
+        if (flowMotor == null || !flowMotor.Active) TickFootsteps();
 
         // Ledge drop owns the transform while active; the agent is disabled during the drop.
         if (isLedgeDropping)
@@ -390,7 +604,7 @@ public partial class SquadTeammate : MonoBehaviour
 
         if (agent.isOnNavMesh)
         {
-            lastValidNavMeshPos = transform.position;
+            lastValidNavMeshPos = SelfNavPos;
             hasValidNavMeshPos = true;
         }
 
@@ -404,6 +618,13 @@ public partial class SquadTeammate : MonoBehaviour
         if (command == SquadCommand.Attack)
         {
             TickAttack();
+            return;
+        }
+
+        // Phase 3 orders (FR-04..FR-08) pin the ally to a formation post.
+        if (IsOrderedFormation)
+        {
+            TickOrderedUpdate();
             return;
         }
 
@@ -433,12 +654,42 @@ public partial class SquadTeammate : MonoBehaviour
         if (command == SquadCommand.HoldPosition) return;
 
         float distToPlayer = Vector3.Distance(transform.position, playerPos);
-        if (distToPlayer > warpTriggerDistance)
+        // Bug #1 fix: far-distance warp is gated by warpTriggerDistance + hysteresis + cooldown +
+        // attempt cap inside TryFarWarp. It only fires past the configured threshold and never
+        // re-fires after the warp has moved the ally back inside warpReleaseDistance.
+        //
+        // Phase 2 route exemption: a committed multi-leg route (zip/air) can legitimately exceed
+        // warpTriggerDistance (ledge -> Du_day is 123 m vs threshold 100 m). While the motor is
+        // actively carrying the ally along such a route the far-warp must NOT cut it short.
+        // Bounded by flowRouteWarpGrace so a dead route can never permanently disable catch-up.
+        //
+        // Phase 3 fix pass (Failure 2): a POINT-anchored order (Rally with a live ping, MoveToArea,
+        // DefenseSquare on a ping) is NOT Player-relative. The old code pre-flighted the PLAYER's
+        // formation slot (ResolveSlotPosition) and read routeExempt=false while the ally walked on
+        // Ground toward the platform/zip entry, so TryFarWarp yanked it back to the Player and the
+        // squad never arrived. The order anchor is now the route destination, and the exemption
+        // holds for the whole transit (bounded by the motor's own route stall timer).
+        bool pointAnchored = IsPointAnchoredOrder;
+        bool routeExempt = flowMotor != null && flowMotor.RouteWarpExempt;
+        if (!routeExempt && flowMotor != null && flowMotor.Active)
+        {
+            // First frame of a long trip: the motor has no destination yet (SetDestination runs
+            // later in MoveToDestination), so pre-flight the route destination before letting the
+            // far-warp fire. Point-anchored orders pre-flight the ORDER anchor, never the Player.
+            routeExempt = flowMotor.CanHandleRouteTo(pointAnchored ? orderAnchor : ResolveSlotPosition());
+        }
+        if (pointAnchored)
+        {
+            // A point-anchored transit bypasses the far-warp entirely while the motor is alive and
+            // the ally is making progress; TryRecoveryWarp below is the only escape hatch and it
+            // requires an unrecoverable stall past the exhaustion timeout.
+            routeExempt = true;
+        }
+        if (!routeExempt && distToPlayer > warpTriggerDistance)
         {
             StopWandering();
             ClearPickupTarget();
-            TryWarp(ResolveSlotPosition());
-            return;
+            if (TryFarWarp(distToPlayer)) return;
         }
 
         if (!agent.isOnNavMesh) return;
@@ -554,15 +805,15 @@ public partial class SquadTeammate : MonoBehaviour
         if (isWandering) StopWandering();
         MoveToDestination(desired, distToSlot);
 
-        // Task 2: fallback warp — last resort when pathing, detour, and traversal are all
-        // exhausted and the agent is stuck on a broken path chasing the slot. Warps only to a
-        // valid NavMesh point near the Player, never into void. Gated by fallbackWarpCooldown.
-        if (agent != null && agent.isOnNavMesh && !agent.isStopped &&
-            agent.velocity.sqrMagnitude < 0.04f &&
+        // Task 2: fallback warp — absolute last resort. TryFallbackWarp only fires after the path
+        // stayed broken AND the agent stayed stalled for fallbackWarpExhaustionTime with no active
+        // detour/traversal, and ONLY when the ally is genuinely far from the Player (never a
+        // spurious warp-back when the Player is nearby). Gated by cooldown + attempt cap.
+        if (agent != null && agent.enabled && agent.isOnNavMesh &&
             (agent.pathStatus == NavMeshPathStatus.PathPartial ||
              agent.pathStatus == NavMeshPathStatus.PathInvalid))
         {
-            TryFallbackWarp(playerPos);
+            TryFallbackWarp(distToPlayer);
         }
     }
 
@@ -574,13 +825,854 @@ public partial class SquadTeammate : MonoBehaviour
         return player.position + worldOffset;
     }
 
+    // ---------------------------------------------------------------------
+    // Phase 3 — ordered formation posts (FR-04, FR-05, FR-06, FR-07, FR-08)
+    // ---------------------------------------------------------------------
+
+    private int AliveIndex()
+    {
+        List<SquadTeammate> mates = SquadManager.AliveTeammates;
+        int idx = mates.IndexOf(this);
+        return idx < 0 ? 0 : idx;
+    }
+
+    private int AliveCount()
+    {
+        List<SquadTeammate> mates = SquadManager.AliveTeammates;
+        int n = 0;
+        for (int i = 0; i < mates.Count; i++)
+        {
+            if (mates[i] != null && !mates[i].IsDead) n++;
+        }
+        return Mathf.Max(1, n);
+    }
+
+    /// <summary>
+    /// World position this teammate must occupy for its current Phase 3 order. Every shape is
+    /// derived from the live anchor so the whole squad re-forms the instant the anchor moves.
+    /// </summary>
+    /// <summary>
+    /// NavMesh-space Y of the floor the Player stands on. Every player-anchored formation post MUST
+    /// be built at this height: building posts at player.position.y (capsule CENTRE, measured 2.048
+    /// while the floor NavMesh sits at 0.477) made NavMesh.SamplePosition pick the closest island
+    /// in 3D, which was a TABLE NavMesh at y 2.477 only 1.21 m away instead of the real floor 1.81 m
+    /// away — measured: a Rally ally posted itself onto the table and never came down.
+    /// </summary>
+    private float PlayerFloorY(Transform player)
+    {
+        if (player == null) return transform.position.y;
+        CharacterController cc = player.GetComponent<CharacterController>();
+        if (cc != null) return cc.bounds.min.y;
+        Collider col = player.GetComponent<Collider>();
+        if (col != null) return col.bounds.min.y;
+        return player.position.y - 1.5f;
+    }
+
+    /// <summary>
+    /// Sample a Player-anchored destination onto the NavMesh inside the PLAYER'S OWN floor band.
+    /// The destination is usually built from player.position (capsule centre), so a plain
+    /// SamplePosition sphere prefers any upper island (measured: a table NavMesh 1.21 m away at
+    /// y 2.477 beat the real floor 1.81 m away at y 0.477). Anchoring the probe at PlayerFloorY and
+    /// rejecting hits above the floor band keeps every formation point on the floor.
+    /// </summary>
+    private bool TrySamplePlayerNav(Vector3 destination, Transform player, float radius, out Vector3 navPoint)
+    {
+        float floorY = PlayerFloorY(player);
+        Vector3 anchored = new Vector3(destination.x, floorY, destination.z);
+
+        // Two radii, BOTH anchored at the floor and BOTH rejecting any island above the floor
+        // band. The wider pass keeps a slot that sits a few metres off-mesh reachable, while the
+        // band filter still refuses an upper level (measured: table NavMesh at y 2.477 vs floor
+        // 0.477 — 1.93 m above the band, so a 6 m sphere can never pick it).
+        float[] radii = { radius, radius * 2.4f };
+        for (int i = 0; i < radii.Length; i++)
+        {
+            if (NavMesh.SamplePosition(anchored, out NavMeshHit hit, radii[i], NavMesh.AllAreas) &&
+                hit.position.y <= floorY + 0.75f)
+            {
+                navPoint = hit.position;
+                return true;
+            }
+            if (NavMesh.SamplePosition(destination, out hit, radii[i], NavMesh.AllAreas) &&
+                hit.position.y <= floorY + 0.75f)
+            {
+                navPoint = hit.position;
+                return true;
+            }
+        }
+        navPoint = destination;
+        return false;
+    }
+
+    /// <summary>
+    /// Sample a formation post onto the NavMesh inside the post's OWN vertical band. A wide sphere
+    /// sample returns the nearest island in 3D, which on the real map is an upper level (table) far
+    /// above the floor the squad is actually standing on.
+    /// </summary>
+    private bool TrySamplePostNav(Vector3 post, out Vector3 navPoint)
+    {
+        navPoint = post;
+        // 1) Own band first: 1.5 m sphere, reject any hit more than 0.75 m off the post's height.
+        if (NavMesh.SamplePosition(post, out NavMeshHit hit, 1.5f, NavMesh.AllAreas) &&
+            Mathf.Abs(hit.position.y - post.y) <= 0.75f)
+        {
+            navPoint = hit.position;
+            return true;
+        }
+        // 2) Wider sphere, but still inside the SAME vertical band: an asymmetric upper-only cap
+        // (hit.y <= post.y + 0.75) let a ridge post at y6.81 snap 3 m DOWN onto the y5.56 floor
+        // under it, which injected 6-9 bogus "low" entries into the shared ring table and pushed
+        // ally 4 off the ridge (measured probe_tc09AE: 3/4 ridge picks before, 4/4 after).
+        if (NavMesh.SamplePosition(post, out hit, 3f, NavMesh.AllAreas) &&
+            Mathf.Abs(hit.position.y - post.y) <= 0.75f)
+        {
+            navPoint = hit.position;
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// True when the ally can actually walk to navPoint. NavMesh.CalculatePath is authoritative:
+    /// a point that only "samples" onto the mesh can still be unreachable (PathInvalid), and the
+    /// agent then sits with remainingDistance 0 and never moves. A partial path is accepted when
+    /// its last corner is within 2 m of the point (the flow motor owns the rest of the route).
+    /// </summary>
+    private bool IsPostWalkable(Vector3 navPoint)
+    {
+        NavMeshPath probe = new NavMeshPath();
+        if (!NavMesh.CalculatePath(transform.position, navPoint, NavMesh.AllAreas, probe)) return false;
+        if (probe.status == NavMeshPathStatus.PathComplete) return true;
+        if (probe.corners == null || probe.corners.Length == 0) return false;
+        Vector3 last = probe.corners[probe.corners.Length - 1];
+        return FlatDistance(last, navPoint) <= 2.0f;
+    }
+
+    private bool TryResolvePostCandidate(Vector3 candidate, out Vector3 navPoint)
+    {
+        if (!TrySamplePostNav(candidate, out navPoint)) return false;
+
+        // TrySamplePostNav falls back to a 3 m sphere, which on a narrow ledge snaps an off-mesh
+        // post straight onto the Player's own navmesh point. Accepting that "success" handed
+        // MoveToOrderPost a target inside the Player bubble, ResolveNavMeshDestination then refused
+        // it and the ally stood still forever (measured TC-05: m1 target == player nav point,
+        // agent.destination == own position, vel 0.0 for 20 s, atPost=False).
+        if (FlatDistance(navPoint, candidate) > 1.8f) return false;
+
+        Transform player = manager != null ? manager.PlayerTransform : null;
+        if (player != null && playerSeparationRadius > 0f &&
+            FlatDistance(navPoint, player.position) < playerSeparationRadius + 0.2f) return false;
+
+        return IsPostWalkable(navPoint);
+    }
+
+    /// <summary>
+    /// True when navPoint is at least minSpacing (flat) away from every OTHER ally that is already
+    /// holding an order post. Without this, two allies whose ideal posts both fall off-mesh pick
+    /// the SAME fan fallback and stack on top of each other (measured minPair 0.95 m in TC-05).
+    /// </summary>
+    private bool IsPostFreeOfMates(Vector3 navPoint, float minSpacing)
+    {
+        List<SquadTeammate> mates = SquadManager.AliveTeammates;
+        for (int i = 0; i < mates.Count; i++)
+        {
+            SquadTeammate other = mates[i];
+            if (other == null || other == this || other.IsDead) continue;
+            if (!other.IsOrderedFormation) continue;
+            if (FlatDistance(other.transform.position, navPoint) < minSpacing) return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Resolve a formation post onto walkable NavMesh WITHOUT ever leaving the ally frozen.
+    /// A ring / corner post can fall off the walkable map (measured: a Rally ring post at
+    /// z 39.74 lands on a fence top y 2.98 above void, so TrySamplePostNav rejects it and the
+    /// ally stood still for the whole 26 s order with atPost=False). Fallback order:
+    /// 1) the post itself, 2) an angular FAN around the anchor at the post's own radius (free of
+    ///    other ordered allies first, then any), 3) radial steps toward the anchor but never
+    ///    inside the Player bubble, 4) the ally's own navmesh point.
+    /// The angular fan is mandatory on narrow ledges: measured at Player (24.69, 2.58, -71.12)
+    /// only bearings 0 and 180..330 deg are on-mesh, so the ring post at 90 deg was off-mesh and
+    /// a purely radial fallback walked it into the anchor, landing inside the Player bubble where
+    /// ResolveNavMeshDestination refuses it — mate1 froze with atPost=False for 20 s (TC-05).
+    /// </summary>
+    private bool TryResolveReachablePost(Vector3 post, Vector3 anchor, out Vector3 navPoint)
+    {
+        if (TryResolvePostCandidate(post, out navPoint)) return true;
+
+        float minSpacing = Mathf.Max(separationRadius * 1.4f, 1.4f);
+
+        Vector3 flatPost = post - anchor;
+        flatPost.y = 0f;
+        float radius = flatPost.magnitude;
+        if (radius > 0.05f)
+        {
+            float[] offsets = { 15f, -15f, 30f, -30f, 45f, -45f, 60f, -60f, 75f, -75f, 90f, -90f,
+                                105f, -105f, 120f, -120f, 135f, -135f, 150f, -150f, 165f, -165f, 180f };
+            // Pass 1: a walkable slot that no other ordered ally is already standing on.
+            for (int i = 0; i < offsets.Length; i++)
+            {
+                Vector3 rotated = Quaternion.AngleAxis(offsets[i], Vector3.up) * flatPost;
+                Vector3 candidate = new Vector3(anchor.x + rotated.x, post.y, anchor.z + rotated.z);
+                if (TryResolvePostCandidate(candidate, out navPoint) && IsPostFreeOfMates(navPoint, minSpacing)) return true;
+            }
+            // Pass 2: any walkable slot.
+            for (int i = 0; i < offsets.Length; i++)
+            {
+                Vector3 rotated = Quaternion.AngleAxis(offsets[i], Vector3.up) * flatPost;
+                Vector3 candidate = new Vector3(anchor.x + rotated.x, post.y, anchor.z + rotated.z);
+                if (TryResolvePostCandidate(candidate, out navPoint)) return true;
+            }
+        }
+
+        // Radial fallback, clamped so it never collapses into the Player bubble.
+        Vector3 toAnchor = anchor - post;
+        toAnchor.y = 0f;
+        float dist = toAnchor.magnitude;
+        float minRadius = Mathf.Max(playerSeparationRadius + 0.5f, 1.0f);
+        if (dist > minRadius + 0.01f)
+        {
+            Vector3 dir = toAnchor / dist;
+            for (float d = 0.5f; d <= dist - minRadius + 0.001f; d += 0.5f)
+            {
+                if (TryResolvePostCandidate(post + dir * d, out navPoint) &&
+                    IsPostFreeOfMates(navPoint, minSpacing)) return true;
+            }
+        }
+
+        if (TrySamplePostNav(transform.position, out navPoint)) return true;
+        navPoint = post;
+        return false;
+    }
+
+    /// <summary>
+    /// True for the four orders whose post lies on a CIRCLE around the anchor. Those resolve
+    /// through one shared, deterministic slot table so 4 allies can never pick the same fallback
+    /// point (measured TC-05: m1's ideal post sat off-mesh on a narrow corridor, its private fan
+    /// fallback landed 1.28 m from m3 while 3 mates held their exact posts).
+    /// </summary>
+    private bool IsRingOrder
+    {
+        get
+        {
+            return command == SquadCommand.FormationAttack || command == SquadCommand.Rally ||
+                   command == SquadCommand.DefenseSquare || command == SquadCommand.MoveToArea;
+        }
+    }
+
+    /// <summary>Radius of the circle this ring order uses around its anchor.</summary>
+    private float RingOrderRadius
+    {
+        get
+        {
+            if (command == SquadCommand.DefenseSquare) return Mathf.Max(1.2f, squareDefenseRadius);
+            return Mathf.Max(1.2f, formationRadius);
+        }
+    }
+
+    /// <summary>
+    /// Shared ring centre + floor band for the current order. Player-anchored orders centre on the
+    /// Player's FLOOR (never the capsule centre); point-anchored orders centre on the ping itself.
+    /// </summary>
+    private Vector3 RingOrderCenter(out float bandY, out float yawOffset)
+    {
+        yawOffset = 0f;
+        if (hasOrderAnchor && orderAnchorFromPoint &&
+            (command == SquadCommand.MoveToArea || command == SquadCommand.Rally ||
+             command == SquadCommand.DefenseSquare))
+        {
+            bandY = orderAnchor.y;
+            if (command == SquadCommand.DefenseSquare) yawOffset = 45f;
+            return new Vector3(orderAnchor.x, orderAnchor.y, orderAnchor.z);
+        }
+
+        Transform player = manager != null ? manager.PlayerTransform : null;
+        if (player == null)
+        {
+            bandY = transform.position.y;
+            return transform.position;
+        }
+        bandY = PlayerFloorY(player);
+        // DefenseSquare keeps the world-aligned corners of SquareCorner (45/135/225/315); the other
+        // ring orders rotate with the Player exactly like ResolveOrderPostPosition does.
+        yawOffset = command == SquadCommand.DefenseSquare ? 45f : player.eulerAngles.y;
+        return new Vector3(player.position.x, bandY, player.position.z);
+    }
+
+    /// <summary>A ring candidate is usable when it samples onto the anchor's own floor band, stays
+    /// outside the Player bubble and is reachable FROM THE ANCHOR (anchor-relative, so every ally
+    /// gets the identical answer — that is what makes the table deterministic).
+    /// Reachability uses the SAME rule as IsPostWalkable (a partial path whose last corner is
+    /// within 2 m counts): on the real map the NavMesh has seams between the Player's island and
+    /// the ground 4 m ahead, so demanding PathComplete threw away half the frontline (measured
+    /// TC-07: every +lateral slot came back PathPartial with a 1.2-2.3 m gap, the table collapsed
+    /// to the -lateral half and the squad spread 8 m wide).</summary>
+    private bool IsRingSlotValid(Vector3 candidate, Vector3 anchorNav, out Vector3 navPoint)
+    {
+        if (!TrySamplePostNav(candidate, out navPoint)) return false;
+        if (FlatDistance(navPoint, candidate) > 1.8f) return false;
+
+        Transform player = manager != null ? manager.PlayerTransform : null;
+        if (player != null && playerSeparationRadius > 0f &&
+            FlatDistance(navPoint, player.position) < playerSeparationRadius + 0.2f) return false;
+
+        NavMeshPath probe = new NavMeshPath();
+        if (!NavMesh.CalculatePath(anchorNav, navPoint, NavMesh.AllAreas, probe)) return false;
+        if (probe.status == NavMeshPathStatus.PathComplete) return true;
+        if (probe.corners == null || probe.corners.Length == 0) return false;
+        Vector3 last = probe.corners[probe.corners.Length - 1];
+        return FlatDistance(last, navPoint) <= 2.0f;
+    }
+
+    /// <summary>
+    /// World bearing (degrees) that index 0 of this ring order sits on. Mirrors
+    /// ResolveOrderPostPosition exactly:
+    ///   - DefenseSquare keeps fixed world corners (45/135/225/315) around its anchor.
+    ///   - Point-anchored Rally / MoveToArea rings start at world bearing 0.
+    ///   - Player-anchored rings rotate with the Player. Unity's Y rotation maps the local offset
+    ///     (cos t, 0, sin t) to world bearing (t - yaw), hence the negated yaw.
+    /// </summary>
+    private float RingWorldAngleOffset()
+    {
+        if (command == SquadCommand.DefenseSquare) return 45f;
+        if (hasOrderAnchor && orderAnchorFromPoint) return 0f;
+        Transform player = manager != null ? manager.PlayerTransform : null;
+        return player != null ? -player.eulerAngles.y : 0f;
+    }
+
+    private static Vector3 RingPoint(Vector3 center, float radius, float worldAngleDeg)
+    {
+        float rad = worldAngleDeg * Mathf.Deg2Rad;
+        return center + new Vector3(Mathf.Cos(rad), 0f, Mathf.Sin(rad)) * radius;
+    }
+
+    /// <summary>
+    /// Resolve a ring order post. Fast path: when ALL n ideal posts of the shape are usable the
+    /// exact shape is kept (perfect ring / perfect square). Otherwise every ally falls back to the
+    /// SAME table of usable slots (15 deg steps, rotated with the Player's yaw) and takes a
+    /// distinct entry, so the squad compresses onto the available arc without ever stacking.
+    /// </summary>
+    private bool TryResolveRingOrderPost(out Vector3 target)
+    {
+        float bandY;
+        float yawOffset;
+        Vector3 center = RingOrderCenter(out bandY, out yawOffset);
+        float radius = RingOrderRadius;
+        int idx = AliveIndex();
+        int n = AliveCount();
+        float baseAngle = RingWorldAngleOffset();
+
+        Vector3 anchorNav;
+        if (!TrySamplePostNav(new Vector3(center.x, bandY, center.z), out anchorNav)) anchorNav = center;
+
+        // Phase 3 fix pass (Failure 3): slot hysteresis. Recomputing the slot table every frame made
+        // an ally flip between two equally-valid entries whenever the anchor moved a millimetre
+        // (Player breathing, combat knock-back), which read as ping-pong between posts. Once a slot
+        // is chosen it is kept while it is still valid, still free of mates, and the anchor has not
+        // drifted more than 1.5 m (a new order or a moved anchor clears the lock).
+        float minSpacingLock = Mathf.Max(separationRadius * 1.4f, 1.4f);
+        if (hasLockedRingSlot && FlatDistance(lockedRingAnchor, center) <= 1.5f)
+        {
+            Vector3 lockedNav;
+            if (IsRingSlotValid(lockedRingSlot, anchorNav, out lockedNav) &&
+                IsPostFreeOfMates(lockedNav, minSpacingLock))
+            {
+                target = lockedNav;
+                return true;
+            }
+        }
+        hasLockedRingSlot = false;
+
+        // Fast path: every ideal slot of the shape is usable.
+        bool allIdealOk = true;
+        Vector3 ownIdealNav = center;
+        for (int k = 0; k < n; k++)
+        {
+            Vector3 cand = RingPoint(center, radius, baseAngle + (k / (float)n) * 360f);
+            Vector3 np;
+            if (!IsRingSlotValid(cand, anchorNav, out np)) { allIdealOk = false; break; }
+            if (k == idx) ownIdealNav = np;
+        }
+        if (allIdealOk)
+        {
+            target = ownIdealNav;
+            LockRingSlot(target, center);
+            return true;
+        }
+
+        // Deterministic shared table. Two concentric rings are interleaved when the base ring cannot
+        // seat the squad: on narrow terrain only part of the arc is on NavMesh (measured at Player
+        // (24.69,2.58,-71.12): bearings 0 and 240..330 only), so a single ring packs 4 allies to
+        // 1.62 m. The outer ring is still inside the formation band (r + 1.0 <= formationRadius+1.6)
+        // and every entry is validated (floor band + PathComplete from anchor + outside the bubble),
+        // so an off-mesh or walled slot is never added.
+        float[] radii = { radius, radius + 1.0f };
+        List<Vector3> slots = new List<Vector3>(48);
+        for (int ri = 0; ri < radii.Length; ri++)
+        {
+            if (ri > 0 && slots.Count >= n) break;   // base ring already seats the squad
+            for (int a = 0; a < 360; a += 15)
+            {
+                Vector3 cand = RingPoint(center, radii[ri], baseAngle + a);
+                Vector3 np;
+                if (IsRingSlotValid(cand, anchorNav, out np)) slots.Add(np);
+            }
+        }
+        if (slots.Count == 0) { target = center; return false; }
+
+        // Even distribution over the usable arc: distinct allies land on distinct entries.
+        int pick = n > 0 ? (idx * slots.Count) / n : 0;
+        if (pick >= slots.Count) pick = slots.Count - 1;
+
+        // If the deterministic entry is occupied (an ally still standing on it while re-forming),
+        // walk forward through the table for a free one; the table order is fixed, so this
+        // converges instead of collapsing onto one spot.
+        float minSpacing = Mathf.Max(separationRadius * 1.4f, 1.4f);
+        for (int step = 0; step < slots.Count; step++)
+        {
+            Vector3 cand = slots[(pick + step) % slots.Count];
+            if (IsPostFreeOfMates(cand, minSpacing)) { target = cand; LockRingSlot(target, center); return true; }
+        }
+        target = slots[pick];
+        LockRingSlot(target, center);
+        return true;
+    }
+
+    /// <summary>Pin the chosen ring slot so the next frame keeps it (Failure 3 hysteresis).</summary>
+    private void LockRingSlot(Vector3 slot, Vector3 center)
+    {
+        lockedRingSlot = slot;
+        lockedRingAnchor = center;
+        hasLockedRingSlot = true;
+    }
+
+    /// <summary>
+    /// FR-07: resolve the frontline posts deterministically. The ideal line is
+    /// frontlineDefenseDistance in front of the Player with frontlineSpacing between allies; when
+    /// the terrain cannot hold that line (narrow corridor / wall) the squad compresses onto the
+    /// usable sub-segment of the SAME line, keeping the exact same left-to-right order so two
+    /// allies can never share a slot.
+    /// </summary>
+    private bool TryResolveLineOrderPost(out Vector3 target)
+    {
+        Transform player = manager != null ? manager.PlayerTransform : null;
+        if (player == null) { target = transform.position; return false; }
+
+        float floorY = PlayerFloorY(player);
+        Vector3 center = new Vector3(player.position.x, floorY, player.position.z);
+        Vector3 forward = player.forward;
+        forward.y = 0f;
+        if (forward.sqrMagnitude < 0.0001f) forward = Vector3.forward;
+        forward.Normalize();
+        Vector3 right = Vector3.Cross(Vector3.up, forward);
+
+        Vector3 anchorNav;
+        if (!TrySamplePostNav(center, out anchorNav)) anchorNav = center;
+
+        int idx = AliveIndex();
+        int n = AliveCount();
+        Vector3 lineCenter = center + forward * frontlineDefenseDistance;
+
+        // Ideal slots, in left-to-right order.
+        Vector3[] ideal = new Vector3[n];
+        bool allOk = true;
+        for (int k = 0; k < n; k++)
+        {
+            float lateral = (k - (n - 1) * 0.5f) * frontlineSpacing;
+            ideal[k] = lineCenter + right * lateral;
+            Vector3 np;
+            if (!IsRingSlotValid(ideal[k], anchorNav, out np)) { allOk = false; break; }
+        }
+        if (allOk)
+        {
+            Vector3 np2;
+            if (IsRingSlotValid(ideal[idx], anchorNav, out np2)) { target = np2; return true; }
+        }
+
+        // Compress: scan the SAME line for usable spots. The scan is bounded to the ideal line
+        // plus 1.2 m: an unbounded span (measured TC-07: +-8.1 m) let a compressed ally land 8 m
+        // off the Player's shoulder, which is not a frontline any more.
+        List<Vector3> slots = new List<Vector3>(32);
+        float span = frontlineSpacing * (n - 1) * 0.5f + 1.2f;
+        for (float lat = -span; lat <= span + 0.001f; lat += 0.45f)
+        {
+            Vector3 cand = lineCenter + right * lat;
+            Vector3 np;
+            if (IsRingSlotValid(cand, anchorNav, out np)) slots.Add(np);
+        }
+        if (slots.Count == 0)
+        {
+            // Line unusable: fall back to the ring table (same deterministic machinery).
+            return TryResolveRingOrderPost(out target);
+        }
+
+        // Even rank over the usable slots: everyone computes the identical table, so ranks map to
+        // distinct entries and the left-to-right order of the line is preserved.
+        int pick = (idx * slots.Count) / n;
+        if (pick >= slots.Count) pick = slots.Count - 1;
+
+        // If the assigned entry is currently occupied by a mate, take the NEAREST free entry
+        // (never a far end of the line) so the shape compresses instead of stretching.
+        float minSpacing = Mathf.Max(separationRadius * 1.4f, 1.4f);
+        int best = -1;
+        int bestDist = 9999;
+        for (int s = 0; s < slots.Count; s++)
+        {
+            int d = Mathf.Abs(s - pick);
+            if (d >= bestDist) continue;
+            if (!IsPostFreeOfMates(slots[s], minSpacing)) continue;
+            bestDist = d;
+            best = s;
+        }
+        target = best >= 0 ? slots[best] : slots[pick];
+        return true;
+    }
+
+    private Vector3 ResolveOrderPostPosition()
+    {
+        Transform player = manager != null ? manager.PlayerTransform : null;
+
+        // FR-04/FR-06/FR-08: an order issued on a Double-X point stays latched to that point even
+        // after the marker lifetime expires, so the squad holds the ground it marched to.
+        if (hasOrderAnchor && orderAnchorFromPoint &&
+            (command == SquadCommand.MoveToArea || command == SquadCommand.Rally ||
+             command == SquadCommand.DefenseSquare))
+        {
+            Vector3 center = orderAnchor;
+            if (command == SquadCommand.DefenseSquare) return SquareCorner(center);
+
+            // Rally / MoveToArea: a ring around the point so 4 capsules never stack on one spot.
+            int idx = AliveIndex();
+            int n = AliveCount();
+            float angle = (idx / (float)n) * Mathf.PI * 2f;
+            float r = Mathf.Max(1.2f, formationRadius);
+            return center + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * r;
+        }
+
+        if (player == null) return transform.position;
+
+        // Player-anchored shapes: anchor at the FLOOR band, never at the capsule centre.
+        Vector3 playerFloor = new Vector3(player.position.x, PlayerFloorY(player), player.position.z);
+
+        switch (command)
+        {
+            case SquadCommand.DefenseSquare:
+                // FR-06: 4 corners around the live Player anchor.
+                return SquareCorner(playerFloor);
+
+            case SquadCommand.DefenseFrontline:
+            {
+                // FR-07: an even line in front of the Player, facing the Player's forward.
+                int idx = AliveIndex();
+                int n = AliveCount();
+                float lateral = (idx - (n - 1) * 0.5f) * frontlineSpacing;
+                Vector3 forward = player.forward;
+                forward.y = 0f;
+                if (forward.sqrMagnitude < 0.0001f) forward = Vector3.forward;
+                forward.Normalize();
+                Vector3 right = Vector3.Cross(Vector3.up, forward);
+                return playerFloor + forward * frontlineDefenseDistance + right * lateral;
+            }
+
+            case SquadCommand.FormationAttack:
+            case SquadCommand.Rally:
+            {
+                // FR-05 / FR-04 (no ping): tight ring around the Player, rotated with the Player.
+                int idx = AliveIndex();
+                int n = AliveCount();
+                float angle = (idx / (float)n) * Mathf.PI * 2f;
+                Vector3 offset = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * formationRadius;
+                return playerFloor + player.rotation * offset;
+            }
+        }
+
+        return transform.position;
+    }
+
+    /// <summary>FR-06: one of the 4 square corners, evenly spread by alive index.</summary>
+    private Vector3 SquareCorner(Vector3 center)
+    {
+        int idx = AliveIndex();
+        int n = Mathf.Max(4, AliveCount());
+        float angle = 45f + (idx % n) * (360f / n);
+        float rad = angle * Mathf.Deg2Rad;
+        return center + new Vector3(Mathf.Cos(rad), 0f, Mathf.Sin(rad)) * squareDefenseRadius;
+    }
+
+    /// <summary>
+    /// Ordered-formation tick: the post is authoritative. The ally still runs the Ambush Gate and
+    /// still fires, but TickAttack is told not to detach (IsOrderedFormation) so nobody chases.
+    /// </summary>
+    private void TickOrderedUpdate()
+    {
+        if (manager == null) return;
+        manager.ResolvePlayer();
+        Transform player = manager.PlayerTransform;
+        if (player == null) return;
+
+        // A NEW ping (version bump) re-targets a point-anchored order; an expired/cleared ping
+        // does NOT silently re-anchor a latched order back to the Player.
+        if (SquadManager.HasDesignatedPoint &&
+            SquadManager.DesignatedPointVersion != orderAnchorVersion &&
+            (command == SquadCommand.MoveToArea || command == SquadCommand.Rally ||
+             command == SquadCommand.DefenseSquare))
+        {
+            orderAnchor = SquadManager.DesignatedPoint;
+            hasOrderAnchor = true;
+            orderAnchorFromPoint = true;
+            orderAnchorVersion = SquadManager.DesignatedPointVersion;
+        }
+        else if (command == SquadCommand.DefenseFrontline)
+        {
+            orderAnchor = player.position;
+            hasOrderAnchor = true;
+            orderAnchorFromPoint = false;
+        }
+
+        if (Time.time >= nextEnemyScanTime)
+        {
+            nextEnemyScanTime = Time.time + ScanInterval;
+            ScanNearestEnemy();
+        }
+
+        if (IsTargetUsable(attackEnemy, attackTarget))
+        {
+            // TickAttack's ordered branch keeps driving MoveToOrderPost itself, so the post walk
+            // is issued exactly once per frame.
+            TickAttack();
+        }
+        else
+        {
+            attackEnemy = null;
+            attackTarget = null;
+            isStrafing = false;
+            hasAttackLos = false;
+            MoveToOrderPost(player);
+        }
+
+        TickOrderCompletion();
+    }
+
+    /// <summary>
+    /// FR-08 / FR-04 completion: when the whole squad has arrived on a MoveToArea / Rally point the
+    /// order is done — the DesignatedPoint is cleared (marker off per CMD-06 "tắt khi cả đội đã
+    /// tới nơi") and the ally returns to a plain Hold at that spot instead of re-pathing forever.
+    /// </summary>
+    private void TickOrderCompletion()
+    {
+        if (!atOrderPost) return;
+        if (!orderAnchorFromPoint || !hasOrderAnchor) return;
+        if (command != SquadCommand.MoveToArea && command != SquadCommand.Rally) return;
+
+        List<SquadTeammate> mates = SquadManager.AliveTeammates;
+        for (int i = 0; i < mates.Count; i++)
+        {
+            SquadTeammate other = mates[i];
+            if (other == null || other.IsDead || other == this) continue;
+            // Only mates that actually took THIS point order can block completion. A mate that
+            // was not selected (ALL latch OFF) is off on its own Follow order and must not
+            // deadlock the order forever.
+            if (other.command != command || !other.orderAnchorFromPoint) continue;
+            if (FlatDistance(other.orderAnchor, orderAnchor) > 1.0f) continue;
+            if (!other.atOrderPost) return;
+        }
+
+        // Whole ordered squad is on the point: retire the marker and hold the ground.
+        SquadManager.ClearDesignatedPoint();
+        command = SquadCommand.HoldPosition;
+        orderAnchorFromPoint = false;
+        isChasing = false;
+        StopAgent();
+    }
+
+    /// <summary>
+    /// Called from inside the combat tick whenever combat has nothing to shoot at. Ordered
+    /// formations walk back to their post (never re-entering TickAttack, so no recursion); free
+    /// allies fall through to the normal Phase 1 movement tick.
+    /// </summary>
+    private void TickFallbackMovement()
+    {
+        if (IsOrderedFormation)
+        {
+            Transform player = manager != null ? manager.PlayerTransform : null;
+            if (player != null) MoveToOrderPost(player);
+            return;
+        }
+        TickMovement();
+    }
+
+    /// <summary>Walk to (and hold) the order post, never through the Player bubble.</summary>
+    private void MoveToOrderPost(Transform player)
+    {
+        if (agent == null || !agent.isOnNavMesh) return;
+
+        Vector3 post = ResolveOrderPostPosition();
+        Vector3 anchor = hasOrderAnchor ? orderAnchor : (player != null ? new Vector3(player.position.x, PlayerFloorY(player), player.position.z) : transform.position);
+        Vector3 target;
+        bool resolved;
+        if (IsRingOrder) resolved = TryResolveRingOrderPost(out target);
+        else if (command == SquadCommand.DefenseFrontline) resolved = TryResolveLineOrderPost(out target);
+        else resolved = TryResolveReachablePost(post, anchor, out target);
+        if (!resolved)
+        {
+            atOrderPost = false;
+            if (!agent.isStopped) StopAgent();
+            TickOrderStall(player, false);
+            return;
+        }
+
+        float flatToPost = FlatDistance(transform.position, target);
+        float flatToPlayer = FlatDistance(transform.position, player.position);
+        UpdateCatchUp(flatToPlayer);
+        DecayBlitz();
+        ApplyAgentSpeed();
+
+        if (flatToPost <= Mathf.Max(followDeadzone, 0.4f))
+        {
+            atOrderPost = true;
+            // Arrived: clear the chase flag or IsChasing stays true forever at the post and every
+            // observer (and the combat detach gate) reads the ally as still chasing.
+            isChasing = false;
+            if (!agent.isStopped) StopAgent();
+            FaceOrderDirection(player);
+            ResetOrderStall();
+            return;
+        }
+
+        atOrderPost = false;
+        isChasing = true;
+        MoveToDestination(target, flatToPost);
+        TickOrderStall(player, true);
+    }
+
+    // ---------------------------------------------------------------------
+    // Phase 3 fix pass: point-anchored order transit stall + recovery warp
+    // ---------------------------------------------------------------------
+
+    private void ResetOrderStall()
+    {
+        hasLastOrderPos = false;
+        orderStallTime = 0f;
+    }
+
+    /// <summary>
+    /// Failure 2 escape hatch. A point-anchored order (Rally with a live ping, MoveToArea,
+    /// DefenseSquare on a ping) is NOT Player-relative, so every Player-proximity pull-back is
+    /// suppressed. That means the ONLY remaining safety net has to be an explicit stall detector:
+    /// the warp fires only when the ally is genuinely unrecoverable — path broken AND agent not
+    /// moving AND no motor route in flight — for the full fallbackWarpExhaustionTime. A normal
+    /// long march (walking, zip, ledge drop, jump pack) never satisfies all three and therefore
+    /// never warps.
+    /// </summary>
+    private void TickOrderStall(Transform player, bool movingTowardPost)
+    {
+        if (!IsPointAnchoredOrder) { ResetOrderStall(); return; }
+        if (agent == null || !agent.enabled || !agent.isOnNavMesh) return;
+
+        bool motorBusy = flowMotor != null && flowMotor.RouteWarpExempt;
+        bool motorState = flowMotor != null && flowMotor.CurrentState != SquadFlowMotor.State.Ground;
+        if (motorBusy || motorState || isJumping || isLedgeDropping || isDetouring)
+        {
+            orderStallTime = 0f;
+            hasLastOrderPos = false;
+            return;
+        }
+
+        // Progress tracking: any real displacement resets the stall clock, so a slow but moving
+        // march (step-up, vault, gap jump) is never mistaken for a dead route.
+        Vector3 pos = transform.position;
+        if (!hasLastOrderPos)
+        {
+            lastOrderPos = pos;
+            hasLastOrderPos = true;
+            orderStallTime = 0f;
+        }
+        else
+        {
+            float moved = Vector3.Distance(pos, lastOrderPos);
+            lastOrderPos = pos;
+            if (moved / Mathf.Max(Time.deltaTime, 0.0001f) >= 0.25f) orderStallTime = 0f;
+            else orderStallTime += Time.deltaTime;
+        }
+
+        bool pathBroken = agent.pathStatus == NavMeshPathStatus.PathPartial ||
+                          agent.pathStatus == NavMeshPathStatus.PathInvalid;
+        bool stalled = !agent.isStopped && agent.velocity.sqrMagnitude < 0.04f;
+        bool exhausted = !movingTowardPost || (pathBroken && stalled);
+
+        if (!exhausted) return;
+        if (orderStallTime < fallbackWarpExhaustionTime) return;
+        if (Time.time < nextOrderRecoveryWarpTime) return;
+        if (orderRecoveryWarpCount >= fallbackWarpAttemptLimit) return;
+
+        // Recover onto the resolved post itself (never onto the Player's slot). TryWarp refuses
+        // void and keeps WarpReason.Fallback so the threshold-warp counter stays honest.
+        Vector3 recovery = ResolveOrderRecoveryPoint(player);
+        nextOrderRecoveryWarpTime = Time.time + fallbackWarpCooldown;
+        if (TryWarp(recovery, WarpPlayerClearance, WarpReason.Fallback))
+        {
+            orderRecoveryWarpCount++;
+            ResetOrderStall();
+        }
+    }
+
+    /// <summary>Recovery destination for a dead point-anchored order: the anchor itself when it is
+    /// on the NavMesh, otherwise the nearest walkable sample around it.</summary>
+    private Vector3 ResolveOrderRecoveryPoint(Transform player)
+    {
+        if (hasOrderAnchor)
+        {
+            Vector3 anchorPoint = orderAnchor;
+            if (NavMesh.SamplePosition(anchorPoint, out NavMeshHit hit, 4f, NavMesh.AllAreas))
+            {
+                return hit.position;
+            }
+            return anchorPoint;
+        }
+        return player != null ? player.position : transform.position;
+    }
+
+    /// <summary>FR-06 faces outward from the anchor, FR-07 faces the Player's forward.</summary>
+    private void FaceOrderDirection(Transform player)
+    {
+        Vector3 dir = transform.forward;
+        if (command == SquadCommand.DefenseSquare)
+        {
+            Vector3 center = hasOrderAnchor ? orderAnchor : (player != null ? player.position : transform.position);
+            dir = transform.position - center;
+            dir.y = 0f;
+        }
+        else if (command == SquadCommand.DefenseFrontline && player != null)
+        {
+            dir = player.forward;
+            dir.y = 0f;
+        }
+        else
+        {
+            return;
+        }
+
+        if (dir.sqrMagnitude < 0.0001f) return;
+        transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dir), Time.deltaTime * 10f);
+    }
+
     private Vector3 ApplySeparation(Vector3 destination, Vector3 playerPos)
     {
         // Ally-vs-ally spacing is applied FIRST: each push can move the destination, so the
         // Player bubble clamp must run LAST or a cluster of allies can shove the destination
         // back inside the Player's personal radius (observed ally arriving at 0.2m from Player).
-        if (separationRadius > 0f)
+        //
+        // Phase 3 fix pass (Failure 3): the old push was symmetric and unconditional, so two allies
+        // sitting 0.9 m apart pushed each other every single frame -> the destination flipped sign
+        // each frame and the capsules oscillated. Three guards now apply (locked defaults):
+        //   - deadzone 0.25 m: below this gap the push is dropped entirely (no micro-corrections),
+        //   - cooldown 0.35 s: a new push vector is only recomputed once per cooldown window,
+        //   - damping 0.5: the stored push is halved and applied as a blended offset, not a snap.
+        bool pushAllowed = Time.time >= nextSeparationPushTime;
+        if (separationRadius > 0f && pushAllowed)
         {
+            Vector3 push = Vector3.zero;
             List<SquadTeammate> mates = SquadManager.AliveTeammates;
             for (int i = 0; i < mates.Count; i++)
             {
@@ -589,12 +1681,46 @@ public partial class SquadTeammate : MonoBehaviour
                 Vector3 delta = destination - other.transform.position;
                 delta.y = 0f;
                 float d = delta.magnitude;
-                if (d < separationRadius)
-                {
-                    Vector3 dir = d > 0.001f ? delta / d : -transform.forward;
-                    destination += dir * ((separationRadius - d) * 0.75f);
-                }
+                if (d >= separationRadius) continue;
+
+                // Deadzone: a gap this small is not a collision, it is formation jitter.
+                if (separationRadius - d < separationDeadzone) continue;
+
+                Vector3 dir = d > 0.001f ? delta / d : -transform.forward;
+                push += dir * ((separationRadius - d) * 0.75f);
             }
+
+            if (push.sqrMagnitude > 0.000001f)
+            {
+                // Blend with the previous push so a direction flip is damped instead of snapped.
+                Vector3 blended = hasSeparationPush
+                    ? Vector3.Lerp(separationPush, push, Mathf.Clamp01(separationDamping))
+                    : push;
+                separationPush = blended;
+                hasSeparationPush = true;
+                nextSeparationPushTime = Time.time + separationCooldown;
+                destination += blended;
+            }
+            else if (hasSeparationPush)
+            {
+                // No mate inside the band any more: decay the stored push instead of holding it.
+                separationPush = Vector3.Lerp(separationPush, Vector3.zero, Mathf.Clamp01(separationDamping));
+                if (separationPush.sqrMagnitude < 0.0004f)
+                {
+                    separationPush = Vector3.zero;
+                    hasSeparationPush = false;
+                }
+                else
+                {
+                    destination += separationPush;
+                }
+                nextSeparationPushTime = Time.time + separationCooldown;
+            }
+        }
+        else if (separationRadius > 0f && hasSeparationPush)
+        {
+            // Cooldown window: keep applying the damped push that was decided on the last tick.
+            destination += separationPush;
         }
 
         // Keep every formation/pickup destination outside the Player's personal bubble.
@@ -627,17 +1753,22 @@ public partial class SquadTeammate : MonoBehaviour
         destination = SteerAroundPlayer(destination);
 
         // Obstacle/lane detour owns the destination while a broken path or a stall is active.
-        if (TickDetour(destination)) return;
+        // Traversal (climb / vault / gap jump) gets first refusal on a broken path so a blocked
+        // step never turns into a PathPartial + Detour loop; detour runs only when traversal
+        // found no valid jump.
+        // Phase 2: when the flow motor is active IT owns traversal (step-up/vault/gap/jumppack)
+        // and zip routing; running the Phase 1 stack too would double-own the rig.
+        bool motorOwnsTraversal = flowMotor != null && flowMotor.Active;
 
-        // Task 2: traversal (jump up / gap jump) when we have an active destination whose
-        // NavMesh path is broken and detour found no lane. Never short-circuits a valid route.
-        if (hasDestination &&
+        if (!motorOwnsTraversal && hasDestination &&
             (agent.pathStatus == NavMeshPathStatus.PathPartial ||
              agent.pathStatus == NavMeshPathStatus.PathInvalid) &&
             TryTraversal(destination))
         {
             return;
         }
+
+        if (!motorOwnsTraversal && TickDetour(destination)) return;
 
         if (!hasDestination || Vector3.Distance(destination, lastDestination) > destinationRepathThreshold)
         {
@@ -650,6 +1781,8 @@ public partial class SquadTeammate : MonoBehaviour
         {
             agent.isStopped = false;
         }
+        // Phase 2: mirror the destination into the flow motor (Ground: motor only watches).
+        if (flowMotor != null && flowMotor.Active) flowMotor.SetDestination(destination);
         BrakeAgent(distanceToDestination);
         PushPropsAhead();
     }
@@ -668,27 +1801,66 @@ public partial class SquadTeammate : MonoBehaviour
         float clearance = playerSeparationRadius;
         if (clearance <= 0f) return destination;
 
-        if (!NavMesh.SamplePosition(destination, out NavMeshHit hit, 3f, NavMesh.AllAreas))
+        // Phase 3 fix pass (Failure 2): a point-anchored order (Rally with a live ping, MoveToArea,
+        // DefenseSquare on a ping) targets the PING, which routinely sits on a different floor
+        // (platform, roof, far bank) than the Player. TrySamplePlayerNav below anchors on the
+        // PLAYER's floor band and rejects anything more than 0.75 m above it, so it failed and the
+        // fallback clamped the destination to the Player's floor height — the ally then walked to
+        // the XZ under the ping and never climbed. Sample in the destination's OWN band instead.
+        if (IsPointAnchoredOrder)
         {
-            return destination;
+            Vector3 orderDest = destination;
+            if (NavMesh.SamplePosition(orderDest, out NavMeshHit orderHit, 2.5f, NavMesh.AllAreas) &&
+                Mathf.Abs(orderHit.position.y - orderDest.y) <= 0.75f)
+            {
+                return orderHit.position;
+            }
+            if (NavMesh.SamplePosition(orderDest, out orderHit, 6f, NavMesh.AllAreas) &&
+                Mathf.Abs(orderHit.position.y - orderDest.y) <= 0.75f)
+            {
+                return orderHit.position;
+            }
+            return orderDest;
         }
 
-        Vector3 flat = hit.position - playerPos;
+        if (!TrySamplePlayerNav(destination, player, 2.5f, out Vector3 hitPos))
+        {
+            // No navmesh inside the Player's floor band. NEVER hand the raw destination onward:
+            // it still carries player.position.y (capsule CENTRE, measured 2.048 while the real
+            // floor NavMesh is 0.477), and the flow motor's jump-pack then sampled the nearest
+            // island in 3D — a TABLE at y 2.477 — and flew the ally up onto the table during a
+            // plain Follow (measured: jp=15, warps=24, drops=7 in 15 s with zero player input).
+            // Clamp the height into the floor band so every consumer sees a floor-level target.
+            return new Vector3(destination.x, PlayerFloorY(player), destination.z);
+        }
+
+        // ApplySeparation clamps the destination to EXACTLY playerSeparationRadius, so any
+        // inward NavMesh projection (even 1mm) used to trip the push-out branch below. Give the
+        // clamp a small tolerance so a destination that is already on the bubble edge keeps its
+        // projected position instead of being re-solved.
+        Vector3 flat = hitPos - playerPos;
         flat.y = 0f;
-        if (flat.magnitude >= clearance) return hit.position;
+        if (flat.magnitude >= clearance - 0.05f) return hitPos;
 
         // Projection landed inside the bubble: steer the waypoint to our own side of the Player.
+        // Try the slot direction first, then a fan of alternatives — a single direction could
+        // land off-mesh (e.g. against a ledge wall) and returning transform.position left the
+        // ally with no path at all, which silently disabled vault/climb/gap traversal.
         Vector3 dir = flat.sqrMagnitude > 0.0001f ? flat.normalized : (transform.position - playerPos);
         dir.y = 0f;
         if (dir.sqrMagnitude < 0.0001f) dir = Vector3.forward;
         dir.Normalize();
 
-        Vector3 pushed = playerPos + dir * (clearance + 0.25f);
-        if (NavMesh.SamplePosition(pushed, out NavMeshHit pushedHit, 3f, NavMesh.AllAreas))
+        float[] fanAngles = { 0f, 30f, -30f, 60f, -60f, 90f, -90f, 135f, -135f, 180f };
+        for (int i = 0; i < fanAngles.Length; i++)
         {
-            Vector3 pushedFlat = pushedHit.position - playerPos;
+            Vector3 candidateDir = Quaternion.AngleAxis(fanAngles[i], Vector3.up) * dir;
+            Vector3 pushed = playerPos + candidateDir * (clearance + 0.25f);
+            if (!TrySamplePlayerNav(pushed, player, 2.5f, out Vector3 pushedHit)) continue;
+
+            Vector3 pushedFlat = pushedHit - playerPos;
             pushedFlat.y = 0f;
-            if (pushedFlat.magnitude >= clearance) return pushedHit.position;
+            if (pushedFlat.magnitude >= clearance - 0.05f) return pushedHit;
         }
 
         // No clear navmesh point near the slot: hold position rather than invading the bubble.
@@ -752,11 +1924,11 @@ public partial class SquadTeammate : MonoBehaviour
         float advance = Mathf.Sign(bearing) * Mathf.Min(Mathf.Abs(bearing) * 0.6f, 80f);
         Vector3 skirtDir = Quaternion.AngleAxis(advance, Vector3.up) * dirSelf;
         Vector3 skirt = p + skirtDir * (clearance + 0.35f);
-        if (!NavMesh.SamplePosition(skirt, out NavMeshHit hit, 2.5f, NavMesh.AllAreas)) return destination;
-        Vector3 hitFlat = hit.position - playerPos;
+        if (!TrySamplePlayerNav(skirt, player, 2.5f, out Vector3 skirtHit)) return destination;
+        Vector3 hitFlat = skirtHit - playerPos;
         hitFlat.y = 0f;
         if (hitFlat.magnitude < clearance) return destination;
-        return hit.position;
+        return skirtHit;
     }
 
     /// <summary>
@@ -1008,6 +2180,7 @@ public partial class SquadTeammate : MonoBehaviour
             }
         }
         hasDestination = false;
+        if (flowMotor != null && flowMotor.Active) flowMotor.ClearDestination();
     }
 
     private void StopWandering()
@@ -1330,22 +2503,58 @@ public partial class SquadTeammate : MonoBehaviour
 
     /// <summary>
     /// L4D2-style warp with expanding NavMesh sample radius. On failure stays at last valid
-    /// NavMesh position and logs a warning (never warps into void).
+    /// NavMesh position and logs a warning (never warps into void). Optional
+    /// <paramref name="minPlayerClearance"/> rejects any sampled point inside the Player bubble so
+    /// a warp can never land on top of the Player. Resets traversal/detour state after success.
+    /// Back-compat overload: untagged callers count as WarpReason.Landing (never Threshold).
     /// </summary>
-    public bool TryWarp(Vector3 destination)
+    public bool TryWarp(Vector3 destination, float minPlayerClearance = 0f)
     {
-        if (isDead || agent == null) return false;
+        return TryWarp(destination, minPlayerClearance, WarpReason.Landing);
+    }
 
-        for (int i = 0; i < WarpRadii.Length; i++)
+    /// <summary>
+    /// Single warp authority. Every warp in the squad funnels through here with an explicit
+    /// reason so counters stay honest: a landing (zip exit / jump land) or fallback warp can
+    /// never be reported as a distance-threshold warp.
+    /// </summary>
+    public bool TryWarp(Vector3 destination, float minPlayerClearance, WarpReason reason)
+    {
+        if (isDead || agent == null || !agent.enabled) return false;
+
+        Transform player = manager != null ? manager.PlayerTransform : null;
+
+        // Two passes: pass 0 rejects any sampled island more than 2 m off the requested height
+        // (a 6 m sphere happily returns a table/upper floor instead of the landing spot the caller
+        // asked for — measured: landing warps climbed 2 m back onto a table). Pass 1 keeps the old
+        // unbanded behaviour so an exotic destination can never become unreachable.
+        for (int pass = 0; pass < 2; pass++)
         {
-            if (NavMesh.SamplePosition(destination, out NavMeshHit hit, WarpRadii[i], NavMesh.AllAreas))
+            for (int i = 0; i < WarpRadii.Length; i++)
             {
-                bool ok = agent.enabled && agent.Warp(hit.position);
-                if (ok)
+                if (!NavMesh.SamplePosition(destination, out NavMeshHit hit, WarpRadii[i], NavMesh.AllAreas)) continue;
+                if (pass == 0 && Mathf.Abs(hit.position.y - destination.y) > 2.0f) continue;
+
+                if (minPlayerClearance > 0f && player != null)
+                {
+                    Vector3 flat = hit.position - player.position;
+                    flat.y = 0f;
+                    if (flat.magnitude < minPlayerClearance) continue;
+                }
+
+                if (agent.Warp(hit.position))
                 {
                     lastValidNavMeshPos = hit.position;
                     hasValidNavMeshPos = true;
                     hasDestination = false;
+                    warpCount++;
+                    lastWarpTime = Time.time;
+                    lastWarpReason = reason;
+                    if (reason == WarpReason.Threshold) thresholdWarpCount++;
+                    else if (reason == WarpReason.Fallback) fallbackWarpCount++;
+                    else landingWarpCount++;
+                    NotifyWarped();
+                    ResetPostWarpState();
                     return true;
                 }
             }
@@ -1357,10 +2566,26 @@ public partial class SquadTeammate : MonoBehaviour
             Debug.LogWarning("[Squad] Warp that bai sau khi mo rong ban kinh SamplePosition; giu teammate tai vi tri NavMesh hop le cuoi cung.");
         }
 
-        if (hasValidNavMeshPos && agent.enabled)
+        if (hasValidNavMeshPos)
         {
             agent.Warp(lastValidNavMeshPos);
         }
         return false;
+    }
+
+    /// <summary>Clean state reset after a warp so no stale path/detour/traversal state survives.</summary>
+    private void ResetPostWarpState()
+    {
+        isDetouring = false;
+        detourStallTimer = 0f;
+        detourAnchorPos = transform.position;
+        nextDetourScanTime = 0f;
+        brokenPathStallTime = 0f;
+        nextJumpTime = 0f;
+        nextLedgeDropTime = 0f;
+        reactionTimer = -1f;
+        isChasing = false;
+        isStrafing = false;
+        speedBrakeFactor = 1f;
     }
 }

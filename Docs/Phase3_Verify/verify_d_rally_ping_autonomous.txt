@@ -1,0 +1,14 @@
+viewport=1280x720
+ping=(24.00, 1.06, 134.00) farPlayer=(-6.20, 6.16, -139.00) flatPlayerToPing=274.7 warpTriggerDistance=140.0
+invariants capsuleRadius0.35=4/4 nonTrigger=4/4 lastWarpReasonDefault=Landing
+Rally dispatched|HasDesignatedPoint=True pointAnchored=True cmd=Rally
+t=5.0 toPing=38.0/at=False/Rally,37.2/at=False/Rally,39.3/at=False/Rally,39.4/at=False/Rally
+
+=== RESULT t=8.99 ===
+ally0 travelled=82.1 toPing=2.80 toPlayer=275.0 ThresholdDelta=0 FallbackDelta=0 atPost=True cmd=Rally onNav=True
+ally1 travelled=84.2 toPing=2.20 toPlayer=276.9 ThresholdDelta=0 FallbackDelta=0 atPost=True cmd=HoldPosition onNav=True
+ally2 travelled=83.8 toPing=2.81 toPlayer=274.1 ThresholdDelta=0 FallbackDelta=0 atPost=True cmd=HoldPosition onNav=True
+ally3 travelled=81.2 toPing=2.80 toPlayer=271.9 ThresholdDelta=0 FallbackDelta=0 atPost=True cmd=HoldPosition onNav=True
+gates thrZero=4/4 fbZero=4/4 moved70m=4/4 arrived6m=4/4 onNav=4/4 consoleErrors=0
+VERDICT=PASS
+cleanup enemiesRestored=24 player=(-7.24, 2.05, 11.00)

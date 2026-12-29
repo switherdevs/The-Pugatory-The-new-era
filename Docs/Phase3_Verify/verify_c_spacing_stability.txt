@@ -1,0 +1,16 @@
+viewport=1280x720
+ping=(24.00, 1.06, 110.00) farPlayer=(-6.20, 6.16, -139.00) flatPlayerToPing=250.8
+tuning separationDeadzone=0.25 separationCooldown=0.35 separationDamping=0.50 squareDefenseRadius=2.60
+DefenseSquare dispatched|pointAnchored=True cmd=DefenseSquare
+t=5.0 toPing=14.2/at=False,13.4/at=False,15.4/at=False,15.4/at=False
+--- measuring rest window from t=8.1 (allAtPost) ---
+
+=== RESULT t=20.10 restWindow=12s sampleFrames=2628 ===
+ally0 toPing=2.58 atPost=True reversals=0 maxDrift=0.00 lockedSlot=True sepPush=False ThresholdDelta=0 FallbackDelta=0 cmd=DefenseSquare
+ally1 toPing=2.59 atPost=True reversals=0 maxDrift=0.00 lockedSlot=True sepPush=False ThresholdDelta=0 FallbackDelta=0 cmd=DefenseSquare
+ally2 toPing=2.62 atPost=True reversals=0 maxDrift=0.00 lockedSlot=True sepPush=False ThresholdDelta=0 FallbackDelta=0 cmd=DefenseSquare
+ally3 toPing=2.61 atPost=True reversals=0 maxDrift=0.00 lockedSlot=True sepPush=False ThresholdDelta=0 FallbackDelta=0 cmd=DefenseSquare
+restPairBand=[3.66,5.20] pushFrames=0
+gates thrZero=4/4 fbZero=4/4 reversalsLe2=4/4 atPost=4/4 distinctPairs=6/6 consoleErrors=0
+VERDICT=PASS
+cleanup enemiesRestored=24 player=(-7.24, 2.05, 11.00)

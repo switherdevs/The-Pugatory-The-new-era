@@ -12,7 +12,7 @@ public class SquadConfig : ScriptableObject
     [Header("Squad")]
     [Min(1)] public int teammateCount = 4;
     public float spawnRadius = 2.2f;
-    public float formationRadius = 2.0f;
+    public float formationRadius = 2.8f;
 
     [Header("Teammate Agent")]
     public float allyRadius = 0.35f;
@@ -31,7 +31,15 @@ public class SquadConfig : ScriptableObject
     public float rangedCooldown = 0.35f;
     public float maxHealth = 100f;
     [Tooltip("Khoang cach (met) de kich hoat warp khan cap khi Player qua xa (tang len de tranh warp non).")]
-    public float warpTriggerDistance = 45f;
+    public float warpTriggerDistance = 140f;
+    [Tooltip("Khoang cach (met) de tai kich hoat warp (hysteresis chong spam sau khi da warp).")]
+    public float warpReleaseDistance = 18f;
+    [Tooltip("Thoi gian hoi (giay) giua hai lan warp khan cap.")]
+    public float warpCooldown = 2f;
+    [Tooltip("So lan warp toi da trong mot dot Player o qua xa truoc khi ngung warp.")]
+    [Min(1)] public int warpMaxAttempts = 3;
+    [Tooltip("Thoi gian im lang buoc chan sau khi warp (giay).")]
+    public float warpPostWarpGrace = 1.5f;
 
     [Header("Input")]
     public float holdThreshold = 0.3f;
@@ -51,7 +59,7 @@ public class SquadConfig : ScriptableObject
     [Tooltip("Khoang cach toi thieu giua cac dong doi de tranh chong len nhau.")]
     public float separationRadius = 0.9f;
     [Tooltip("Khoang cach toi thieu giua dong doi va Player.")]
-    public float playerSeparationRadius = 1.5f;
+    public float playerSeparationRadius = 2.0f;
     [Tooltip("Bat dau giam toc do khi con cach diem dich trong khoang nay.")]
     public float arrivalBrakeDistance = 2.0f;
     [Tooltip("He so toc do toi thieu khi giam toc vao diem dich (0..1).")]
@@ -213,7 +221,7 @@ public class SquadConfig : ScriptableObject
     [Tooltip("Do cao toi thieu (met) de coi la mot mep co the nhay xuong.")]
     public float ledgeDropMinHeight = 1.2f;
     [Tooltip("Do cao toi da (met) cho phep nhay xuong (tranh nhay vao vuc).")]
-    public float ledgeDropMaxHeight = 5.0f;
+    public float ledgeDropMaxHeight = 6.0f;
     [Tooltip("Khoang cach (met) phia truoc de do mep.")]
     public float ledgeDropProbeDistance = 1.4f;
     [Tooltip("Ban kinh (met) kiem tra vung trong truoc khi nhay (clearance).")]
@@ -230,13 +238,13 @@ public class SquadConfig : ScriptableObject
     [Tooltip("Bat/tat nhay len bề cao (step-up / vault).")]
     public bool jumpUpEnabled = true;
     [Tooltip("Chieu cao toi da (met) cua bề co the nhay len.")]
-    public float jumpUpMaxHeight = 1.0f;
+    public float jumpUpMaxHeight = 1.4f;
     [Tooltip("Khoang cach (met) dot vao bề cao de kiem tra.")]
     public float jumpUpProbeDistance = 1.6f;
     [Tooltip("Bat/tat nhay cach (gap jump) qua khoang cach giua hai bề NavMesh.")]
     public bool jumpGapEnabled = true;
     [Tooltip("Khoang cach toi da (met) cua khoang duoc phep nhay qua.")]
-    public float jumpGapMaxDistance = 3.5f;
+    public float jumpGapMaxDistance = 4.5f;
     [Tooltip("Khoang cach (met) kiem tra mat bang o cuoi khoang.")]
     public float jumpGapProbeDistance = 1.5f;
     [Tooltip("Bat/tat warp khan cap khi tat ca duong di, detour va traversal het giai phap.")]
@@ -247,6 +255,29 @@ public class SquadConfig : ScriptableObject
     public float fallbackWarpCooldown = 3.0f;
     [Tooltip("Ban kinh (met) quanh Player de sample NavMesh khi warp khan cap.")]
     public float fallbackWarpRadius = 8f;
+    [Tooltip("Thoi gian (giay) bi ket tren path hong (sau detour + traversal) moi duoc fallback warp.")]
+    public float fallbackWarpExhaustionTime = 2.5f;
+    [Tooltip("Khoang cach toi thieu (met) toi Player de fallback warp khong bi thanh warp non ve Player.")]
+    public float fallbackWarpMinPlayerDistance = 22f;
+    [Tooltip("So lan fallback warp toi da trong mot dot xa Player truoc khi ngung.")]
+    [Min(1)] public int fallbackWarpAttemptLimit = 3;
+
+    // -----------------------------------------------------------------
+    // IRON STORM — Footsteps Audio
+    // -----------------------------------------------------------------
+    [Header("Iron Storm - Footsteps Audio")]
+    [Tooltip("Clip buoc chan dong doi. De trong = im lang (khong loi).")]
+    public AudioClip footstepClip;
+    [Tooltip("Clip khi tiep dat sau nhay/ro mep. De trong se dung footstepClip.")]
+    public AudioClip landingClip;
+    [Range(0f, 1f)] public float footstepVolume = 0.45f;
+    [Range(0f, 1f)] public float landingVolume = 0.65f;
+    [Tooltip("Quang duong (met) giua hai tieng buoc chan.")]
+    public float footstepStepDistance = 1.8f;
+    [Tooltip("Do lech pitch (0..0.5) cho moi tieng buoc.")]
+    [Range(0f, 0.5f)] public float footstepPitchRandomness = 0.08f;
+    [Tooltip("Toc do toi thieu (m/s) de phat tieng buoc; thap hon = im lang.")]
+    public float footstepMinSpeed = 0.6f;
 
     // -----------------------------------------------------------------
     // IRON STORM — Decisive Pathing & Combat Commitment
@@ -307,6 +338,127 @@ public class SquadConfig : ScriptableObject
     public float combatEnemyAvoidWeight = 2.0f;
     [Tooltip("He so lam muot chuyen dong combat (smoothing).")]
     public float combatManeuverSmoothing = 8f;
+
+    // -----------------------------------------------------------------
+    // PHASE 2 — Flow Motor (prototype, 1-NPC). APPEND-ONLY: old fields above are untouched so
+    // an existing SquadConfig.asset keeps loading with its serialized values.
+    // -----------------------------------------------------------------
+    [Header("Flow Motor (Phase 2 Prototype)")]
+    [Tooltip("Bat/tat SquadFlowMotor. Mac dinh TAT = hanh vi Phase 1 (NavMeshAgent) giu nguyen.")]
+    public bool useFlowMotor = true;
+    [Tooltip("Bat/tat AirFlow step-up / climb len be cao.")]
+    public bool flowStepUpEnabled = true;
+    [Tooltip("Chieu cao toi da (met) cua be co the step-up.")]
+    public float flowStepUpMaxHeight = 1.6f;
+    [Tooltip("Khoang cach (met) do phia truoc khi tim be cao.")]
+    public float flowStepUpProbeDistance = 1.6f;
+    [Tooltip("Bat/tat AirFlow vault vat can thap.")]
+    public bool flowVaultEnabled = true;
+    [Tooltip("Bat/tat AirFlow nhay qua khoang trong NavMesh.")]
+    public bool flowGapJumpEnabled = true;
+    [Tooltip("Khoang cach toi da (met) cua khoang trong duoc nhay qua.")]
+    public float flowGapJumpMaxDistance = 5.5f;
+    [Tooltip("Bat/tat jumppack (so lieu lay tu SpaceMarineJumpPack).")]
+    public bool flowJumpPackEnabled = true;
+    [Tooltip("Thoi gian hoi (giay) giua hai lan nhay/jumppack.")]
+    public float flowJumpPackCooldown = 1.5f;
+    [Tooltip("Van toc bat len ban dau (m/s) — SpaceMarineJumpPack.launchUpSpeed.")]
+    public float flowJumpPackLaunchUpSpeed = 14f;
+    [Tooltip("Van toc bat len khi da o tren khong (m/s) — SpaceMarineJumpPack.midAirBoostUpSpeed.")]
+    public float flowJumpPackMidAirBoostUpSpeed = 11f;
+    [Tooltip("Trong luc khi dung jumppack (m/s^2) — SpaceMarineJumpPack.airGravity.")]
+    public float flowJumpPackAirGravity = -20f;
+    [Tooltip("Toc do ngang khi o tren khong (m/s) — SpaceMarineJumpPack.airMoveSpeed.")]
+    public float flowJumpPackAirMoveSpeed = 8.5f;
+    [Tooltip("Toc do ngang khi boost (m/s) — SpaceMarineJumpPack.boostMoveSpeed.")]
+    public float flowJumpPackBoostMoveSpeed = 16f;
+    [Tooltip("Nang luong toi da cua jumppack — SpaceMarineJumpPack.maxEnergy.")]
+    public float flowJumpPackMaxEnergy = 100f;
+    [Tooltip("Nang luong tieu hao moi lan dung — SpaceMarineJumpPack.baseDrainRate.")]
+    public float flowJumpPackBaseDrainRate = 12f;
+    [Tooltip("Nang luong hoi lai moi giay — SpaceMarineJumpPack.energyRegenRate.")]
+    public float flowJumpPackEnergyRegenRate = 16f;
+    [Tooltip("Tre truoc khi hoi nang luong (giay) — SpaceMarineJumpPack.regenDelay.")]
+    public float flowJumpPackRegenDelay = 1f;
+    [Tooltip("Bat/tat zipline (ZipLineTrack chi doc, cache rieng).")]
+    public bool flowZipEnabled = true;
+    [Tooltip("Ban kinh (met) quanh diem neo dau de bat zipline.")]
+    public float flowZipEntryRadius = 10f;
+    [Tooltip("Do cao treo duoi day cap khi truot (met).")]
+    public float flowZipMountHeight = 1.5f;
+    [Tooltip("Toc do bat dau khi truot (m/s).")]
+    public float flowZipSpeedStart = 8f;
+    [Tooltip("Toc do toi da khi truot (m/s).")]
+    public float flowZipSpeedMax = 16f;
+    [Tooltip("Gia toc khi truot (m/s^2).")]
+    public float flowZipAcceleration = 6f;
+    [Tooltip("Ban kinh (met) sample NavMesh khi xuong zipline.")]
+    public float flowZipExitSampleRadius = 6f;
+    [Tooltip("Thoi gian toi da (giay) cho mot lan o tren khong truoc khi ep tiep dat.")]
+    public float flowAirTimeout = 3f;
+    [Tooltip("Quang duong (met) giua hai tieng buoc chan khi Flow Motor chay.")]
+    public float flowFootstepStepDistance = 1.8f;
+    [Tooltip("Toc do toi thieu (m/s) de phat tieng buoc khi Flow Motor chay.")]
+    public float flowFootstepMinSpeed = 0.6f;
+    [Tooltip("Thoi gian toi da (giay) ma mot route Flow Motor duoc mien far-warp. Co bien: route stall qua han nay thi far-warp lai duoc phep (tranh route chet lam mat catch-up).")]
+    public float flowRouteWarpGrace = 8f;
+
+    [Header("Bubble Unification (Phase 1)")]
+    [Tooltip("Bat/tat: gioi han ban kinh bubble Player theo formationRadius de khong de formationRadius.")]
+    public bool unifyPlayerBubble = true;
+    [Tooltip("He so: bubble Player toi da = formationRadius - allyRadius (m).")]
+    public float playerBubbleMaxFraction = 1f;
+
+    [Header("Yield Gate (Phase 1 - removed hardcoded double write)")]
+    [Tooltip("Bat/tat: dong doi dang combat thi khong bi keo ra khoi tran chi vi Player di ngang qua.")]
+    public bool yieldCombatSuppress = true;
+    [Tooltip("Khoang cach (met) chan duong khi dang combat (imminent block).")]
+    public float yieldBlockDistance = 1.2f;
+    [Tooltip("Ban kinh (met) tiep xuc moi kich hoat yield khi dang combat.")]
+    public float yieldContactRadius = 0.75f;
+
+    [Header("Flow Motor Audio (null-safe: de trong = im lang)")]
+    [Tooltip("Clip jumppack. De trong = im lang (KHONG muon footstepClip).")]
+    public AudioClip flowJumpPackClip;
+    [Range(0f, 1f)] public float flowJumpPackVolume = 0.7f;
+    [Tooltip("Clip zipline. De trong = im lang (KHONG muon footstepClip).")]
+    public AudioClip flowZipClip;
+    [Range(0f, 1f)] public float flowZipVolume = 0.6f;
+
+    // -----------------------------------------------------------------
+    // PHASE 3 — Squad AI / Wheel Chat / Ping / Traversal. APPEND-ONLY: every field above keeps
+    // its name and default so an existing SquadConfig.asset still loads unchanged.
+    // -----------------------------------------------------------------
+    [Header("Phase 3 - Double-X Ping")]
+    [Tooltip("Cua so (giay) nhan dien bam X 2 lan lien tiep de chi dinh diem.")]
+    public float doubleTapXWindow = 0.3f;
+    [Tooltip("Tam xa (met) cua Raycast chi dinh diem.")]
+    public float pingMaxDistance = 85f;
+    [Tooltip("Thoi gian song (giay) cua marker diem chi dinh. Het han = xoa diem.")]
+    public float pingMarkerLifetime = 30f;
+    [Tooltip("Clip bao loi khi Raycast khong trung be mat hop le. De trong = im lang (KHONG muon footstepClip).")]
+    public AudioClip pingErrorClip;
+    [Range(0f, 1f)] public float pingErrorVolume = 0.5f;
+    [Tooltip("Ban kinh (met) sample NavMesh quanh diem Raycast trung.")]
+    public float pingNavSampleRadius = 2f;
+
+    [Header("Phase 3 - Scatter Hunt & Formation Orders")]
+    [Tooltip("Ban kinh toi da (met) NPC tu tach goc flank khoi dong doi khi chien dau phan tan.")]
+    public float scatterFlankRadius = 12f;
+    [Tooltip("Khoang cach (met) tu tam neo toi 4 goc doi hinh thu hinh vuong.")]
+    public float squareDefenseRadius = 2.6f;
+    [Tooltip("Khoang cach (met) tuyen phong thu truoc mat Player.")]
+    public float frontlineDefenseDistance = 4f;
+    [Tooltip("Khoang cach ngang (met) giua cac NPC tren tuyen phong thu truoc mat.")]
+    public float frontlineSpacing = 1.8f;
+    [Tooltip("Leash giao tranh (met) khi dang giu lenh doi hinh/phong thu.")]
+    public float combatEngagementRadiusOrdered = 55f;
+
+    [Header("Phase 3 - Zip Stagger & Exit Fan")]
+    [Tooltip("Do tre (giay) giua cac NPC khi vao cung mot duong day.")]
+    public float flowZipEntryStaggerDelay = 0.45f;
+    [Tooltip("Ban kinh (met) fan cac diem thoat day quanh EndPoint de capsule khong chong len nhau.")]
+    public float flowZipExitOffsetRadius = 1f;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetCache()

@@ -1,0 +1,23 @@
+viewport=1280x720
+corridorStart=(24.00, 1.06, 54.00) ping=(24.00, 1.06, 134.00) farPlayer=(-6.20, 6.16, -139.00)
+flatPlayerToPing=274.7 warpTriggerDistance=140.0 formationRadius=2.8
+ally0 seat=(22.60, 1.06, 52.00) warped=True
+ally1 seat=(25.40, 1.06, 52.00) warped=True
+ally2 seat=(22.60, 1.06, 50.00) warped=True
+ally3 seat=(25.40, 1.06, 50.00) warped=True
+MoveToArea dispatched|HasDesignatedPoint=True
+ally0 cmd=MoveToArea pointAnchored=True ordered=True
+ally1 cmd=MoveToArea pointAnchored=True ordered=True
+ally2 cmd=MoveToArea pointAnchored=True ordered=True
+ally3 cmd=MoveToArea pointAnchored=True ordered=True
+t=5.0 toPing=38.1/at=False/MoveToArea,37.3/at=False/MoveToArea,39.3/at=False/MoveToArea,39.4/at=False/MoveToArea thrD=0000
+
+=== RESULT t=8.99 ===
+ally0 travelled=82.1 toPing=2.80 toPlayer=275.0 ThresholdDelta=0 FallbackDelta=0 LandingDelta=0 atPost=True cmd=MoveToArea pointAnchored=True onNav=True
+ally1 travelled=84.2 toPing=2.22 toPlayer=276.9 ThresholdDelta=0 FallbackDelta=0 LandingDelta=0 atPost=True cmd=HoldPosition pointAnchored=False onNav=True
+ally2 travelled=83.8 toPing=2.81 toPlayer=274.1 ThresholdDelta=0 FallbackDelta=0 LandingDelta=0 atPost=True cmd=HoldPosition pointAnchored=False onNav=True
+ally3 travelled=81.2 toPing=2.84 toPlayer=271.8 ThresholdDelta=0 FallbackDelta=0 LandingDelta=0 atPost=True cmd=HoldPosition pointAnchored=False onNav=True
+minPairOverRun=0.79 samples=11412
+gates thrZero=4/4 fbZero=4/4 moved70m=4/4 arrived6m=4/4 onNav=4/4 pointAnchored=4/4 consoleErrors=0
+VERDICT=PASS
+cleanup enemiesRestored=24 player=(-7.24, 2.05, 11.00)

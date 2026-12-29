@@ -153,10 +153,8 @@ public partial class SquadTeammate
         allyBulletFireHeight = cfg.allyBulletFireHeight;
         allyBulletOwnerGuard = cfg.allyBulletOwnerGuard;
 
-        // Yield gate (keep local defaults until SquadConfig defines these fields)
-        yieldCombatSuppress = true;
-        yieldBlockDistance = Mathf.Max(0.1f, yieldBlockDistance);
-        yieldContactRadius = Mathf.Max(0.1f, yieldContactRadius);
+        // Yield gate values are owned by SquadTeammate.Init (single write site, cfg-driven);
+        // the old duplicate hardcoded writes here were a no-op that hid the declared defaults.
 
         strafeSide = UnityEngine.Random.value < 0.5f ? -1 : 1;
         nextStrafeFlipTime = Time.time + strafeFlipInterval;
@@ -224,13 +222,13 @@ public partial class SquadTeammate
                 if (combatClearTimer >= combatClearTimeout)
                 {
                     ClearCombatEngagement();
-                    TickMovement();
+                    TickFallbackMovement();
                 }
                 return;
             }
 
             ambushLocked = ambushGateEnabled && !ambushUnlocked;
-            TickMovement();
+            TickFallbackMovement();
             return;
         }
 
@@ -254,7 +252,7 @@ public partial class SquadTeammate
         {
             isStrafing = false;
             hasAttackLos = false;
-            TickMovement();
+            TickFallbackMovement();
             return;
         }
 
@@ -265,12 +263,13 @@ public partial class SquadTeammate
             hasAttackLos = false;
             if (combatEngaged) ClearCombatEngagement();
             ambushUnlocked = false;
-            TickMovement();
+            TickFallbackMovement();
             return;
         }
 
         // Detach from follow/formation/pickup/wander as soon as the fight is real.
-        if (combatDetachEnabled && !combatEngaged)
+        // FR-05/FR-06/FR-07: an ordered formation NEVER detaches — the post is authoritative.
+        if (combatDetachEnabled && !combatEngaged && !IsOrderedFormation)
         {
             combatEngaged = true;
             combatEngageStartTime = Time.time;
@@ -283,6 +282,35 @@ public partial class SquadTeammate
         }
 
         hasAttackLos = CheckAttackLineOfSight(attackTarget.transform, targetPos);
+
+        // FR-05/FR-06/FR-07: ordered formation — hold the post, face the assigned direction, fire
+        // from where we stand. No lunge, no strafe orbit, no chase (the post is authoritative).
+        if (IsOrderedFormation)
+        {
+            isStrafing = false;
+            DecayBlitz();
+            // Keep marching to the post while firing (FR-08: transit must not freeze on contact).
+            Transform orderedPlayer = manager != null ? manager.PlayerTransform : null;
+            if (orderedPlayer != null) MoveToOrderPost(orderedPlayer);
+            // At the post the facing is scripted; while walking the agent steers rotation.
+            if (agent != null) agent.updateRotation = !atOrderPost;
+
+            if (dist <= rangedFireRange && hasAttackLos && Time.time >= nextAttackTime)
+            {
+                FireAllyBullet(targetPos);
+                burstShotsLeft--;
+                if (burstShotsLeft <= 0)
+                {
+                    burstShotsLeft = Mathf.Max(1, combatBurstSize);
+                    nextAttackTime = Time.time + combatBurstPause;
+                }
+                else
+                {
+                    nextAttackTime = Time.time + rangedCooldown;
+                }
+            }
+            return;
+        }
 
         // Close-combat switch at the hard ~2.0m threshold.
         if (dist <= meleeSwitchDistance)
@@ -304,7 +332,21 @@ public partial class SquadTeammate
         }
 
         // Ledge drop: target is clearly below us and the path is blocked -> controlled drop.
-        if (TryLedgeDrop(targetPos))
+        // Phase 2: when the flow motor is active IT owns traversal (ledge drop / step-up / vault /
+        // gap jump / jumppack); the Phase 1 stack must stay off or both would own the rig.
+        bool motorOwnsTraversal = flowMotor != null && flowMotor.Active;
+
+        if (!motorOwnsTraversal && TryLedgeDrop(targetPos))
+        {
+            isStrafing = false;
+            return;
+        }
+
+        // Vault / climb / gap jump when the combat path is broken (same traversal authority as follow).
+        if (!motorOwnsTraversal && agent != null && agent.isOnNavMesh &&
+            (agent.pathStatus == NavMeshPathStatus.PathPartial ||
+             agent.pathStatus == NavMeshPathStatus.PathInvalid) &&
+            TryTraversal(targetPos))
         {
             isStrafing = false;
             return;
@@ -323,8 +365,11 @@ public partial class SquadTeammate
             else if (dist > rangedBandMax || dist < rangedBandMin)
             {
                 // Outside the firing band (too far or too close to the 2.0m switch): reposition.
+                // FR-01: a free ally approaches its OWN flank wedge, never the enemy's feet, so
+                // the 4 capsules fan out on the way in instead of converging on one point.
                 isStrafing = false;
-                MoveCombatToward(targetPos, dist, -1f);
+                Vector3 approach = IsOrderedFormation ? targetPos : ResolveScatterPoint(targetPos, dist);
+                MoveCombatToward(approach, dist, -1f);
             }
             else
             {
@@ -439,9 +484,17 @@ public partial class SquadTeammate
             return;
         }
 
-        float scanRadius = combatEngaged
-            ? Mathf.Max(combatEngagementRadius, rangedFireRange)
-            : rangedFireRange;
+        // Decision H: the extended leash is only unlocked by the three combat formations; every
+        // other state (Follow, Rally, MoveToArea transit) keeps the default scatter leash.
+        float scanRadius;
+        if (HasExtendedLeash)
+        {
+            scanRadius = Mathf.Max(combatEngagementRadiusOrdered, rangedFireRange);
+        }
+        else
+        {
+            scanRadius = combatEngaged ? Mathf.Max(combatEngagementRadius, rangedFireRange) : rangedFireRange;
+        }
 
         EnemyAI best = null;
         HealthSystem bestHp = null;
@@ -564,11 +617,37 @@ public partial class SquadTeammate
         if (toSelf.sqrMagnitude < 0.0001f) toSelf = -transform.forward;
         toSelf.Normalize();
 
+        float desiredRadius = Mathf.Clamp(dist, rangedBandMin + 0.4f, Mathf.Max(rangedBandMin + 0.5f, rangedBandMax - 0.4f));
+
+        // FR-01 scatter hunt: with no formation order active each ally owns its own wedge around
+        // the target (bearing derived from the alive index) so 4 capsules fan out instead of
+        // clumping on one side. The wedge never exceeds scatterFlankRadius from the target.
+        if (scatterFlankRadius > 0f && !IsOrderedFormation)
+        {
+            Vector3 scatterPoint = ResolveScatterPoint(targetPos, dist);
+            ApplyCombatAvoidance(ref scatterPoint);
+            if (!hasDestination || Vector3.Distance(scatterPoint, lastDestination) > combatRepathThreshold)
+            {
+                // The wedge point is the destination itself. It MUST NOT be lerped toward the ally's
+                // current position: a per-frame Lerp (deltaTime * combatManeuverSmoothing) put the
+                // destination ~0.4 m ahead, which is below agent.stoppingDistance (0.5 m), so the
+                // agent never moved and all 4 allies froze on the spot (measured: dest == own
+                // position, vel 0.0 for 18 s, minPair 0.70 m). Repath thrash is already prevented
+                // by the nextCombatRepathTime throttle above plus combatRepathThreshold.
+                agent.SetDestination(scatterPoint);
+                lastDestination = scatterPoint;
+                hasDestination = true;
+                combatRepathCount++;
+            }
+            nextCombatRepathTime = Time.time + combatRepathInterval;
+            ApplyAgentSpeed(strafeSpeed);
+            return;
+        }
+
         // Orbit around the target on a fixed angular step; radial bias keeps it inside the band.
         float orbitAngle = Mathf.Clamp(strafeOrbitStep * 9f, 22f, 55f) * strafeSide;
         Vector3 orbitDir = Quaternion.AngleAxis(orbitAngle, Vector3.up) * toSelf;
 
-        float desiredRadius = Mathf.Clamp(dist, rangedBandMin + 0.4f, Mathf.Max(rangedBandMin + 0.5f, rangedBandMax - 0.4f));
         Vector3 candidate = targetPos + orbitDir * desiredRadius;
 
         if (NavMesh.SamplePosition(candidate, out NavMeshHit hit, 2f, NavMesh.AllAreas))
@@ -600,6 +679,50 @@ public partial class SquadTeammate
         nextCombatRepathTime = Time.time + combatRepathInterval;
 
         ApplyAgentSpeed(strafeSpeed);
+    }
+
+    /// <summary>
+    /// FR-01: personal flank wedge around the target. The bearing is derived from the ally's own
+    /// slot bearing so the 4 capsules fan out to 4 different quadrants and never stack, and the
+    /// radius is capped by scatterFlankRadius. Falls back to the plain target when no NavMesh
+    /// point exists on the wedge (never returns an off-mesh destination).
+    /// </summary>
+    private Vector3 ResolveScatterPoint(Vector3 targetPos, float dist)
+    {
+        if (scatterFlankRadius <= 0f) return targetPos;
+
+        // Phase 3 fix pass (Failure 3): the wedge bearing was recomputed from slotOffset every
+        // frame, so a free ally's approach point rotated whenever the formation slot rotated and
+        // the ally orbited the enemy instead of closing in. Cache the resolved point per target
+        // for a short window so the flank is sticky; only re-resolve when the target changes, the
+        // cache expires, or the cached point stops being on the NavMesh.
+        int targetId = attackTarget != null ? attackTarget.GetInstanceID() : 0;
+        bool cacheValid = scatterCacheTargetId == targetId &&
+                          Time.time < scatterCacheUntil &&
+                          scatterPointCache != Vector3.zero;
+        if (cacheValid)
+        {
+            return scatterPointCache;
+        }
+
+        // Bearing seeded from the formation slot angle so the wedge is stable across the fight
+        // and distinct per ally (slots are 90 deg apart for 4 teammates).
+        float slotBearing = Mathf.Atan2(slotOffset.x, slotOffset.z) * Mathf.Rad2Deg;
+        float personalAngle = slotBearing + strafeSide * 18f;
+        Vector3 wedge = Quaternion.Euler(0f, personalAngle, 0f) * Vector3.forward;
+
+        float wedgeRadius = Mathf.Clamp(dist, rangedBandMin + 0.5f, Mathf.Max(rangedBandMin + 0.6f, scatterFlankRadius));
+        Vector3 scatterPoint = targetPos + wedge * wedgeRadius;
+        Vector3 resolved = targetPos;
+        if (NavMesh.SamplePosition(scatterPoint, out NavMeshHit hit, 2.5f, NavMesh.AllAreas))
+        {
+            resolved = hit.position;
+        }
+
+        scatterPointCache = resolved;
+        scatterCacheTargetId = targetId;
+        scatterCacheUntil = Time.time + 1.25f;
+        return resolved;
     }
 
     private void ApplyCombatAvoidance(ref Vector3 dest)

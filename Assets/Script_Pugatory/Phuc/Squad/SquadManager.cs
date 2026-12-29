@@ -7,7 +7,13 @@ public enum SquadCommand
     Follow,
     HoldPosition,
     Attack,
-    GiveWeapon
+    GiveWeapon,
+    // Phase 3 — APPEND-ONLY: legacy values above must never be reordered (Wheel Chat serialized index).
+    Rally,
+    FormationAttack,
+    DefenseSquare,
+    DefenseFrontline,
+    MoveToArea
 }
 
 /// <summary>
@@ -21,6 +27,56 @@ public class SquadManager : MonoBehaviour
     private static readonly List<SquadTeammate> s_aliveTeammates = new List<SquadTeammate>();
     private static bool s_squadOwnsX;
     private static bool s_allLatch;
+
+    // ---- Phase 3: DesignatedPoint ownership (Double-X ping / FR-02, FR-03, FR-04, FR-08) ----
+    private static Vector3 s_designatedPoint;
+    private static Vector3 s_designatedNormal = Vector3.up;
+    private static bool s_hasDesignatedPoint;
+    private static float s_designatedAt;
+    private static int s_designatedVersion;
+    private static SquadCommand s_designatedOrder = SquadCommand.Follow;
+
+    public static bool HasDesignatedPoint => s_hasDesignatedPoint;
+    public static Vector3 DesignatedPoint => s_designatedPoint;
+    public static Vector3 DesignatedPointNormal => s_designatedNormal;
+    public static int DesignatedPointVersion => s_designatedVersion;
+    public static SquadCommand DesignatedOrder => s_designatedOrder;
+    public static float DesignatedAge => s_hasDesignatedPoint ? Time.time - s_designatedAt : 0f;
+    public static float DesignatedRemaining
+    {
+        get
+        {
+            if (!s_hasDesignatedPoint) return 0f;
+            float life = Mathf.Max(0f, SquadConfig.Active.pingMarkerLifetime);
+            return Mathf.Max(0f, life - (Time.time - s_designatedAt));
+        }
+    }
+
+    /// <summary>Stores a validated ping. Existing point is only replaced by a newer valid ping.</summary>
+    public static void SetDesignatedPoint(Vector3 point, Vector3 normal)
+    {
+        s_designatedPoint = point;
+        s_designatedNormal = normal.sqrMagnitude > 0.0001f ? normal.normalized : Vector3.up;
+        s_hasDesignatedPoint = true;
+        s_designatedAt = Time.time;
+        s_designatedVersion++;
+        s_designatedOrder = SquadCommand.Follow;
+    }
+
+    public static void ClearDesignatedPoint()
+    {
+        if (!s_hasDesignatedPoint) return;
+        s_hasDesignatedPoint = false;
+        s_designatedVersion++;
+        s_designatedOrder = SquadCommand.Follow;
+    }
+
+    /// <summary>Tags the active point with the order that is currently executing on it (marker state).</summary>
+    public static void SetDesignatedOrder(SquadCommand order)
+    {
+        s_designatedOrder = order;
+        s_designatedVersion++;
+    }
 
     public static List<SquadTeammate> AliveTeammates => s_aliveTeammates;
     public static bool HasAliveTeammates => s_aliveTeammates.Count > 0;
@@ -64,6 +120,12 @@ public class SquadManager : MonoBehaviour
         s_aliveTeammates.Clear();
         s_squadOwnsX = false;
         s_allLatch = false;
+        s_hasDesignatedPoint = false;
+        s_designatedPoint = Vector3.zero;
+        s_designatedNormal = Vector3.up;
+        s_designatedAt = 0f;
+        s_designatedVersion = 0;
+        s_designatedOrder = SquadCommand.Follow;
         Instance = null;
     }
 
@@ -76,6 +138,7 @@ public class SquadManager : MonoBehaviour
         go.AddComponent<SquadInput>();
         go.AddComponent<SquadWheelChatUI>();
         go.AddComponent<SquadWeaponInteract>();
+        go.AddComponent<SquadPingMarkerUI>();
     }
 
     private void Awake()
@@ -120,6 +183,19 @@ public class SquadManager : MonoBehaviour
     {
         ResolvePlayer();
         Vector3 origin = PlayerTransform != null ? PlayerTransform.position : transform.position;
+        // Spawn ring must sit on the PLAYER'S FLOOR, not at the capsule centre. Sampling from
+        // player.position with an 8 m sphere picked the nearest island in 3D, which on the real map
+        // was a table NavMesh 2 m above the floor (measured: 1 of 4 allies spawned on a table and
+        // could never join a formation).
+        float floorY = origin.y - 1.5f;
+        CharacterController pcc = PlayerTransform != null ? PlayerTransform.GetComponent<CharacterController>() : null;
+        if (pcc != null) floorY = pcc.bounds.min.y;
+        else
+        {
+            Collider pcol = PlayerTransform != null ? PlayerTransform.GetComponent<Collider>() : null;
+            if (pcol != null) floorY = pcol.bounds.min.y;
+        }
+        Vector3 floorOrigin = new Vector3(origin.x, floorY, origin.z);
         int allyLayer = LayerMask.NameToLayer("Ally");
         SquadConfig cfg = SquadConfig.Active;
         int count = TeammateCount;
@@ -127,11 +203,11 @@ public class SquadManager : MonoBehaviour
         for (int i = 0; i < count; i++)
         {
             float angle = (i / (float)count) * Mathf.PI * 2f;
-            Vector3 desired = origin + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * cfg.spawnRadius;
+            Vector3 desired = floorOrigin + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * cfg.spawnRadius;
 
-            if (!NavMesh.SamplePosition(desired, out NavMeshHit hit, 8f, NavMesh.AllAreas))
+            if (!TrySampleSpawnNav(desired, floorY, 4f, out NavMeshHit hit))
             {
-                if (!NavMesh.SamplePosition(origin, out hit, 8f, NavMesh.AllAreas))
+                if (!TrySampleSpawnNav(floorOrigin, floorY, 4f, out hit))
                 {
                     Debug.LogWarning("[Squad] Khong tim thay NavMesh de spawn teammate.");
                     continue;
@@ -143,6 +219,15 @@ public class SquadManager : MonoBehaviour
             body.transform.position = hit.position;
             if (allyLayer >= 0) body.layer = allyLayer;
             try { body.tag = "Ally"; } catch { }
+
+            // Rig locked: Capsule + CapsuleCollider radius = agent.radius (0.35), non-trigger.
+            // No CharacterController, no Animator, no Rigidbody on the ally.
+            CapsuleCollider capsule = body.GetComponent<CapsuleCollider>();
+            if (capsule != null)
+            {
+                capsule.radius = Mathf.Max(0.05f, cfg.allyRadius);
+                capsule.isTrigger = false;
+            }
 
             NavMeshAgent agent = body.AddComponent<NavMeshAgent>();
             agent.radius = cfg.allyRadius;
@@ -158,6 +243,27 @@ public class SquadManager : MonoBehaviour
             SquadWeaponInteract.GiveStarterWeapon(teammate);
             Register(teammate);
         }
+    }
+
+    /// <summary>
+    /// Spawn-time NavMesh sample inside the Player's own floor band. A plain 8 m sphere from
+    /// player.position returns the nearest island in 3D — measured on the real map as a table
+    /// NavMesh 2 m above the floor, which spawned an ally that could never join any formation.
+    /// </summary>
+    private static bool TrySampleSpawnNav(Vector3 desired, float floorY, float radius, out NavMeshHit hit)
+    {
+        Vector3 anchored = new Vector3(desired.x, floorY, desired.z);
+        if (NavMesh.SamplePosition(anchored, out hit, radius, NavMesh.AllAreas) &&
+            hit.position.y <= floorY + 0.75f)
+        {
+            return true;
+        }
+        if (NavMesh.SamplePosition(desired, out hit, radius, NavMesh.AllAreas) &&
+            hit.position.y <= floorY + 0.75f)
+        {
+            return true;
+        }
+        return false;
     }
 
     public static void Register(SquadTeammate teammate)
@@ -219,8 +325,37 @@ public class SquadManager : MonoBehaviour
             return;
         }
 
+        // FR-08: MoveToArea is only legal with a live Double-X DesignatedPoint. Never dispatch
+        // into a void and never fall back to "move to Player".
+        if (command == SquadCommand.MoveToArea)
+        {
+            if (!s_hasDesignatedPoint)
+            {
+                SquadPingMarkerUI.ReportError();
+                return;
+            }
+            SetDesignatedOrder(SquadCommand.MoveToArea);
+        }
+        else if (command == SquadCommand.Rally)
+        {
+            // FR-04: Rally uses the live DesignatedPoint when present, otherwise anchors on Player.
+            if (s_hasDesignatedPoint) SetDesignatedOrder(SquadCommand.Rally);
+        }
+        else if (command == SquadCommand.DefenseSquare || command == SquadCommand.DefenseFrontline ||
+                 command == SquadCommand.FormationAttack || command == SquadCommand.Follow ||
+                 command == SquadCommand.HoldPosition || command == SquadCommand.Attack)
+        {
+            // Non-point orders keep the ping alive (lifetime only) but drop its order tag.
+            if (s_hasDesignatedPoint && s_designatedOrder != SquadCommand.Follow)
+            {
+                s_designatedOrder = SquadCommand.Follow;
+                s_designatedVersion++;
+            }
+        }
+
         // Standard commands hit ONLY currently selected teammates, unless the ALL latch is ON —
-        // in which case they fan out to every living ally.
+        // in which case they fan out to every living ally. (Unchanged for the 5 new orders: SRS
+        // Sheet 3 CMD-02 states "toan bo NPC duoc chon (hoac ca doi khi ALL=ON)".)
         selectedBuffer.Clear();
         if (s_allLatch)
         {
