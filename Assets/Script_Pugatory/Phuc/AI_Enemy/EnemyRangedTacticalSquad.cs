@@ -225,7 +225,7 @@ public class EnemyRangedTacticalSquad : MonoBehaviour
         for (int i = members.Count - 1; i >= 0; i--)
         {
             Member m = members[i];
-            bool stillValid = m.ai != null && m.ai.isActiveAndEnabled && !m.ai.IsDead && m.ai.RangedAttack != null;
+            bool stillValid = m.ai != null && m.ai.isActiveAndEnabled && !m.ai.IsDead && !m.ai.IsMedic && m.ai.RangedAttack != null;
             if (stillValid)
             {
                 continue;
@@ -248,7 +248,7 @@ public class EnemyRangedTacticalSquad : MonoBehaviour
         for (int i = 0; i < all.Count; i++)
         {
             EnemyAI ai = all[i];
-            if (ai == null || !ai.isActiveAndEnabled || ai.IsDead)
+            if (ai == null || !ai.isActiveAndEnabled || ai.IsDead || ai.IsMedic)
             {
                 continue;
             }
@@ -280,7 +280,7 @@ public class EnemyRangedTacticalSquad : MonoBehaviour
         EnemyTargetSensor sensor = ai.Sensor;
         EnemyNavMover mover = ai.Mover;
         EnemyRangedAttack ranged = ai.RangedAttack;
-        if (sensor == null || mover == null || ranged == null)
+        if (sensor == null || mover == null || ranged == null || ai.IsMedic)
         {
             return null;
         }
@@ -631,7 +631,7 @@ public class EnemyRangedTacticalSquad : MonoBehaviour
 
     private bool TickMember(EnemyAI ai, Transform target)
     {
-        if (ai == null || target == null)
+        if (ai == null || target == null || ai.IsMedic)
         {
             return false;
         }

@@ -72,6 +72,8 @@ public class EnemyCoverController : MonoBehaviour
     private EnemyNavMover mover;
     private EnemyRangedAttack rangedAttack;
     private NavMeshPath travelPath;
+    private EnemyAI enemyAI;
+    private bool isMedic;
     private readonly Vector3[] travelCorners = new Vector3[8];
 
     private bool hasCover;
@@ -117,7 +119,13 @@ public class EnemyCoverController : MonoBehaviour
         sensor = GetComponent<EnemyTargetSensor>();
         mover = GetComponent<EnemyNavMover>();
         rangedAttack = GetComponent<EnemyRangedAttack>();
+        enemyAI = GetComponent<EnemyAI>();
+        isMedic = GetComponent<EnemyMedicController>() != null || (enemyAI != null && enemyAI.IsMedic);
         travelPath = new NavMeshPath();
+        if (isMedic)
+        {
+            enabled = false; // medics run their own channel and must never enter cover bursts
+        }
     }
 
     private void OnEnable()
@@ -143,7 +151,7 @@ public class EnemyCoverController : MonoBehaviour
     /// </summary>
     public bool TickCover(Transform target)
     {
-        if (target == null)
+        if (target == null || isMedic || (enemyAI != null && enemyAI.IsMedic))
         {
             return false;
         }
@@ -654,6 +662,19 @@ public class EnemyCoverController : MonoBehaviour
 
         point = bestPoint;
         return true;
+    }
+
+    /// <summary>
+    /// Verifies that an existing world point breaks line of sight to the threat and is enclosed
+    /// by at least two distinct obstacles within <paramref name="enclosureDistance"/>.
+    /// </summary>
+    public static bool IsEnclosedCover(Vector3 point, Vector3 threatPosition, LayerMask obstacleMask, float eyeHeight, float enclosureDistance)
+    {
+        if (!HasLineOfSightBetweenStatic(point, threatPosition, true, obstacleMask, eyeHeight))
+        {
+            return false;
+        }
+        return CountEnclosingObstacles(point, null, obstacleMask, eyeHeight, enclosureDistance) >= 2;
     }
 
     private static bool HasLineOfSightBetweenStatic(Vector3 fromGround, Vector3 toGround, bool blockedExpected, LayerMask mask, float eyeHeight)

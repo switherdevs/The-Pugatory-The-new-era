@@ -66,6 +66,7 @@ public class EnemyAI : MonoBehaviour
     private EnemyMeleeAttack meleeAttack;
     private EnemyRangedAttack rangedAttack;
     private EnemyCoverController coverController;
+    private EnemyMedicController medicController;
     private HealthSystem healthSystem;
     private EnemyBodyStatusEffect bodyStatus;
 
@@ -113,6 +114,13 @@ public class EnemyAI : MonoBehaviour
     {
         get { if (coverController == null) AutoAssignComponents(); return coverController; }
     }
+
+    public EnemyMedicController MedicController
+    {
+        get { if (medicController == null) medicController = GetComponent<EnemyMedicController>(); return medicController; }
+    }
+
+    public bool IsMedic => MedicController != null;
 
     public float ChaseSpeed => chaseSpeed;
 
@@ -207,6 +215,7 @@ public class EnemyAI : MonoBehaviour
         if (meleeAttack == null) meleeAttack = GetComponent<EnemyMeleeAttack>();
         if (rangedAttack == null) rangedAttack = GetComponent<EnemyRangedAttack>();
         if (coverController == null) coverController = GetComponent<EnemyCoverController>();
+        if (medicController == null) medicController = GetComponent<EnemyMedicController>();
         if (healthSystem == null) healthSystem = GetComponent<HealthSystem>();
     }
 
@@ -254,6 +263,15 @@ public class EnemyAI : MonoBehaviour
             if (mover != null) mover.Stop();
             if (pathLine != null) pathLine.enabled = false;
             enabled = false;
+            return;
+        }
+
+        // Medic channel runs before grenade flee so a grenade abort releases the victim and lets
+        // TryHandleGrenadeFlee drive the medic away immediately. While channeling, TickMedic
+        // returns true and owns the frame (no combat/movement from normal AI).
+        if (MedicController != null && MedicController.TickMedic(this))
+        {
+            UpdatePathLineRenderer();
             return;
         }
 

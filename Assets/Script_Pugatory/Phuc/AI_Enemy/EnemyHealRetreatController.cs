@@ -257,6 +257,13 @@ public class EnemyHealRetreatController : MonoBehaviour
             return;
         }
 
+        // Crippled / rescue / medic-channel victims must stay in EnemyAI.AllEnemies so allies and medics can find them.
+        if (enemyAI != null && (enemyAI.IsCrippled || enemyAI.RescueBusy || enemyAI.RescueTick != null))
+        {
+            RestoreCombatControl();
+            return;
+        }
+
         bool hasAliveAlly = CheckAliveAllyNearby();
 
         if (phase == RetreatPhase.None)

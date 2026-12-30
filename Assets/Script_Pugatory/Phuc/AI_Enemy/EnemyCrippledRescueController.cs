@@ -233,9 +233,11 @@ public class EnemyCrippledRescueController : MonoBehaviour
                 continue;
             }
 
-            // Highest priority: a grenade near the rescuer aborts the drag immediately so its own
-            // grenade-flee logic (which runs before any hook) can take over next frame.
-            if (pair.phase == RescuePhase.Dragging && pair.rescuerSensor != null && pair.rescuerSensor.HasGrenadeThreat)
+            // Highest priority: a grenade near either side aborts the pair immediately so the rescuer's
+            // own grenade-flee logic (which runs before any hook) can take over next frame.
+            bool grenadeThreat = (pair.rescuerSensor != null && pair.rescuerSensor.HasGrenadeThreat)
+                || (pair.victimSensor != null && pair.victimSensor.HasGrenadeThreat);
+            if (grenadeThreat)
             {
                 TotalGrenadeAborts++;
                 pairBlockedUntil[pair.victim] = now + Mathf.Max(0.5f, pairRetryCooldown);
@@ -264,6 +266,7 @@ public class EnemyCrippledRescueController : MonoBehaviour
                         pair.phase = RescuePhase.MovingToBody;
                         pair.approachStartTime = now;
                         LockVictim(pair);
+                        pair.victim.RescueTick = s_tickDelegate;
                     }
                 }
                 continue;
@@ -322,7 +325,7 @@ public class EnemyCrippledRescueController : MonoBehaviour
             {
                 continue;
             }
-            if (pairByVictim.ContainsKey(victim) || guardedVictims.Contains(victim))
+            if (pairByVictim.ContainsKey(victim) || guardedVictims.Contains(victim) || victim.RescueBusy)
             {
                 continue;
             }
@@ -355,7 +358,7 @@ public class EnemyCrippledRescueController : MonoBehaviour
             {
                 continue;
             }
-            if (other.IsCrippled)
+            if (other.IsCrippled || other.IsMedic || other.RescueBusy)
             {
                 continue;
             }
@@ -567,6 +570,10 @@ public class EnemyCrippledRescueController : MonoBehaviour
                 pair.phase = RescuePhase.Engaging;
                 pair.nextCoverSearchTime = Time.time + Mathf.Max(0.5f, coverRetryInterval);
                 ReleaseVictim(pair);
+                if (pair.victim != null && pair.victim.RescueTick == s_tickDelegate)
+                {
+                    pair.victim.RescueTick = null;
+                }
                 return false;
             }
         }
@@ -585,9 +592,15 @@ public class EnemyCrippledRescueController : MonoBehaviour
             || mover.ReachedDestination;
         bool timedOut = Time.time - pair.dragStartTime >= Mathf.Max(2f, maxDragDuration);
 
-        if (arrived || timedOut)
+        if (timedOut)
         {
-            CompleteDrag(pair, timedOut);
+            AbortPair(pair, "drag timeout");
+            return false;
+        }
+
+        if (arrived)
+        {
+            CompleteDrag(pair, false);
             return false;
         }
 
@@ -697,6 +710,13 @@ public class EnemyCrippledRescueController : MonoBehaviour
         float sharpness = Mathf.Max(1f, dragFollowSharpness);
         float k = 1f - Mathf.Exp(-sharpness * Time.deltaTime);
         pair.victim.transform.position = Vector3.Lerp(pair.victim.transform.position, desired, k);
+
+        NavMeshHit safeHit;
+        if (NavMesh.SamplePosition(pair.victim.transform.position, out safeHit, 1.5f, NavMesh.AllAreas))
+        {
+            pair.lastSafePosition = safeHit.position;
+            pair.hasLastSafePosition = true;
+        }
 
         Vector3 faceDir = rescuerPos - pair.victim.transform.position;
         faceDir.y = 0f;
@@ -818,11 +838,15 @@ public class EnemyCrippledRescueController : MonoBehaviour
             {
                 Vector3 pos = victim.transform.position;
                 NavMeshHit hit;
-                bool sampled = NavMesh.SamplePosition(pos, out hit, 3f, NavMesh.AllAreas);
+                bool sampled = SampleNavMeshRadii(pos, 3f, 6f, out hit);
+                if (!sampled && pair.hasLastSafePosition)
+                {
+                    sampled = SampleNavMeshRadii(pair.lastSafePosition, 2f, 4f, out hit);
+                }
                 if (!sampled && pair.rescuer != null)
                 {
                     // Last resort: drop the body next to the rescuer, which is standing on the mesh.
-                    sampled = NavMesh.SamplePosition(pair.rescuer.transform.position, out hit, 3f, NavMesh.AllAreas);
+                    sampled = SampleNavMeshRadii(pair.rescuer.transform.position, 3f, 6f, out hit);
                 }
 
                 if (sampled)
@@ -951,5 +975,16 @@ public class EnemyCrippledRescueController : MonoBehaviour
         public float nextCoverSearchTime;
         public float dragStartTime;
         public float approachStartTime;
+        public Vector3 lastSafePosition;
+        public bool hasLastSafePosition;
+    }
+
+    private static bool SampleNavMeshRadii(Vector3 pos, float nearRadius, float farRadius, out NavMeshHit hit)
+    {
+        if (NavMesh.SamplePosition(pos, out hit, Mathf.Max(0.1f, nearRadius), NavMesh.AllAreas))
+        {
+            return true;
+        }
+        return NavMesh.SamplePosition(pos, out hit, Mathf.Max(nearRadius, farRadius), NavMesh.AllAreas);
     }
 }

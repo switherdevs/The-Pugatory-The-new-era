@@ -276,9 +276,37 @@ public class EnemyBodyStatusEffect : MonoBehaviour
         return true;
     }
 
+    public void KhoiPhucGayChan()
+    {
+        if (!dangBiGayChan && demPhatChan == 0)
+        {
+            return;
+        }
+
+        dangBiGayChan = false;
+        demPhatChan = 0;
+        mocPhatChanCuoi = -999f;
+        CapNhatTocDoDiChuyen();
+
+        EnemyAI ai = GetComponent<EnemyAI>();
+        if (ai != null)
+        {
+            ai.RefreshCombatStoppingDistance();
+        }
+
+        if (logSuKien)
+        {
+            Debug.Log("[BodyStatus] " + name + " duoc hoi phuc gay chan.");
+        }
+    }
+
     public void ThongBaoAIKhiBiDanh(Transform keTanCong = null)
     {
-        if (keTanCong == null) return;
+        EnemyAI ai = GetComponent<EnemyAI>();
+        if (ai != null)
+        {
+            EnemyMedicController.ThongBaoBiDanh(ai, keTanCong);
+        }
     }
 
     private void CapNhatTocDoDiChuyen()
