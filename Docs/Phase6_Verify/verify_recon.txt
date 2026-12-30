@@ -1,0 +1,7 @@
+=== PHASE 6 RECON: SPACEMARINE HEAD MODEL ===
+screen=1280x720 | time=95.12
+instantiated=Meshy_AI_Patriotic_Skull_Guardian_20261230_texture(Clone) boundsSize=(1.607, 1.596, 1.898) boundsCenter=(-7.235, 3.645, 16.998) pivotToBoundsCenter=(0.002, -0.003, -0.002)
+  viewA_idRot_camAtNegZ -> OK 584421 B
+  viewB_camAtPosZ -> OK 600760 B
+  viewC_camAtPosX -> OK 664029 B
+  viewD_camAtPosY -> OK 509600 B

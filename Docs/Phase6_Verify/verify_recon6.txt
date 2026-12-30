@@ -1,0 +1,16 @@
+  bar y=-0.70 RED
+  bar y=-0.60 GREEN
+  bar y=-0.50 RED
+  bar y=-0.40 GREEN
+  bar y=-0.30 RED
+  bar y=-0.20 GREEN
+  bar y=-0.10 RED
+  bar y=0.00 GREEN
+  bar y=0.10 RED
+  bar y=0.20 GREEN
+  bar y=0.30 RED
+  bar y=0.40 GREEN
+  bar y=0.50 RED
+  bar y=0.60 GREEN
+  bar y=0.70 RED
+cleanFront=OK 392384 d=14.0 fov=9.0 pxPerUnit=326.7

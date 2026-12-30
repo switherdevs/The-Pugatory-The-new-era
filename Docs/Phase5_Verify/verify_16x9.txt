@@ -1,0 +1,30 @@
+=== PHASE 5 ITEM 2c: NATIVE 16:9 SANITY (WHEEL LAYOUT) ===
+unity=6000.3.27f1 | screen=1280x720 | time=230.85
+presets: 16:9AspectIdx=1 p4_1280x720Idx=7
+wheelInstance=True
+--- A) NATIVE 16:9 ASPECT ---
+screen169=877x493 exact16x9=False withinRounding=True ratio=1.7789
+layoutScale169=0.753 overlaps=0 outside=0 sectorOverlaps=0 plates=16 zeroArea=0 sectors=10
+labelsOverflowingPlate=0 worstSlackPx=10.3 labelsWithDiacritics=14
+--- A2) FIXED 1920x1080 (EXACT 16:9 TARGET) ---
+screen1080=1920x1080 exact16x9=True
+layoutScale1080=1.000 overlaps=0 outside=0 sectorOverlaps=0 labelsOverflowingPlate=0 worstSlackPx=8.0
+--- B) RESTORED 1280x720 ---
+screenBack=1280x720 exact16x9=True
+layoutScale720=1.000 overlaps=0 outside=0 sectorOverlaps=0 labelsOverflowingPlate=0 worstSlackPx=8.0
+--- C) 16:9 SWEEP (layoutScale formula, shrink path) ---
+  640x360 k=0.530 halfV=180.0/180 halfH=189.5/320 fits=True verticalBinds=True
+  854x480 k=0.732 halfV=240.0/240 halfH=253.2/427 fits=True verticalBinds=True
+  960x540 k=0.832 halfV=270.0/270 halfH=285.0/480 fits=True verticalBinds=True
+  1280x720 k=1.000 halfV=320.0/360 halfH=338.0/640 fits=True verticalBinds=True
+  1600x900 k=1.000 halfV=320.0/450 halfH=338.0/800 fits=True verticalBinds=True
+  1920x1080 k=1.000 halfV=320.0/540 halfH=338.0/960 fits=True verticalBinds=True
+  2560x1440 k=1.000 halfV=320.0/720 halfH=338.0/1280 fits=True verticalBinds=True
+  3840x2160 k=1.000 halfV=320.0/1080 halfH=338.0/1920 fits=True verticalBinds=True
+sweepFits=8/8
+--- TEARDOWN ---
+closed=True
+cursorAfter lock=Locked visible=False | restored=True
+finalScreen=1280x720
+--- RESULT ---
+native16x9=PASS

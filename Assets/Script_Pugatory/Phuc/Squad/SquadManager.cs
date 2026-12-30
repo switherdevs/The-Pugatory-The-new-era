@@ -13,7 +13,9 @@ public enum SquadCommand
     FormationAttack,
     DefenseSquare,
     DefenseFrontline,
-    MoveToArea
+    MoveToArea,
+    // Phase 5 — APPEND-ONLY: "Gọi giúp đỡ" (recall/escort to Player, overrides posts + scatter).
+    RescuePlayer
 }
 
 /// <summary>
@@ -25,8 +27,17 @@ public class SquadManager : MonoBehaviour
     public static SquadManager Instance { get; private set; }
 
     private static readonly List<SquadTeammate> s_aliveTeammates = new List<SquadTeammate>();
+    // Phase 4: stable display names for the overhead HUD, indexed by squad order (#1..#4).
+    private static readonly string[] SquadAllyNames = { "VORN", "KAELEB", "DRAK", "THANE" };
+    public static string AllyNameForIndex(int index)
+    {
+        int i = Mathf.Clamp(index, 0, SquadAllyNames.Length - 1);
+        return SquadAllyNames[i];
+    }
     private static bool s_squadOwnsX;
     private static bool s_allLatch;
+    // Phase 5: "Phân tán chiến đấu" latch — ON = spread + maneuver, OFF = cohesive combat spacing.
+    private static bool s_scatterCombat;
 
     // ---- Phase 3: DesignatedPoint ownership (Double-X ping / FR-02, FR-03, FR-04, FR-08) ----
     private static Vector3 s_designatedPoint;
@@ -100,6 +111,24 @@ public class SquadManager : MonoBehaviour
         s_allLatch = on;
     }
 
+    /// <summary>
+    /// Phase 5 — "Phân tán chiến đấu" latch. ON: teammates spread out and maneuver during combat
+    /// (wide scatter anchors). OFF: default cohesive combat spacing around the target.
+    /// Persisted for the session until toggled again.
+    /// </summary>
+    public static bool ScatterCombat => s_scatterCombat;
+
+    public static bool ToggleScatterCombat()
+    {
+        s_scatterCombat = !s_scatterCombat;
+        return s_scatterCombat;
+    }
+
+    public static void SetScatterCombat(bool on)
+    {
+        s_scatterCombat = on;
+    }
+
     public static int TeammateCount => Mathf.Max(1, SquadConfig.Active.teammateCount);
 
     private readonly HashSet<SquadTeammate> selected = new HashSet<SquadTeammate>();
@@ -120,6 +149,7 @@ public class SquadManager : MonoBehaviour
         s_aliveTeammates.Clear();
         s_squadOwnsX = false;
         s_allLatch = false;
+        s_scatterCombat = false;
         s_hasDesignatedPoint = false;
         s_designatedPoint = Vector3.zero;
         s_designatedNormal = Vector3.up;
@@ -139,6 +169,9 @@ public class SquadManager : MonoBehaviour
         go.AddComponent<SquadWheelChatUI>();
         go.AddComponent<SquadWeaponInteract>();
         go.AddComponent<SquadPingMarkerUI>();
+        // Phase 4: all-squad NavMesh path preview (4 lines) + overhead HUD (health / name / #n).
+        go.AddComponent<SquadPathPreview>();
+        go.AddComponent<SquadOverheadHud>();
     }
 
     private void Awake()
@@ -240,6 +273,8 @@ public class SquadManager : MonoBehaviour
             float slotAngle = (i / (float)count) * Mathf.PI * 2f;
             Vector3 slotOffset = new Vector3(Mathf.Cos(slotAngle), 0f, Mathf.Sin(slotAngle)) * cfg.formationRadius;
             teammate.Init(this, slotOffset);
+            teammate.SetSquadIndex(i + 1);
+            teammate.SetDisplayName(SquadAllyNames[i % SquadAllyNames.Length]);
             SquadWeaponInteract.GiveStarterWeapon(teammate);
             Register(teammate);
         }
@@ -343,7 +378,8 @@ public class SquadManager : MonoBehaviour
         }
         else if (command == SquadCommand.DefenseSquare || command == SquadCommand.DefenseFrontline ||
                  command == SquadCommand.FormationAttack || command == SquadCommand.Follow ||
-                 command == SquadCommand.HoldPosition || command == SquadCommand.Attack)
+                 command == SquadCommand.HoldPosition || command == SquadCommand.Attack ||
+                 command == SquadCommand.RescuePlayer)
         {
             // Non-point orders keep the ping alive (lifetime only) but drop its order tag.
             if (s_hasDesignatedPoint && s_designatedOrder != SquadCommand.Follow)

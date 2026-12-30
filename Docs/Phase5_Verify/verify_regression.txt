@@ -1,0 +1,52 @@
+=== PHASE 5 ZERO-REGRESSION / SCOPE LOCK AUDIT ===
+unity=6000.3.27f1 | screen=1280x720 | time=20.50 | frame=2325
+HEAD=f731b78
+--- A) LOCKED FILES vs HEAD (git diff --numstat) ---
+lockedFilesChecked=19 changed=0 missing=0
+--- B) ALL TRACKED DIFFS (name-only) ---
+  M Assets/Resources/SquadConfig.asset
+  M Assets/Script_Pugatory/Phuc/Squad/SquadConfig.cs
+  M Assets/Script_Pugatory/Phuc/Squad/SquadFlowMotor.cs
+  M Assets/Script_Pugatory/Phuc/Squad/SquadManager.cs
+  M Assets/Script_Pugatory/Phuc/Squad/SquadTeammate.Combat.cs
+  M Assets/Script_Pugatory/Phuc/Squad/SquadTeammate.Traversal.cs
+  M Assets/Script_Pugatory/Phuc/Squad/SquadTeammate.cs
+  M Assets/Script_Pugatory/Phuc/Squad/SquadWheelChatUI.cs
+modifiedTrackedFiles=8
+--- C) SquadConfig.asset APPEND-ONLY PROOF ---
+headBytes=5152 workBytes=5974 byteDiffsInCommonPrefix=0 firstDiffAt=-1
+isStrictAppend=True addedLines=27 headLinesMissingFromWork=0 modifiedExistingKeys=0
+  + flowPathFirstStallTimeout: 1.2
+  + flowPathFirstDetourHold: 1.5
+  + flowPathFirstDetourProbe: 4.5
+  + flowPathFirstDetourScanInterval: 0.35
+  + squadPathPreviewEnabled: 1
+  + squadPathPreviewWidth: 0.12
+  + squadSpeechEnabled: 1
+  + squadSpeechMinInterval: 4
+  + squadSpeechBubbleLifetime: 4.5
+  + squadOverheadHudEnabled: 1
+  + squadOverheadHudMaxDistance: 60
+  + headTurnSpeedDeg: 420
+  + headYawLimitDeg: 75
+  + headPitchLimitDeg: 32
+  + headPlayerGazeRange: 30
+  + rescueArriveRadius: 2.4
+  + rescueTimeout: 8
+  + rescueSlotRadius: 1.6
+  + rescueSpeedMultiplier: 1.4
+  + scatterCombatRadius: 7
+  + scatterCombatCohesiveRadius: 2.2
+  + scatterCombatStickyDuration: 2.5
+  + targetLosBonus: 6
+  + targetThreatBonus: 8
+  + targetClaimPenalty: 9
+  + allyHeadPrefab: {fileID: 3759141355096716993, guid: 1b9556b4b0d4b914abe5409f120c9e8c, type: 3}
+--- D) RUNTIME INVARIANTS ---
+alive=4 capsule(0.35,nonTrigger)=4/4 timeScale=1 playing=True
+cursor lock=Locked visible=False
+wheelOpen=False attachmentMenuOpen=False allLatch=False scatterLatch=False
+SaveCursorState=True RestoreCursorState=True AttachmentMenuGate.IsOpen=True WarpReason.Landing=True ToggleAllLatch=True ToggleScatterCombat=True SquadCommand.RescuePlayer=True
+headLocalOffset=1.20
+--- RESULT ---
+zeroRegression=PASS

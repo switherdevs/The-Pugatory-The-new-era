@@ -1,0 +1,9 @@
+=== PHASE 6 BUILD: ALLY HEAD PREFAB ===
+prefabPath=Assets/Prefab/Phuc/Squad/AllyHead_SpaceMarine.prefab
+prefabGuid=1b9556b4b0d4b914abe5409f120c9e8c
+saved=True
+helmetScale=0.20 -> size=n/a
+helmetMat=Assets/Prefab/Phuc/Squad/Materials/AllyHead_SpaceMarine.mat guid=6cc50fae984862446a2efa5a99c69494
+visorMat=Assets/Prefab/Phuc/Squad/Materials/AllyHead_Visor.mat guid=9966e26ce5934f04987ef8bbb57117b9
+helmetColliders=0
+rootGameObjectFileID=3759141355096716993

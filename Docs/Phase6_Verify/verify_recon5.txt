@@ -1,0 +1,5 @@
+telephoto d=20.0 fov=8.0 pxPerUnit=257.41 screen=1280x720
+modelY range=2.847..4.443 (world)  baseY=3.648
+screenCenterY=360.0 -> modelY=0
+  tele_front -> OK 328115
+  tele_34 -> OK 105842

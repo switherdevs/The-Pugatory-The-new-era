@@ -1,0 +1,10 @@
+=== PHASE 5 ARTIFACT SHOT: HEAD GAZE IN COMBAT ===
+screen=1280x720 | time=29.66
+enemiesStaged=2 | alive=4 | harnessCameraDisabledIronStorm=True
+  #1 VORN gazeSrc=1 yaw=75.0 pitch=23.1 target=Enemy_Melete headScreen=(516, 419, 11) hasHead=True
+  #2 KAELEB gazeSrc=1 yaw=75.0 pitch=12.4 target=Enemy_TamXa (2) headScreen=(1734, -464, -3) hasHead=True
+  #3 DRAK gazeSrc=1 yaw=0.0 pitch=11.3 target=Enemy_TamXa (2) headScreen=(826, 424, 15) hasHead=True
+  #4 THANE gazeSrc=1 yaw=-0.1 pitch=8.6 target=Enemy_TamXa (2) headScreen=(997, 421, 12) hasHead=True
+alliesWithCombatGaze=4/4
+screenshot=OK 515735 bytes path=D:\unity 3d\Pugatory the new era ultra\Docs\Phase5_Verify\shot_squad_gaze.png
+cursor lock=Locked visible=False (never touched)

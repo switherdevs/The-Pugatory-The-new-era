@@ -1,0 +1,11 @@
+=== PHASE 6 TUNE: ALLY HEAD PREFAB ===
+meshRenderers=2
+  HelmetMesh mat=AllyHead_SpaceMarine lossyScale=(0.200, 0.200, 0.200) localPos=(0.000, 0.000, 0.000) localScale=(1.000, 1.000, 1.000)
+  Visor mat=AllyHead_Visor lossyScale=(0.170, 0.030, 0.050) localPos=(0.000, 0.004, 0.185) localScale=(0.170, 0.030, 0.050)
+helmetBounds min=(-0.160, -0.160, -0.190) max=(0.161, 0.159, 0.189) size=(0.321, 0.319, 0.380)
+helmetBottomLocalY=-0.160 (must stay above the body hull top 1.00 once mounted at +1.20)
+children=2
+  child[0]=Head
+  child[1]=Visor
+colliders=0
+layer=Ally

@@ -1,0 +1,35 @@
+[RETIRED / NGUNG DUNG] Harness gop dau tien (4 ally vs 2 enemy). Assertion cu FAIL vi 2 enemy khong du de do de-stack. Da thay bang: verify_destack.txt + verify_scatter.txt + verify_gaze_priority.txt. Giu lai lam lich su, KHONG dung lam ket luan Phase 5.
+=== PHASE 5 ITEM 3: SMART COMBAT TARGETING + SCATTER LATCH (LIVE A/B) ===
+unity=6000.3.27f1 | screen=1280x720 | time=57.75 | frame=8768
+--- SETUP ---
+alive=4 | enemiesTotal=24 | pool=2 | enemiesOnMesh=1 | playerHP=100/100
+cfg: targetClaimPenalty=9 targetLosBonus=6 targetThreatBonus=8 | scatterCombatRadius=7 cohesive=2.2 sticky=2.5 bandMin=4 flank=12
+scatterLatchBefore=False allLatchBefore=False
+  ring[0] Enemy_TamXa (2) pos=(-1.76, 0.48, 21.06) flatDistToPlayer=11.46
+--- A) SHIPPED claimPenalty=9 (4 allies vs 2 enemies) ---
+  targets: framesAllTargeted=360/360 meanDistinctTargets=1.47/4 maxAlliesOnOneEnemy=4 framesAllOnOneEnemy=191 frames3plusOnOne=291
+  claimantHistogram (frames x allies per enemy): 1=0 2=69 3=100 4=191
+  gazeSrc1Frames=1234 aimSamples=1060 meanErr=0.11 maxErr=4.98 deg
+  sticky: prematureCacheChanges=0 (must be 0) reResolvesAfterWindow=716
+  #1 VORN resolves=1 meanWedgeRadius=12.13 m | meanAllyToEnemy=9.13 m
+  #2 KAELEB resolves=1 meanWedgeRadius=5.76 m | meanAllyToEnemy=10.93 m
+  #3 DRAK resolves=1 meanWedgeRadius=17.41 m | meanAllyToEnemy=15.11 m
+  #4 THANE resolves=1 meanWedgeRadius=28.02 m | meanAllyToEnemy=19.76 m
+--- B) A/B BASELINE claimPenalty=0 (same fight, harness-only) ---
+  targets: framesAllTargeted=240/240 meanDistinctTargets=1.00/4 maxAlliesOnOneEnemy=4 framesAllOnOneEnemy=240 frames3plusOnOne=240
+  claimantHistogram: 1=0 2=0 3=0 4=240
+  deStack delta: meanDistinctTargets shipped=1.47 vs baseline=1.00 | framesAllOnOneEnemy shipped=191 vs baseline=240 | maxAlliesOnOneEnemy shipped=4 vs baseline=4
+--- C) SCATTER LATCH ON vs OFF (wedge radius at resolve time) ---
+  [ON ] #1 resolves=0 meanWedgeRadius=n/a m | meanAllyToEnemy=11.97 m
+  [ON ] #2 resolves=0 meanWedgeRadius=n/a m | meanAllyToEnemy=8.75 m
+  [ON ] #3 resolves=0 meanWedgeRadius=n/a m | meanAllyToEnemy=14.74 m
+  [ON ] #4 resolves=0 meanWedgeRadius=n/a m | meanAllyToEnemy=15.05 m
+  [OFF] #1 resolves=0 meanWedgeRadius=n/a m | meanAllyToEnemy=11.68 m
+  [OFF] #2 resolves=0 meanWedgeRadius=n/a m | meanAllyToEnemy=8.75 m
+  [OFF] #3 resolves=0 meanWedgeRadius=n/a m | meanAllyToEnemy=14.49 m
+  [OFF] #4 resolves=0 meanWedgeRadius=n/a m | meanAllyToEnemy=14.44 m
+  meanWedgeRadius: ON=0.00 m (0 allies) | OFF=0.00 m (0 allies) | delta=0.00 m
+  expected: ON = clamp(scatterCombatRadius=7, floor=4.50, ceil=12) ; OFF = clamp(min(dist, cohesive=2.2), same floor/ceil)
+  stickyViolations: ON=0 OFF=0 (both must be 0)
+--- RESULT ---
+smartCombat=FAIL

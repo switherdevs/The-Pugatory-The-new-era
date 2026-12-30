@@ -1,0 +1,84 @@
+=== PHASE 5 ITEM 2: VIETNAMESE WHEEL CHAT (10 SECTORS + 2 LATCHES) ===
+unity=6000.3.27f1 | screen=1280x720 | time=390.51 | frame=61422
+wheelInstance=True
+cursorBefore lock=Locked visible=False
+isOpenBefore=False
+opened=True
+layoutScale=1.000 innerBand=[66.0,152.0] outerBand=[160.0,250.0] latchY=279.0 counterY=-273.0
+overlaps=0 outside=0 sectorOverlaps=0
+--- PLATES (16) ---
+  Segment_0_Follow x[596,684] y[445,475] w=88 h=30
+  Segment_1_Attack x[696,784] y[345,375] w=88 h=30
+  Segment_2_HoldPosition x[596,684] y[245,275] w=88 h=30
+  Segment_3_GiveWeapon x[496,584] y[345,375] w=88 h=30
+  Segment_4_Rally x[794,926] y[345,375] w=132 h=30
+  Segment_5_FormationAttack x[684,816] y[536,566] w=132 h=30
+  Segment_6_DefenseSquare x[464,596] y[536,566] w=132 h=30
+  Segment_7_DefenseFrontline x[354,486] y[345,375] w=132 h=30
+  Segment_8_MoveToArea x[464,596] y[154,184] w=132 h=30
+  Segment_9_RescuePlayer x[684,816] y[154,184] w=132 h=30
+  AllLatch x[445,635] y[620,658] w=190 h=38
+  ScatterLatch x[645,835] y[620,658] w=190 h=38
+  SelectedCount x[540,740] y[74,100] w=200 h=26
+  RingLegendInner x[370,530] y[77,97] w=160 h=20
+  RingLegendOuter x[750,910] y[77,97] w=160 h=20
+  CenterHub x[620,660] y[340,380] w=40 h=40
+platesWithZeroArea=0
+--- SECTORS (10) ---
+  Sector_0_Follow ang[45.0,135.0] r[66.0,152.0]
+  Sector_1_Attack ang[315.0,45.0] r[66.0,152.0]
+  Sector_2_HoldPosition ang[225.0,315.0] r[66.0,152.0]
+  Sector_3_GiveWeapon ang[135.0,225.0] r[66.0,152.0]
+  Sector_4_Rally ang[330.0,30.0] r[160.0,250.0]
+  Sector_5_FormationAttack ang[30.0,90.0] r[160.0,250.0]
+  Sector_6_DefenseSquare ang[90.0,150.0] r[160.0,250.0]
+  Sector_7_DefenseFrontline ang[150.0,210.0] r[160.0,250.0]
+  Sector_8_MoveToArea ang[210.0,270.0] r[160.0,250.0]
+  Sector_9_RescuePlayer ang[270.0,330.0] r[160.0,250.0]
+--- TEXT LABELS (Vietnamese diacritics audit) ---
+  SelectedCount = "ĐÃ CHỌN 0 / 4" | font=LiberationSans size=16 prefW=109.0 rectW=200.0 diacritic=True
+  Label = "TẬP HỢP" | font=LiberationSans size=13 prefW=59.0 rectW=132.0 diacritic=True
+  HubGlyph = "X" | font=LiberationSans size=20 prefW=13.0 rectW=40.0 diacritic=False
+  Label = "THỦ VUÔNG" | font=LiberationSans size=13 prefW=77.0 rectW=132.0 diacritic=True
+  Label = "ĐƯA VŨ KHÍ" | font=LiberationSans size=14 prefW=80.0 rectW=88.0 diacritic=True
+  Label = "GIỮ VỊ TRÍ" | font=LiberationSans size=14 prefW=71.0 rectW=88.0 diacritic=True
+  Label = "TẤN CÔNG" | font=LiberationSans size=14 prefW=74.0 rectW=88.0 diacritic=True
+  RingLegendInner = "VÒNG TRONG: CƠ BẢN" | font=LiberationSans size=13 prefW=147.0 rectW=160.0 diacritic=True
+  RingLegendOuter = "VÒNG NGOÀI: CHỈ HUY" | font=LiberationSans size=13 prefW=145.0 rectW=160.0 diacritic=True
+  Label = "GỌI GIÚP ĐỠ" | font=LiberationSans size=13 prefW=84.0 rectW=132.0 diacritic=True
+  Label = "ĐỘI HÌNH TIẾN CÔNG" | font=LiberationSans size=12 prefW=123.0 rectW=132.0 diacritic=True
+  Label = "THEO SAU" | font=LiberationSans size=14 prefW=71.0 rectW=88.0 diacritic=False
+  Label = "TUYẾN ĐẦU" | font=LiberationSans size=13 prefW=75.0 rectW=132.0 diacritic=True
+  Label = "DI CHUYỂN" | font=LiberationSans size=13 prefW=71.0 rectW=132.0 diacritic=True
+  ScatterLatchLabel = "PHÂN TÁN: TẮT" | font=LiberationSans size=16 prefW=122.0 rectW=186.0 diacritic=True
+  AllLatchLabel = "CẢ ĐỘI: TẮT" | font=LiberationSans size=16 prefW=94.0 rectW=186.0 diacritic=True
+labelsWithDiacritics=14 labelsAsciiOnly=2
+--- POLAR HIT-TEST (exact angle + radius) ---
+  Sector_0_Follow -> Follow idx=0
+  Sector_1_Attack -> Attack idx=1
+  Sector_2_HoldPosition -> HoldPosition idx=2
+  Sector_3_GiveWeapon -> GiveWeapon idx=3
+  Sector_4_Rally -> Rally idx=4
+  Sector_5_FormationAttack -> FormationAttack idx=5
+  Sector_6_DefenseSquare -> DefenseSquare idx=6
+  Sector_7_DefenseFrontline -> DefenseFrontline idx=7
+  Sector_8_MoveToArea -> MoveToArea idx=8
+  Sector_9_RescuePlayer -> RescuePlayer idx=9
+hits=90/90
+--- DEAD ZONES (must MISS) ---
+  hub=MISS gap=MISS beyond=MISS
+--- LATCHES ---
+  ALL before=False toggled=True restored=True
+  SCATTER before=False toggled=True persisted=True restored=True
+--- RESCUE PLAYER DISPATCH ---
+  #1 cmd=RescuePlayer rescuing=True startCount=1
+  #2 cmd=RescuePlayer rescuing=True startCount=1
+  #3 cmd=RescuePlayer rescuing=True startCount=1
+  #4 cmd=RescuePlayer rescuing=True startCount=1
+rescuingCount=4/4
+overheadOrderTag(RescuePlayer)=GOI GIUP DO
+--- TEARDOWN ---
+closed=True
+cursorAfter lock=Locked visible=False | restored=True
+--- RESULT ---
+wheelVi=PASS

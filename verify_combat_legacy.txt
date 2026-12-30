@@ -1,0 +1,1 @@
+[RETIRED / NGUNG DUNG] Harness gop dau tien (4 ally vs 2 enemy). Assertion cu FAIL vi 2 enemy khong du de do de-stack. Da thay bang: verify_destack.txt + verify_scatter.txt + verify_gaze_priority.txt. Giu lai lam lich su, KHONG dung lam ket luan Phase 5.

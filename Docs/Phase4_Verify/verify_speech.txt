@@ -1,0 +1,42 @@
+=== PHASE 4 ITEM 4: OFFLINE PROCEDURAL SPEECH AGENT ===
+unity=6000.3.27f1 | screen=1280x720 | time=634.38 | frame=66411
+config: squadSpeechEnabled=True squadSpeechMinInterval=4.0 squadSpeechBubbleLifetime=4.5
+hudInstance=True
+
+--- LIVE LEDGER (SquadOverheadHud.SpokenLines) ---
+totalLinesSpoken=338 ledgerCount=338
+emptyLines=0 distinctLines=337 duplicateLines=1 maxRepeat=2 minLen=25 maxLen=69 nonAscii=0 emDashLines=58 hasLowercase=0
+mostRepeated="TA SIET VONG NGOAI; THEM XAC"
+
+first 20 live lines:
+  [0] ANH EM SIET CHIEM TUYEN; DEN GIO CUOI
+  [1] VI DE CHE! TIEN PHONG CHINH DIEM HEN
+  [2] THEO LOI THE, CHIEM TUYEN BAO VE DOI CAM KHONG THUONG TIEU
+  [3] DEN GIO CUOI — CHIEN BINH BAO VE NGAI VANG
+  [4] VI NGAI VANG! ANH GIU LANH CHIEN TUYEN
+  [5] BANG SAT VA LUA! TIEN PHONG DI THEO KIEN CHIEN TUYEN
+  [6] KHONG LUOT TRUOC! ANH EM QUET CU HANG RAO THEP
+  [7] THEO LOI THE, TA CHO CU BONG TOI
+  [8] CHO LENH — CHIEN BINH CANH GIAC LOI THE
+  [9] TIEN PHONG CHINH HANG RAO THEP; KHONG THUONG TIEU
+  [10] VI HOANG DE, TA GIU TAN HANG NGU
+  [11] VI DE CHE, ANH EM TIEN CHAT DOI HINH
+  [12] TIEN PHONG DI THEO DAU NAI; DEN GIO CUOI
+  [13] QUAN DOAN DI THEO BONG TOI; CHO DEN CHET
+  [14] DEN GIO CUOI — CHUNG TA BAO VE HANG NGU
+  [15] ANH CHINH DOI HINH; CHO LENH
+  [16] CHUNG TA SIET DOI HINH, DEN GIO CUOI
+  [17] NHAN DANH CHIEN DOAN! TA QUET CU BONG TOI
+  [18] BANG MAU, DOI CAM DI THEO THANG NGAI VANG
+  [19] VI NGAI VANG, QUAN DOAN TIEN CU VONG NGOAI
+
+--- GENERATOR MEASUREMENT (567 direct draws, 9 contexts x 63, squad slot = i%4) ---
+draws=567 empty=0 distinct=563 duplicateLines=3 maxRepeat=3 minLen=16 maxLen=67 nonAscii=0
+generatedCountDelta=567 collisionRetriesDelta=1
+distinctRatio=0.993
+
+--- OFFLINE PROOF ---
+SquadSpeechAgent is a pure static class (no MonoBehaviour, no AudioSource, no web call).
+bubbleLifetime=4.5 minInterval=4.0
+
+RESULT: PASS

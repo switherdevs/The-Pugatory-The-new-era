@@ -190,4 +190,30 @@ MonoBehaviour:
   combatEngagementRadiusOrdered: 55
   flowZipEntryStaggerDelay: 0.45
   flowZipExitOffsetRadius: 1
-
+  flowPathFirstEnabled: 1
+  flowPathFirstStallTimeout: 1.2
+  flowPathFirstDetourHold: 1.5
+  flowPathFirstDetourProbe: 4.5
+  flowPathFirstDetourScanInterval: 0.35
+  squadPathPreviewEnabled: 1
+  squadPathPreviewWidth: 0.12
+  squadSpeechEnabled: 1
+  squadSpeechMinInterval: 4
+  squadSpeechBubbleLifetime: 4.5
+  squadOverheadHudEnabled: 1
+  squadOverheadHudMaxDistance: 60
+  headTurnSpeedDeg: 420
+  headYawLimitDeg: 75
+  headPitchLimitDeg: 32
+  headPlayerGazeRange: 30
+  rescueArriveRadius: 2.4
+  rescueTimeout: 8
+  rescueSlotRadius: 1.6
+  rescueSpeedMultiplier: 1.4
+  scatterCombatRadius: 7
+  scatterCombatCohesiveRadius: 2.2
+  scatterCombatStickyDuration: 2.5
+  targetLosBonus: 6
+  targetThreatBonus: 8
+  targetClaimPenalty: 9
+  allyHeadPrefab: {fileID: 3759141355096716993, guid: 1b9556b4b0d4b914abe5409f120c9e8c, type: 3}

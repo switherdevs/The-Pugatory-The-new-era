@@ -8,14 +8,21 @@ using UnityEngine.UI;
 /// Runtime radial Wheel Chat. Saves/restores OS cursor state on open/close, disable, and
 /// PlayMode exit. While open, WeaponSystem/IronStormCamera are gated through IsOpen.
 ///
-/// Visual direction (ui-ux-pro-max -> style domain "hud-sci-fi-fui", palette authored by hand for
-/// the grimdark 40K brief): dark translucent backdrop, thin iron/bronze panel borders, muted brass
-/// hover, monospace-style uppercase labels, decorative corner brackets, two clearly separated rings.
+/// Phase 4 — TRUE RADIAL SECTORS (replaces the Phase 3 rectangular plates).
+///   * Inner ring : 4 legacy commands, 90 degree sectors centred on N/E/S/W.
+///   * Outer ring : 5 command sectors, 72 degree sectors centred on 0/72/144/216/288.
+///   * ALL latch  : separate rectangular latch plate above the wheel (a latch, not a command,
+///                  so it cannot be a 6th sector — 5 x 72 already closes the circle).
+/// Every sector is drawn as a real annulus wedge (procedural texture, alpha anti-aliased) and the
+/// hover resolver is an EXACT angle + radius test over the same spans that are drawn, so what the
+/// pointer picks is what the eye sees. No rectangle is used for command hit-testing any more.
 ///
-/// Resolution safety: every radius/size is derived from the live viewport instead of being a fixed
-/// pixel constant. The previous build hard-coded InnerRingRadius 150 / OuterRingRadius 300, so on a
-/// 270 px-tall Game view the outer ring fell outside the screen and only 2 of 5 outer wedges were
-/// ever reachable by the mouse (measured: 3/5 outer commands unclickable).
+/// Visual direction (ui-ux-pro-max -> style domain "hud-sci-fi-fui", palette authored by hand for
+/// the grimdark 40K brief): dark translucent backdrop, thin iron/bronze sector frames, muted brass
+/// hover, uppercase monospace-style labels, decorative corner brackets, two clearly separated rings.
+///
+/// Resolution safety: every radius/size is derived from the live viewport through ONE scale factor
+/// k authored at 1280x720, so the whole wheel always fits the Game view.
 /// </summary>
 public class SquadWheelChatUI : MonoBehaviour
 {
@@ -38,6 +45,11 @@ public class SquadWheelChatUI : MonoBehaviour
     private RectTransform allLatchRect;
     private Image allLatchImage;
     private Image allLatchBorder;
+    private Text scatterLatchText;
+    private RectTransform scatterLatchRect;
+    private Image scatterLatchImage;
+    private Image scatterLatchBorder;
+    private bool scatterLatchHovered;
     private Image[] segmentFills;
     private Image[] segmentBorders;
     private Text[] segmentTexts;
@@ -46,52 +58,92 @@ public class SquadWheelChatUI : MonoBehaviour
     private SquadCommand hoveredCommand = SquadCommand.Follow;
     private bool hasHovered;
     private bool allLatchHovered;
+    private int hoveredSectorIndex = -1;
 
     // ---- Resolution-safe layout, recomputed from the live viewport (pixels) ----
-    private float innerRingRadius = 130f;
-    private float outerRingRadius = 240f;
-    private float hoverDeadzone = 28f;
-    private int laidOutWidth;
-    private int laidOutHeight;
-    private float outerSlotW = 168f;
-    private float outerSlotH = 44f;
-    private float innerSlotW = 140f;
-    private float innerSlotH = 32f;
-    private float layoutMargin = 10f;
-    private float layoutGap = 10f;
-    private float layoutLatchH = 40f;
-    private float layoutCounterH = 26f;
-    private float layoutCounterW = 256f;
-    private float layoutLegendW = 112f;
-    private float layoutLegendH = 18f;
-    private float layoutBracketPad = 12f;
+    // Authored at a 1280x720 Game view, then multiplied by the single factor k.
+    private const float DesignInnerBandInner = 66f;
+    private const float DesignInnerBandOuter = 152f;
+    private const float DesignOuterBandInner = 160f;
+    private const float DesignOuterBandOuter = 250f;
+    private const float DesignInnerLabelRadius = 100f;
+    private const float DesignOuterLabelRadius = 220f;
+    private const float DesignInnerLabelW = 88f;
+    private const float DesignInnerLabelH = 30f;
+    private const float DesignOuterLabelW = 132f;
+    private const float DesignOuterLabelH = 30f;
+    private const float DesignLatchH = 38f;
+    private const float DesignLatchW = 190f;
+    private const float DesignCounterW = 200f;
+    private const float DesignCounterH = 26f;
+    private const float DesignLegendW = 160f;
+    private const float DesignLegendH = 20f;
+    private const float DesignHub = 40f;
+    private const float DesignGap = 10f;
+    private const float DesignMargin = 10f;
+    private const float DesignBracketPad = 12f;
+    // The wedge texture is authored with a 3% margin so the outer arc keeps its anti-aliasing.
+    private const float TextureMargin = 1.03f;
+
+    private float layoutScale = 1f;
+    private float innerBandInner = DesignInnerBandInner;
+    private float innerBandOuter = DesignInnerBandOuter;
+    private float outerBandInner = DesignOuterBandInner;
+    private float outerBandOuter = DesignOuterBandOuter;
+    private float innerRingRadius = DesignInnerLabelRadius;
+    private float outerRingRadius = DesignOuterLabelRadius;
+    private float ringSplitRadius = 156f;
+    private float innerLabelW = DesignInnerLabelW;
+    private float innerLabelH = DesignInnerLabelH;
+    private float outerLabelW = DesignOuterLabelW;
+    private float outerLabelH = DesignOuterLabelH;
+    private float layoutGap = DesignGap;
+    private float layoutMargin = DesignMargin;
+    private float layoutBracketPad = DesignBracketPad;
+    private float layoutLatchH = DesignLatchH;
+    private float layoutLatchW = DesignLatchW;
+    private float layoutCounterH = DesignCounterH;
+    private float layoutCounterW = DesignCounterW;
+    private float layoutLegendW = DesignLegendW;
+    private float layoutLegendH = DesignLegendH;
     private float layoutBracketHalf = 300f;
-    private float ringSplitRadius = 200f;
     private float latchY = 300f;
     private float counterY = -160f;
-    private float hubSize = 44f;
+    private float hubSize = DesignHub;
+    private int laidOutWidth;
+    private int laidOutHeight;
     private int lastLayoutOverlapCount;
     private int lastLayoutOutsideCount;
+    private int lastSectorOverlapCount;
     private readonly Vector3[] cornerBuffer = new Vector3[4];
-    private readonly Rect[] plateRects = new Rect[16];
+    private readonly Rect[] plateRects = new Rect[24];
     private int plateCount;
 
     public float OuterRingRadius => outerRingRadius;
     public float InnerRingRadius => innerRingRadius;
-    public float OuterSlotWidth => outerSlotW;
-    public float OuterSlotHeight => outerSlotH;
-    public float InnerSlotWidth => innerSlotW;
-    public float InnerSlotHeight => innerSlotH;
+    public float OuterSlotWidth => outerLabelW;
+    public float OuterSlotHeight => outerLabelH;
+    public float InnerSlotWidth => innerLabelW;
+    public float InnerSlotHeight => innerLabelH;
     public float RingSplitRadius => ringSplitRadius;
     public float LatchY => latchY;
     public float CounterY => counterY;
     public float BracketHalf => layoutBracketHalf;
+    public float LayoutScale => layoutScale;
+    public float InnerBandInner => innerBandInner;
+    public float InnerBandOuter => innerBandOuter;
+    public float OuterBandInner => outerBandInner;
+    public float OuterBandOuter => outerBandOuter;
     /// <summary>Plate-vs-plate AABB overlaps measured on the REAL rects after the last ApplyLayout.</summary>
     public int LastLayoutOverlapCount => lastLayoutOverlapCount;
     /// <summary>Plate corners that fall outside the live viewport after the last ApplyLayout.</summary>
     public int LastLayoutOutsideCount => lastLayoutOutsideCount;
+    /// <summary>Sector-vs-sector angular/radial overlaps (must be 0: the spans tile the circle).</summary>
+    public int LastSectorOverlapCount => lastSectorOverlapCount;
     /// <summary>Minimum allowed gap between two adjacent plates, in screen pixels.</summary>
     public const float MinSlotGap = 8f;
+    /// <summary>Angular gutter baked into the drawn wedges so neighbouring arcs read as separate.</summary>
+    public const float SectorGutterDegrees = 1.0f;
 
     /// <summary>One measured wheel plate: its label and its real screen-space AABB.</summary>
     public struct WheelPlate
@@ -100,14 +152,25 @@ public class SquadWheelChatUI : MonoBehaviour
         public Rect rect;
     }
 
+    /// <summary>One drawn command sector: exact angular span and radial band, in screen pixels.</summary>
+    public struct WheelSector
+    {
+        public string name;
+        public SquadCommand command;
+        public float startAngle;
+        public float endAngle;
+        public float innerRadius;
+        public float outerRadius;
+    }
+
     /// <summary>
     /// The plates the wheel actually draws, measured from the live RectTransforms (world corners,
-    /// screen pixels). Nested decorations (the 2 px fill inset inside a plate, the full-screen
-    /// backdrop, the corner bracket bars) are intentionally excluded: they are supposed to overlap.
+    /// screen pixels). Nested decorations (the full-screen backdrop, the corner bracket bars) are
+    /// intentionally excluded: they are supposed to overlap.
     /// </summary>
     public WheelPlate[] GetPlates()
     {
-        WheelPlate[] tmp = new WheelPlate[(segmentRects != null ? segmentRects.Length : 0) + 5];
+        WheelPlate[] tmp = new WheelPlate[(segmentRects != null ? segmentRects.Length : 0) + 6];
         int k = 0;
         if (segmentRects != null)
         {
@@ -120,12 +183,33 @@ public class SquadWheelChatUI : MonoBehaviour
             }
         }
         tmp[k++] = MakePlate("AllLatch", allLatchRect);
+        tmp[k++] = MakePlate("ScatterLatch", scatterLatchRect);
         tmp[k++] = MakePlate("SelectedCount", selectedText != null ? selectedText.rectTransform : null);
         tmp[k++] = MakePlate("RingLegendInner", ringLegendInner != null ? ringLegendInner.rectTransform : null);
         tmp[k++] = MakePlate("RingLegendOuter", ringLegendOuter != null ? ringLegendOuter.rectTransform : null);
         tmp[k++] = MakePlate("CenterHub", hubRect);
         WheelPlate[] result = new WheelPlate[k];
         System.Array.Copy(tmp, result, k);
+        return result;
+    }
+
+    /// <summary>Exact geometry of every command sector (the same spans the hover resolver uses).</summary>
+    public WheelSector[] GetSectors()
+    {
+        if (segmentCommands == null) return new WheelSector[0];
+        WheelSector[] result = new WheelSector[segmentCommands.Length];
+        for (int i = 0; i < segmentCommands.Length; i++)
+        {
+            bool outer = i >= InnerSectorCount;
+            float center = SectorCenterFor(i);
+            float span = SectorSpanFor(i);
+            result[i].name = "Sector_" + i + "_" + segmentCommands[i];
+            result[i].command = segmentCommands[i];
+            result[i].startAngle = NormalizeAngle(center - span * 0.5f);
+            result[i].endAngle = NormalizeAngle(center + span * 0.5f);
+            result[i].innerRadius = outer ? outerBandInner : innerBandInner;
+            result[i].outerRadius = outer ? outerBandOuter : innerBandOuter;
+        }
         return result;
     }
 
@@ -169,18 +253,34 @@ public class SquadWheelChatUI : MonoBehaviour
     private static readonly Color AllOnText = new Color(0.784f, 0.949f, 0.804f, 1f);
     private static readonly Color AllOffFill = new Color(0.086f, 0.098f, 0.118f, 0.94f);
 
-    // Outer ring (Phase 3) wedge centres in degrees: E, NE, N, NW, W... distributed evenly.
-    private static readonly float[] OuterRingSlotAngles = { 0f, 72f, 144f, 216f, 288f };
-    // Inner ring (legacy 4) wedge centres: N, E, S, W.
+    // Outer ring sector centres in degrees: 6 sectors of 60 deg (Phase 5 added "Gọi giúp đỡ").
+    private static readonly float[] OuterRingSlotAngles = { 0f, 60f, 120f, 180f, 240f, 300f };
+    // Inner ring (legacy 4) sector centres: N, E, S, W.
     private static readonly float[] InnerRingSlotAngles = { 90f, 0f, 270f, 180f };
+    private const int InnerSectorCount = 4;
+    private const float InnerSectorSpan = 90f;
+    private const float OuterSectorSpan = 60f;
     private static readonly SquadCommand[] OuterRingCommands =
     {
         SquadCommand.Rally,
         SquadCommand.FormationAttack,
         SquadCommand.DefenseSquare,
         SquadCommand.DefenseFrontline,
-        SquadCommand.MoveToArea
+        SquadCommand.MoveToArea,
+        SquadCommand.RescuePlayer
     };
+
+    /// <summary>Sector angular span for a flat sector index (inner ring first, outer ring after).</summary>
+    private static float SectorSpanFor(int index)
+    {
+        return index < InnerSectorCount ? InnerSectorSpan : OuterSectorSpan;
+    }
+
+    /// <summary>Sector centre angle for a flat sector index.</summary>
+    private static float SectorCenterFor(int index)
+    {
+        return index < InnerSectorCount ? InnerRingSlotAngles[index] : OuterRingSlotAngles[index - InnerSectorCount];
+    }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatics()
@@ -260,6 +360,8 @@ public class SquadWheelChatUI : MonoBehaviour
         hoveredCommand = SquadCommand.Follow;
         hasHovered = false;
         allLatchHovered = false;
+        scatterLatchHovered = false;
+        hoveredSectorIndex = -1;
         if (canvas != null) canvas.gameObject.SetActive(true);
         // Rect geometry (world corners) is only trustworthy once the canvas is live and the
         // hierarchy has been laid out, so re-run the pass and re-measure the plates here.
@@ -311,14 +413,62 @@ public class SquadWheelChatUI : MonoBehaviour
 
         UpdateHoverFromMouse();
 
-        // ALL is a latch: a left click toggles it and keeps the wheel open so a command can
-        // still be confirmed afterwards.
+        // ALL and PHÂN TÁN are latches: a left click toggles them and keeps the wheel open so a
+        // command can still be confirmed afterwards.
         if (allLatchHovered && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
         {
             SquadManager.ToggleAllLatch();
         }
+        if (scatterLatchHovered && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
+        {
+            SquadManager.ToggleScatterCombat();
+        }
 
         RefreshHighlight();
+    }
+
+    // ---------------------------------------------------------------------
+    // EXACT angle + radius hover resolution (Phase 4)
+    // ---------------------------------------------------------------------
+
+    /// <summary>
+    /// Resolves the sector under a screen point with an exact polar test: the point's angle must
+    /// fall inside the sector's own angular span and its radius inside the sector's own radial
+    /// band. No rectangle is involved, so the pick matches the drawn annulus wedge exactly.
+    /// Returns true and the command when a sector is hit; false for the hub dead zone, the gap
+    /// between the two rings, and anything beyond the outer radius.
+    /// </summary>
+    public bool ResolveCommandAt(Vector2 screenPos, out SquadCommand command, out int sectorIndex)
+    {
+        command = SquadCommand.Follow;
+        sectorIndex = -1;
+        if (segmentCommands == null) return false;
+
+        Vector2 center = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
+        Vector2 delta = screenPos - center;
+        float radius = delta.magnitude;
+        float angle = Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg;
+        if (angle < 0f) angle += 360f;
+
+        bool inInner = radius >= innerBandInner && radius <= innerBandOuter;
+        bool inOuter = radius >= outerBandInner && radius <= outerBandOuter;
+        if (!inInner && !inOuter) return false;
+
+        int first = inInner ? 0 : InnerSectorCount;
+        int last = inInner ? InnerSectorCount : segmentCommands.Length;
+        for (int i = first; i < last; i++)
+        {
+            float span = SectorSpanFor(i);
+            float centerAngle = SectorCenterFor(i);
+            float off = Mathf.DeltaAngle(centerAngle, angle);
+            if (Mathf.Abs(off) <= span * 0.5f)
+            {
+                command = segmentCommands[i];
+                sectorIndex = i;
+                return true;
+            }
+        }
+        return false;
     }
 
     private void UpdateHoverFromMouse()
@@ -327,59 +477,34 @@ public class SquadWheelChatUI : MonoBehaviour
 
         Vector2 mousePos = Mouse.current.position.ReadValue();
 
-        // ALL toggle is a rectangle hit-test, not an angle: the radial wheel math cannot reach it.
+        // ALL and PHÂN TÁN toggles are latch plates, not command sectors: rectangular hit-test by
+        // design (the radial resolver never resolves a rectangle).
         bool overAll = allLatchRect != null &&
                        RectTransformUtility.RectangleContainsScreenPoint(allLatchRect, mousePos, null);
+        bool overScatter = scatterLatchRect != null &&
+                           RectTransformUtility.RectangleContainsScreenPoint(scatterLatchRect, mousePos, null);
         allLatchHovered = overAll;
-        if (overAll)
+        scatterLatchHovered = overScatter;
+        if (overAll || overScatter)
         {
             hasHovered = false;
+            hoveredSectorIndex = -1;
             return;
         }
 
-        Vector2 screenCenter = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
-        Vector2 delta = mousePos - screenCenter;
-        if (delta.sqrMagnitude < hoverDeadzone * hoverDeadzone)
+        SquadCommand hit;
+        int idx;
+        if (ResolveCommandAt(mousePos, out hit, out idx))
+        {
+            hasHovered = true;
+            hoveredCommand = hit;
+            hoveredSectorIndex = idx;
+        }
+        else
         {
             hasHovered = false;
-            return;
+            hoveredSectorIndex = -1;
         }
-
-        float angle = Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg;
-        if (angle < 0f) angle += 360f;
-
-        hasHovered = true;
-        float radius = delta.magnitude;
-
-        if (radius < ringSplitRadius)
-        {
-            // Inner ring: legacy 4 segments of 90 degrees starting at 45 deg so each sits at N/E/S/W.
-            if (angle >= 45f && angle < 135f) hoveredCommand = SquadCommand.Follow;
-            else if (angle >= 315f || angle < 45f) hoveredCommand = SquadCommand.Attack;
-            else if (angle >= 135f && angle < 225f) hoveredCommand = SquadCommand.GiveWeapon;
-            else hoveredCommand = SquadCommand.HoldPosition;
-            return;
-        }
-
-        // Outer ring: 5 Phase 3 commands, each a 72 degree wedge centred on its own slot angle.
-        hoveredCommand = OuterRingCommands[NearestOuterSlot(angle)];
-    }
-
-    /// <summary>Slot index of the outer ring whose wedge centre is closest to <paramref name="angle"/>.</summary>
-    private static int NearestOuterSlot(float angle)
-    {
-        int best = 0;
-        float bestDelta = float.MaxValue;
-        for (int i = 0; i < OuterRingSlotAngles.Length; i++)
-        {
-            float d = Mathf.Abs(Mathf.DeltaAngle(angle, OuterRingSlotAngles[i]));
-            if (d < bestDelta)
-            {
-                bestDelta = d;
-                best = i;
-            }
-        }
-        return best;
     }
 
     private void RefreshHighlight()
@@ -387,13 +512,13 @@ public class SquadWheelChatUI : MonoBehaviour
         if (selectedText != null)
         {
             int count = SquadManager.Instance != null ? SquadManager.Instance.SelectedCount : 0;
-            selectedText.text = "DA CHON " + count + " / " + SquadManager.TeammateCount;
+            selectedText.text = "ĐÃ CHỌN " + count + " / " + SquadManager.TeammateCount;
         }
 
         bool allOn = SquadManager.AllLatch;
         if (allLatchText != null)
         {
-            allLatchText.text = "ALL: " + (allOn ? "ON" : "OFF");
+            allLatchText.text = "CẢ ĐỘI: " + (allOn ? "BẬT" : "TẮT");
             allLatchText.color = allOn ? AllOnText : (allLatchHovered ? TextHover : TextIdle);
         }
         if (allLatchImage != null)
@@ -405,11 +530,26 @@ public class SquadWheelChatUI : MonoBehaviour
             allLatchBorder.color = allOn ? AllOnBorder : (allLatchHovered ? BorderHover : BorderIdle);
         }
 
+        bool scatterOn = SquadManager.ScatterCombat;
+        if (scatterLatchText != null)
+        {
+            scatterLatchText.text = "PHÂN TÁN: " + (scatterOn ? "BẬT" : "TẮT");
+            scatterLatchText.color = scatterOn ? AllOnText : (scatterLatchHovered ? TextHover : TextIdle);
+        }
+        if (scatterLatchImage != null)
+        {
+            scatterLatchImage.color = scatterOn ? AllOnFill : (scatterLatchHovered ? FillHover : AllOffFill);
+        }
+        if (scatterLatchBorder != null)
+        {
+            scatterLatchBorder.color = scatterOn ? AllOnBorder : (scatterLatchHovered ? BorderHover : BorderIdle);
+        }
+
         if (segmentFills == null) return;
         for (int i = 0; i < segmentFills.Length; i++)
         {
-            bool active = hasHovered && segmentCommands[i] == hoveredCommand;
-            bool outer = i >= 4;
+            bool active = hasHovered && hoveredSectorIndex == i;
+            bool outer = i >= InnerSectorCount;
             if (segmentFills[i] != null) segmentFills[i].color = active ? FillHover : (outer ? PanelOuter : PanelInner);
             if (segmentBorders[i] != null) segmentBorders[i].color = active ? BorderHover : (outer ? BorderOuterIdle : BorderIdle);
             if (segmentTexts[i] != null) segmentTexts[i].color = active ? TextHover : TextIdle;
@@ -431,11 +571,18 @@ public class SquadWheelChatUI : MonoBehaviour
     // Resolution-safe layout
     // ---------------------------------------------------------------------
 
+    private static float NormalizeAngle(float a)
+    {
+        a %= 360f;
+        if (a < 0f) a += 360f;
+        return a;
+    }
+
     /// <summary>
-    /// Derives every radius from the live viewport so the whole wheel (including the ALL latch and
-    /// the corner brackets) always fits inside the Game view. Measured failure of the fixed-pixel
-    /// build: 1280x270 view -> outer ring at 300 px was entirely off-screen (half height 135 px),
-    /// so only the two wedges closest to the horizontal axis could ever be hovered.
+    /// Derives every radius from the live viewport through ONE scale factor k so the whole wheel
+    /// (both rings, the ALL latch, the selection counter, the legends and the brackets) always
+    /// fits inside the Game view. Authored at 1280x720; k is capped at 1 so the authored geometry
+    /// is exact at 720p and only ever shrinks on smaller views.
     /// </summary>
     private void RecomputeLayout()
     {
@@ -444,70 +591,42 @@ public class SquadWheelChatUI : MonoBehaviour
         float halfW = w * 0.5f;
         float halfH = h * 0.5f;
 
-        // Every metric is authored at a 1280x720 Game view (half height 360 px) and then scaled by a
-        // single factor so the whole wheel — both rings, the ALL latch, the selection counter, the
-        // ring legends and the corner brackets — always fits the live viewport. The previous build
-        // derived each ring independently from minSide, so at 1280x720 the inner and outer plates on
-        // the 0-degree axis overlapped by 44 px (measured: 2 plate-vs-plate overlaps) and the ring
-        // legends sat at -(outerRingRadius + 8) which pushed them off the left edge of the Game view.
-        const float designOuterRadius = 250f;
-        const float designOuterW = 164f;
-        const float designOuterH = 40f;
-        const float designInnerRadius = 90f;
-        const float designInnerW = 124f;
-        const float designInnerH = 32f;
-        const float designLatchH = 38f;
-        const float designCounterW = 256f;
-        const float designCounterH = 26f;
-        const float designLegendW = 112f;
-        const float designLegendH = 18f;
-        const float designGap = 10f;
-        const float designMargin = 10f;
-        const float designBracketPad = 12f;
-        const float designHub = 44f;
+        float ringTop = DesignOuterBandOuter;
+        float needV = Mathf.Max(ringTop + DesignGap + DesignLatchH,
+                                ringTop + DesignGap + DesignCounterH);
+        float needH = DesignOuterBandOuter + DesignOuterLabelW * 0.5f;
+        // Legends flank the selection counter on its own row.
+        needH = Mathf.Max(needH, DesignCounterW * 0.5f + DesignGap + DesignLegendW);
+        // Phase 5: two latch plates sit side by side above the wheel (CẢ ĐỘI + PHÂN TÁN).
+        needH = Mathf.Max(needH, DesignLatchW + DesignGap * 0.5f);
 
-        // Vertical budget: the outer ring's 72/288-degree plates are the top/bottom extremes
-        // (sin 72 = 0.9511), then the ALL latch above and the selection counter below.
-        float ringTop = 0.9511f * designOuterRadius + designOuterH * 0.5f;
-        float needV = Mathf.Max(ringTop + designGap + designLatchH,
-                                ringTop + designGap + designCounterH);
-        // Horizontal budget: the 0-degree outer plate is the widest extent; the legend row must
-        // also fit beside the selection counter.
-        float needH = Mathf.Max(designOuterRadius + designOuterW * 0.5f,
-                                designCounterW * 0.5f + designGap + designLegendW);
+        float availV = Mathf.Max(40f, halfH - DesignMargin - DesignBracketPad);
+        float availH = Mathf.Max(40f, halfW - DesignMargin - DesignBracketPad);
+        layoutScale = Mathf.Clamp(Mathf.Min(availV / needV, availH / needH), 0.30f, 1.0f);
+        float k = layoutScale;
 
-        float availV = Mathf.Max(40f, halfH - designMargin - designBracketPad);
-        float availH = Mathf.Max(40f, halfW - designMargin - designBracketPad);
-        float k = Mathf.Clamp(Mathf.Min(availV / needV, availH / needH), 0.30f, 1.25f);
-
-        outerRingRadius = designOuterRadius * k;
-        outerSlotW = designOuterW * k;
-        outerSlotH = designOuterH * k;
-        innerRingRadius = designInnerRadius * k;
-        innerSlotW = designInnerW * k;
-        innerSlotH = designInnerH * k;
-        layoutGap = designGap * k;
-        layoutMargin = designMargin;
-        layoutBracketPad = designBracketPad;
-        layoutLatchH = designLatchH * k;
-        layoutCounterH = designCounterH * k;
-        layoutCounterW = designCounterW * k;
-        layoutLegendW = designLegendW * k;
-        layoutLegendH = designLegendH * k;
-
-        // The centre hub must clear the inner ring's plates with the same gap every other plate
-        // gets; the 44 px design diameter left only 6.6 px at 1280x720, so cap it against the
-        // REAL free radius instead of trusting the design constant.
-        float innerFree = innerRingRadius - innerSlotW * 0.5f;
-        hubSize = Mathf.Max(10f, Mathf.Min(designHub * k, 2f * (innerFree - layoutGap)));
-
-        // Midpoint of the empty band between the inner plate edge and the outer plate edge: this is
-        // the exact radius where the pointer crosses from the inner ring to the outer ring.
-        float innerEdge = innerRingRadius + innerSlotW * 0.5f;
-        float outerEdge = outerRingRadius - outerSlotW * 0.5f;
-        ringSplitRadius = (innerEdge + outerEdge) * 0.5f;
-
-        hoverDeadzone = Mathf.Clamp(outerRingRadius * 0.13f, 14f, 40f);
+        innerBandInner = DesignInnerBandInner * k;
+        innerBandOuter = DesignInnerBandOuter * k;
+        outerBandInner = DesignOuterBandInner * k;
+        outerBandOuter = DesignOuterBandOuter * k;
+        innerRingRadius = DesignInnerLabelRadius * k;
+        outerRingRadius = DesignOuterLabelRadius * k;
+        innerLabelW = DesignInnerLabelW * k;
+        innerLabelH = DesignInnerLabelH * k;
+        outerLabelW = DesignOuterLabelW * k;
+        outerLabelH = DesignOuterLabelH * k;
+        layoutGap = DesignGap * k;
+        layoutMargin = DesignMargin;
+        layoutBracketPad = DesignBracketPad;
+        layoutLatchH = DesignLatchH * k;
+        layoutLatchW = DesignLatchW * k;
+        layoutCounterH = DesignCounterH * k;
+        layoutCounterW = DesignCounterW * k;
+        layoutLegendW = DesignLegendW * k;
+        layoutLegendH = DesignLegendH * k;
+        hubSize = Mathf.Max(10f, DesignHub * k);
+        // Exact midpoint of the dead band between the two rings.
+        ringSplitRadius = (innerBandOuter + outerBandInner) * 0.5f;
         laidOutWidth = w;
         laidOutHeight = h;
     }
@@ -517,48 +636,85 @@ public class SquadWheelChatUI : MonoBehaviour
         RecomputeLayout();
         if (canvas == null) return;
 
+        float k = layoutScale;
+        float outerTexHalf = DesignOuterBandOuter * TextureMargin * k;
+        float innerTexHalf = DesignInnerBandOuter * TextureMargin * k;
+
         if (segmentRects != null)
         {
             for (int i = 0; i < segmentRects.Length; i++)
             {
                 if (segmentRects[i] == null) continue;
-                bool outer = i >= 4;
-                float deg = outer ? OuterRingSlotAngles[i - 4] : InnerRingSlotAngles[i];
+                bool outer = i >= InnerSectorCount;
+                float deg = SectorCenterFor(i);
+                float span = SectorSpanFor(i);
                 float rad = deg * Mathf.Deg2Rad;
-                float r = outer ? outerRingRadius : innerRingRadius;
-                float w = outer ? outerSlotW : innerSlotW;
-                float h = outer ? outerSlotH : innerSlotH;
-                segmentRects[i].anchoredPosition = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)) * r;
+                float labelRadius = outer ? outerRingRadius : innerRingRadius;
+                float w = outer ? outerLabelW : innerLabelW;
+                float h = outer ? outerLabelH : innerLabelH;
+
+                // Label plate sits on the wedge centroid ray.
+                segmentRects[i].anchoredPosition = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)) * labelRadius;
                 segmentRects[i].sizeDelta = new Vector2(w, h);
+
+                // The arc image is a full band square centred on the wheel, rotated so its baked
+                // wedge lands on this slot's angle. Its local rotation IS the sector angle.
+                Image fill = segmentFills[i];
+                Image border = segmentBorders[i];
+                if (fill != null)
+                {
+                    RectTransform frt = fill.rectTransform;
+                    frt.anchoredPosition = Vector2.zero;
+                    frt.sizeDelta = new Vector2(2f * (outer ? outerTexHalf : innerTexHalf),
+                                                 2f * (outer ? outerTexHalf : innerTexHalf));
+                    frt.localRotation = Quaternion.Euler(0f, 0f, deg - span * 0.5f);
+                }
+                if (border != null)
+                {
+                    RectTransform brt = border.rectTransform;
+                    brt.anchoredPosition = Vector2.zero;
+                    brt.sizeDelta = new Vector2(2f * (outer ? outerTexHalf : innerTexHalf),
+                                                2f * (outer ? outerTexHalf : innerTexHalf));
+                    brt.localRotation = Quaternion.Euler(0f, 0f, deg - span * 0.5f);
+                }
+
                 if (segmentTexts != null && segmentTexts[i] != null)
                 {
                     Text t = segmentTexts[i];
                     int maxSize = outer
-                        ? Mathf.Clamp(Mathf.RoundToInt(h * 0.40f), 10, 18)
-                        : Mathf.Clamp(Mathf.RoundToInt(h * 0.46f), 10, 20);
+                        ? Mathf.Clamp(Mathf.RoundToInt(h * 0.44f), 10, 18)
+                        : Mathf.Clamp(Mathf.RoundToInt(h * 0.48f), 10, 20);
                     // Never let a label outgrow its plate: step the font down against the REAL
                     // measured text width instead of trusting a fixed size.
-                    FitTextToWidth(t, w - 12f, maxSize, 9);
+                    FitTextToWidth(t, w - 8f, maxSize, 8);
                 }
             }
         }
 
-        float ringTop = 0.9511f * outerRingRadius + outerSlotH * 0.5f;
-        float ringBottom = ringTop;
-
-        latchY = ringTop + layoutGap + layoutLatchH * 0.5f;
+        latchY = outerBandOuter + layoutGap + layoutLatchH * 0.5f;
+        float latchGapHalf = layoutLatchW * 0.5f + layoutGap * 0.5f;
         if (allLatchRect != null)
         {
-            allLatchRect.anchoredPosition = new Vector2(0f, latchY);
-            allLatchRect.sizeDelta = new Vector2(layoutLatchW(), layoutLatchH);
+            allLatchRect.anchoredPosition = new Vector2(-latchGapHalf, latchY);
+            allLatchRect.sizeDelta = new Vector2(layoutLatchW, layoutLatchH);
         }
         if (allLatchText != null)
         {
-            FitTextToWidth(allLatchText, layoutLatchW() - 12f,
+            FitTextToWidth(allLatchText, layoutLatchW - 12f,
+                Mathf.Clamp(Mathf.RoundToInt(layoutLatchH * 0.42f), 11, 19), 9);
+        }
+        if (scatterLatchRect != null)
+        {
+            scatterLatchRect.anchoredPosition = new Vector2(latchGapHalf, latchY);
+            scatterLatchRect.sizeDelta = new Vector2(layoutLatchW, layoutLatchH);
+        }
+        if (scatterLatchText != null)
+        {
+            FitTextToWidth(scatterLatchText, layoutLatchW - 12f,
                 Mathf.Clamp(Mathf.RoundToInt(layoutLatchH * 0.42f), 11, 19), 9);
         }
 
-        counterY = -(ringBottom + layoutGap + layoutCounterH * 0.5f);
+        counterY = -(outerBandOuter + layoutGap + layoutCounterH * 0.5f);
         if (selectedText != null)
         {
             selectedText.rectTransform.anchoredPosition = new Vector2(0f, counterY);
@@ -567,8 +723,6 @@ public class SquadWheelChatUI : MonoBehaviour
                 Mathf.Clamp(Mathf.RoundToInt(layoutCounterH * 0.62f), 11, 18), 9);
         }
 
-        // Ring legends flank the selection counter on the same row so they never intrude on the
-        // plates (the old placement at -(outerRingRadius + 8) pushed them outside the viewport).
         float legendX = layoutCounterW * 0.5f + layoutGap + layoutLegendW * 0.5f;
         if (ringLegendInner != null)
         {
@@ -589,7 +743,7 @@ public class SquadWheelChatUI : MonoBehaviour
         float halfH = Mathf.Max(1, Screen.height) * 0.5f;
         float neededHalf = Mathf.Max(latchY + layoutLatchH * 0.5f,
                                      -(counterY - layoutCounterH * 0.5f),
-                                     outerRingRadius + outerSlotW * 0.5f);
+                                     outerBandOuter);
         layoutBracketHalf = Mathf.Min(neededHalf + layoutBracketPad,
                                       Mathf.Min(halfW, halfH) - layoutMargin);
         if (bracketRoot != null)
@@ -627,11 +781,6 @@ public class SquadWheelChatUI : MonoBehaviour
         MeasureLayout(Mathf.RoundToInt(halfW * 2f), Mathf.RoundToInt(halfH * 2f));
     }
 
-    private float layoutLatchW()
-    {
-        return Mathf.Clamp(outerRingRadius * 0.62f, 110f, 190f);
-    }
-
     /// <summary>
     /// Shrinks the font until the measured label width fits inside the plate. Text.preferredWidth
     /// uses the real font metrics, so this is the honest "never clip a label inside a fixed box"
@@ -655,6 +804,7 @@ public class SquadWheelChatUI : MonoBehaviour
     {
         plateCount = 0;
         AddPlate(allLatchRect);
+        AddPlate(scatterLatchRect);
         AddPlate(selectedText != null ? selectedText.rectTransform : null);
         AddPlate(ringLegendInner != null ? ringLegendInner.rectTransform : null);
         AddPlate(ringLegendOuter != null ? ringLegendOuter.rectTransform : null);
@@ -679,6 +829,33 @@ public class SquadWheelChatUI : MonoBehaviour
                 }
             }
         }
+
+        // Sector-vs-sector: the drawn spans must tile the circle with no angular overlap, and the
+        // two rings must not share any radius.
+        lastSectorOverlapCount = 0;
+        if (segmentCommands != null)
+        {
+            for (int i = 0; i < segmentCommands.Length; i++)
+            {
+                bool outerI = i >= InnerSectorCount;
+                float spanI = SectorSpanFor(i);
+                float centerI = SectorCenterFor(i);
+                float loI = outerI ? outerBandInner : innerBandInner;
+                float hiI = outerI ? outerBandOuter : innerBandOuter;
+                for (int j = i + 1; j < segmentCommands.Length; j++)
+                {
+                    bool outerJ = j >= InnerSectorCount;
+                    float spanJ = SectorSpanFor(j);
+                    float centerJ = SectorCenterFor(j);
+                    float loJ = outerJ ? outerBandInner : innerBandInner;
+                    float hiJ = outerJ ? outerBandOuter : innerBandOuter;
+                    bool radialOverlap = loI < hiJ && loJ < hiI;
+                    if (!radialOverlap) continue;
+                    float off = Mathf.Abs(Mathf.DeltaAngle(centerI, centerJ));
+                    if (off < (spanI + spanJ) * 0.5f - 0.001f) lastSectorOverlapCount++;
+                }
+            }
+        }
     }
 
     private void AddPlate(RectTransform rt)
@@ -699,9 +876,121 @@ public class SquadWheelChatUI : MonoBehaviour
         plateRects[plateCount++] = Rect.MinMaxRect(xMin, yMin, xMax, yMax);
     }
 
+    // ---------------------------------------------------------------------
+    // Procedural annulus-wedge sprites (true sector arcs, no sprite assets)
+    // ---------------------------------------------------------------------
+
+    private Sprite innerFillSprite;
+    private Sprite innerBorderSprite;
+    private Sprite outerFillSprite;
+    private Sprite outerBorderSprite;
+    private Texture2D innerFillTex;
+    private Texture2D innerBorderTex;
+    private Texture2D outerFillTex;
+    private Texture2D outerBorderTex;
+
+    /// <summary>
+    /// Builds the fill + border sprites for one annulus wedge of <paramref name="spanDeg"/>
+    /// degrees starting at 0 degrees (+X) and sweeping counter-clockwise. Alpha is anti-aliased
+    /// over roughly one texel, so the arc edges stay clean at any Game view size.
+    /// </summary>
+    private static void BuildWedgeSprites(float spanDeg, float innerNorm, float outerNorm,
+                                          int size, float borderWidth,
+                                          out Sprite fillSprite, out Sprite borderSprite,
+                                          out Texture2D fillTex, out Texture2D borderTex)
+    {
+        fillTex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        borderTex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        fillTex.wrapMode = TextureWrapMode.Clamp;
+        borderTex.wrapMode = TextureWrapMode.Clamp;
+        fillTex.filterMode = FilterMode.Bilinear;
+        borderTex.filterMode = FilterMode.Bilinear;
+
+        Color32[] fillPx = new Color32[size * size];
+        Color32[] borderPx = new Color32[size * size];
+        float half = size * 0.5f;
+        const float aa = 1.1f;
+
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float dx = x + 0.5f - half;
+                float dy = y + 0.5f - half;
+                float rNorm = Mathf.Sqrt(dx * dx + dy * dy) / half;
+                float ang = Mathf.Atan2(dy, dx) * Mathf.Rad2Deg;
+                if (ang < 0f) ang += 360f;
+
+                // Signed distances to the four wedge boundaries, all in texture pixels
+                // (positive = inside the shape).
+                float rPx = rNorm * half;
+                float dInner = rPx - innerNorm * half;
+                float dOuter = outerNorm * half - rPx;
+                float arcPxPerDeg = Mathf.Max(0.0001f, Mathf.Deg2Rad * Mathf.Max(rPx, 0.5f));
+                // Angular signed distance: positive inside [0, spanDeg], negative outside,
+                // measured along the circle so the AA width stays constant in texels.
+                float rel = ang;
+                float angDist;
+                if (rel <= spanDeg)
+                {
+                    angDist = Mathf.Min(rel, spanDeg - rel);
+                }
+                else
+                {
+                    angDist = -Mathf.Min(rel - spanDeg, 360f - rel);
+                }
+                float dArc = angDist * arcPxPerDeg;
+
+                float inside = Mathf.Min(Mathf.Min(dInner, dOuter), dArc);
+
+                float fillAlpha = Mathf.Clamp01((inside - borderWidth + aa) / (2f * aa));
+                float borderAlpha = Mathf.Clamp01((inside + aa) / (2f * aa)) *
+                                    (1f - Mathf.Clamp01((inside - borderWidth + aa) / (2f * aa)));
+
+                byte fa = (byte)Mathf.RoundToInt(fillAlpha * 255f);
+                byte ba = (byte)Mathf.RoundToInt(borderAlpha * 255f);
+                int idx = y * size + x;
+                fillPx[idx] = new Color32(255, 255, 255, fa);
+                borderPx[idx] = new Color32(255, 255, 255, ba);
+            }
+        }
+
+        fillTex.SetPixels32(fillPx);
+        fillTex.Apply(false, false);
+        borderTex.SetPixels32(borderPx);
+        borderTex.Apply(false, false);
+
+        fillSprite = Sprite.Create(fillTex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f, 0,
+                                   SpriteMeshType.FullRect);
+        borderSprite = Sprite.Create(borderTex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f, 0,
+                                     SpriteMeshType.FullRect);
+    }
+
+    private void EnsureSectorSprites()
+    {
+        if (outerFillSprite != null) return;
+
+        const int size = 384;
+        const float borderPx = 2.6f;
+
+        // Outer band: 60 degree wedge (6 sectors), normalised against a texture half-size of 1.03 x outerR.
+        float outerInnerNorm = DesignOuterBandInner / (DesignOuterBandOuter * TextureMargin);
+        float outerOuterNorm = 1f / TextureMargin;
+        BuildWedgeSprites(OuterSectorSpan, outerInnerNorm, outerOuterNorm, size, borderPx,
+                          out outerFillSprite, out outerBorderSprite, out outerFillTex, out outerBorderTex);
+
+        // Inner band: 90 degree wedge (4 sectors), normalised against a texture half-size of 1.03 x innerR.
+        float innerInnerNorm = DesignInnerBandInner / (DesignInnerBandOuter * TextureMargin);
+        float innerOuterNorm = 1f / TextureMargin;
+        BuildWedgeSprites(InnerSectorSpan, innerInnerNorm, innerOuterNorm, size, borderPx,
+                          out innerFillSprite, out innerBorderSprite, out innerFillTex, out innerBorderTex);
+    }
+
     private void EnsureUI()
     {
         if (canvas != null) return;
+
+        EnsureSectorSprites();
 
         GameObject canvasGo = new GameObject("SquadWheelChatCanvas");
         canvas = canvasGo.AddComponent<Canvas>();
@@ -709,12 +998,21 @@ public class SquadWheelChatUI : MonoBehaviour
         canvas.sortingOrder = 500;
         CanvasScaler scaler = canvasGo.AddComponent<CanvasScaler>();
         // ConstantPixelSize + scaleFactor 1 keeps 1 canvas unit == 1 screen pixel, so the
-        // angle-from-screen-centre hover math and the rendered rects share one coordinate space.
+        // polar hover math and the rendered arcs share one coordinate space.
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
         scaler.scaleFactor = 1f;
         canvasGo.AddComponent<GraphicRaycaster>();
 
-        Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        Font font = Resources.Load<Font>("Fonts/LiberationSans");
+        if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        if (font != null)
+        {
+            // Phase 5: dynamic font must be able to grow to every diacritic glyph we render.
+            font.RequestCharactersInTexture(
+                "ẠẢÃÀÁÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸĐ"
+                + "ạảãàáâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ",
+                16, FontStyle.Normal);
+        }
 
         // 1) Full-screen dim plate so iron panels read against any world lighting.
         GameObject backdropGo = new GameObject("Backdrop");
@@ -731,47 +1029,20 @@ public class SquadWheelChatUI : MonoBehaviour
         // 2) Decorative corner brackets (HUD/FUI signature).
         EnsureBrackets(canvasGo.transform);
 
-        // 3) Center hub: marks the hover deadzone and the X key that opened the wheel.
-        GameObject hubGo = new GameObject("CenterHub");
-        hubGo.transform.SetParent(canvasGo.transform, false);
-        hubRect = hubGo.AddComponent<RectTransform>();
-        hubRect.anchorMin = new Vector2(0.5f, 0.5f);
-        hubRect.anchorMax = new Vector2(0.5f, 0.5f);
-        hubRect.pivot = new Vector2(0.5f, 0.5f);
-        hubRect.sizeDelta = new Vector2(56f, 56f);
-        Image hubBorder = hubGo.AddComponent<Image>();
-        hubBorder.color = BrassDim;
-        hubBorder.raycastTarget = false;
-        Image hubFill = CreateFill(hubGo.transform, "HubFill", PanelInner, 2f);
-        hubGlyph = CreateText(hubFill.transform, "HubGlyph", font, 18, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(48f, 48f));
-        hubGlyph.text = "X";
-
-        // 4) Ring legends: the two rings are labelled so their meaning is unambiguous.
-        ringLegendInner = CreateText(canvasGo.transform, "RingLegendInner", font, 12,
-            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-200f, 60f), new Vector2(150f, 20f));
-        ringLegendInner.text = "TRONG: CO BAN";
-        ringLegendInner.color = new Color(0.62f, 0.65f, 0.69f, 0.85f);
-        ringLegendOuter = CreateText(canvasGo.transform, "RingLegendOuter", font, 12,
-            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-200f, -60f), new Vector2(150f, 20f));
-        ringLegendOuter.text = "NGOAI: CHI HUY";
-        ringLegendOuter.color = BrassDim;
-
-        selectedText = CreateText(canvasGo.transform, "SelectedCount", font, 15,
-            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -270f), new Vector2(320f, 30f));
-        selectedText.color = TextIdle;
-
+        // 3) Command sectors: annulus wedges, drawn BEFORE the labels so labels sit on top.
         segmentCommands = new[]
         {
             // Inner ring (legacy 4 — order and positions unchanged so muscle memory holds).
             SquadCommand.Follow, SquadCommand.Attack, SquadCommand.HoldPosition, SquadCommand.GiveWeapon,
-            // Outer ring (Phase 3 — 5 new commands).
+            // Outer ring (Phase 3 — 5 orders, Phase 5 appended "Gọi giúp đỡ" as the 6th @60 deg).
             SquadCommand.Rally, SquadCommand.FormationAttack, SquadCommand.DefenseSquare,
-            SquadCommand.DefenseFrontline, SquadCommand.MoveToArea
+            SquadCommand.DefenseFrontline, SquadCommand.MoveToArea, SquadCommand.RescuePlayer
         };
         string[] labels =
         {
-            "FOLLOW [W]", "ATTACK [D]", "HOLD [S]", "GIVE WEAPON [A]",
-            "TAP HOP", "DANH DOI HINH", "THU VUONG", "THU TRUOC MAT", "DI CHUYEN TOI"
+            "THEO SAU", "TẤN CÔNG", "GIỮ VỊ TRÍ", "ĐƯA VŨ KHÍ",
+            "TẬP HỢP", "ĐỘI HÌNH TIẾN CÔNG", "THỦ VUÔNG", "TUYẾN ĐẦU", "DI CHUYỂN",
+            "GỌI GIÚP ĐỠ"
         };
 
         segmentFills = new Image[segmentCommands.Length];
@@ -781,26 +1052,49 @@ public class SquadWheelChatUI : MonoBehaviour
 
         for (int i = 0; i < segmentCommands.Length; i++)
         {
-            bool outer = i >= 4;
-            GameObject seg = new GameObject("Segment_" + segmentCommands[i]);
-            seg.transform.SetParent(canvasGo.transform, false);
-            RectTransform rt = seg.AddComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0.5f, 0.5f);
-            rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = outer ? new Vector2(180f, 42f) : new Vector2(150f, 42f);
-            segmentRects[i] = rt;
+            bool outer = i >= InnerSectorCount;
 
-            // Border plate (parent) + inset fill (child) gives a crisp 2 px frame without sprites.
-            Image border = seg.AddComponent<Image>();
+            // Border wedge (behind) and fill wedge (in front) share one rect: the full band square.
+            GameObject borderGo = new GameObject("Sector_" + segmentCommands[i] + "_Border");
+            borderGo.transform.SetParent(canvasGo.transform, false);
+            RectTransform borderRt = borderGo.AddComponent<RectTransform>();
+            borderRt.anchorMin = new Vector2(0.5f, 0.5f);
+            borderRt.anchorMax = new Vector2(0.5f, 0.5f);
+            borderRt.pivot = new Vector2(0.5f, 0.5f);
+            borderRt.anchoredPosition = Vector2.zero;
+            borderRt.sizeDelta = new Vector2(512f, 512f);
+            Image border = borderGo.AddComponent<Image>();
+            border.sprite = outer ? outerBorderSprite : innerBorderSprite;
             border.color = outer ? BorderOuterIdle : BorderIdle;
             border.raycastTarget = false;
             segmentBorders[i] = border;
 
-            Image fill = CreateFill(seg.transform, "Fill", outer ? PanelOuter : PanelInner, 2f);
+            GameObject fillGo = new GameObject("Sector_" + segmentCommands[i] + "_Fill");
+            fillGo.transform.SetParent(canvasGo.transform, false);
+            RectTransform fillRt = fillGo.AddComponent<RectTransform>();
+            fillRt.anchorMin = new Vector2(0.5f, 0.5f);
+            fillRt.anchorMax = new Vector2(0.5f, 0.5f);
+            fillRt.pivot = new Vector2(0.5f, 0.5f);
+            fillRt.anchoredPosition = Vector2.zero;
+            fillRt.sizeDelta = new Vector2(512f, 512f);
+            Image fill = fillGo.AddComponent<Image>();
+            fill.sprite = outer ? outerFillSprite : innerFillSprite;
+            fill.color = outer ? PanelOuter : PanelInner;
+            fill.raycastTarget = false;
             segmentFills[i] = fill;
 
-            Text txt = CreateText(fill.transform, "Label", font, outer ? 15 : 17,
+            // Label plate on the wedge centroid.
+            GameObject labGo = new GameObject("Label_" + segmentCommands[i]);
+            labGo.transform.SetParent(canvasGo.transform, false);
+            RectTransform rt = labGo.AddComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = outer ? new Vector2(DesignOuterLabelW, DesignOuterLabelH)
+                                 : new Vector2(DesignInnerLabelW, DesignInnerLabelH);
+            segmentRects[i] = rt;
+
+            Text txt = CreateText(labGo.transform, "Label", font, outer ? 13 : 14,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
             RectTransform trt = txt.rectTransform;
             trt.anchorMin = Vector2.zero;
@@ -813,7 +1107,37 @@ public class SquadWheelChatUI : MonoBehaviour
             segmentTexts[i] = txt;
         }
 
+        // 4) Center hub: marks the dead zone at the wheel's centre.
+        GameObject hubGo = new GameObject("CenterHub");
+        hubGo.transform.SetParent(canvasGo.transform, false);
+        hubRect = hubGo.AddComponent<RectTransform>();
+        hubRect.anchorMin = new Vector2(0.5f, 0.5f);
+        hubRect.anchorMax = new Vector2(0.5f, 0.5f);
+        hubRect.pivot = new Vector2(0.5f, 0.5f);
+        hubRect.sizeDelta = new Vector2(DesignHub, DesignHub);
+        Image hubBorder = hubGo.AddComponent<Image>();
+        hubBorder.color = BrassDim;
+        hubBorder.raycastTarget = false;
+        Image hubFill = CreateFill(hubGo.transform, "HubFill", PanelInner, 2f);
+        hubGlyph = CreateText(hubFill.transform, "HubGlyph", font, 16, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(40f, 40f));
+        hubGlyph.text = "X";
+
+        // 5) Ring legends: the two rings are labelled so their meaning is unambiguous.
+        ringLegendInner = CreateText(canvasGo.transform, "RingLegendInner", font, 12,
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-200f, 60f), new Vector2(150f, 20f));
+        ringLegendInner.text = "VÒNG TRONG: CƠ BẢN";
+        ringLegendInner.color = new Color(0.62f, 0.65f, 0.69f, 0.85f);
+        ringLegendOuter = CreateText(canvasGo.transform, "RingLegendOuter", font, 12,
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-200f, -60f), new Vector2(150f, 20f));
+        ringLegendOuter.text = "VÒNG NGOÀI: CHỈ HUY";
+        ringLegendOuter.color = BrassDim;
+
+        selectedText = CreateText(canvasGo.transform, "SelectedCount", font, 15,
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -270f), new Vector2(320f, 30f));
+        selectedText.color = TextIdle;
+
         EnsureAllLatchControl(canvasGo.transform, font);
+        EnsureScatterLatchControl(canvasGo.transform, font);
 
         canvasGo.SetActive(false);
     }
@@ -904,8 +1228,41 @@ public class SquadWheelChatUI : MonoBehaviour
         trt.anchorMax = Vector2.one;
         trt.offsetMin = Vector2.zero;
         trt.offsetMax = Vector2.zero;
-        allLatchText.text = "ALL: OFF";
+        allLatchText.text = "CẢ ĐỘI: TẮT";
         allLatchText.color = TextIdle;
+    }
+
+    /// <summary>
+    /// Builds the "Phân tán chiến đấu" latch button, sitting beside the ALL latch above the wheel.
+    /// Same latch contract: rectangular hit-test by design, left click toggles and keeps the wheel
+    /// open, and the ON/OFF state persists in SquadManager until toggled again.
+    /// </summary>
+    private void EnsureScatterLatchControl(Transform parent, Font font)
+    {
+        GameObject go = new GameObject("ScatterLatchToggle");
+        go.transform.SetParent(parent, false);
+        scatterLatchRect = go.AddComponent<RectTransform>();
+        scatterLatchRect.anchorMin = new Vector2(0.5f, 0.5f);
+        scatterLatchRect.anchorMax = new Vector2(0.5f, 0.5f);
+        scatterLatchRect.pivot = new Vector2(0.5f, 0.5f);
+        scatterLatchRect.anchoredPosition = new Vector2(200f, 300f);
+        scatterLatchRect.sizeDelta = new Vector2(190f, 40f);
+
+        scatterLatchBorder = go.AddComponent<Image>();
+        scatterLatchBorder.color = BorderIdle;
+        scatterLatchBorder.raycastTarget = false;
+
+        scatterLatchImage = CreateFill(go.transform, "ScatterFill", AllOffFill, 2f);
+
+        scatterLatchText = CreateText(scatterLatchImage.transform, "ScatterLatchLabel", font, 16,
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+        RectTransform trt = scatterLatchText.rectTransform;
+        trt.anchorMin = Vector2.zero;
+        trt.anchorMax = Vector2.one;
+        trt.offsetMin = Vector2.zero;
+        trt.offsetMax = Vector2.zero;
+        scatterLatchText.text = "PHÂN TÁN: TẮT";
+        scatterLatchText.color = TextIdle;
     }
 
     private static Text CreateText(Transform parent, string name, Font font, int size, Vector2 anchorMin, Vector2 anchorMax, Vector2 anchoredPos, Vector2 sizeDelta)

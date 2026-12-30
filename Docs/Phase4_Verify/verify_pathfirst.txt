@@ -1,0 +1,54 @@
+=== PHASE 4 ITEM 2: PATH-FIRST TRAVERSAL TELEMETRY ===
+unity=6000.3.27f1 | screen=1280x720 | time=667.54 | frame=69684 | timeScale=1.00
+config: flowPathFirstEnabled=True flowPathFirstStallTimeout=1.20 flowPathFirstDetourHold=1.50 flowPathFirstDetourProbe=4.50 flowPathFirstDetourScanInterval=0.35
+designated: has=False order=Follow pt=(-3.4, 0.5, 17.5) allLatch=True
+
+aliveTeammates=4
+
+#1 VORN pos=(-0.40, 1.48, 17.10) cmd=HoldPosition atPost=True
+   motor: active=True state=Ground hasDest=False dest=(-0.6, 0.5, 17.1) detouring=False
+   PATH-FIRST: PathFirstDefers=0 DetourLanes=0 AirAfterBrokenPath=0 AirAfterStall=0
+   TRAVERSAL: JumpPackUses=0 AirJumps=0 ZipRides=0 LedgeDrops=0 stallTime=0.00
+   teammate: PathFirstDefers=0 PathFirstAirLaunches=0 WarpCount=0 ThresholdWarpCount=0 FallbackWarpCount=0 LandingWarpCount=0
+
+#2 KAELEB pos=(-3.48, 1.48, 19.85) cmd=HoldPosition atPost=True
+   motor: active=True state=Ground hasDest=False dest=(-3.4, 0.5, 20.3) detouring=False
+   PATH-FIRST: PathFirstDefers=827 DetourLanes=8 AirAfterBrokenPath=2 AirAfterStall=0
+   TRAVERSAL: JumpPackUses=1 AirJumps=1 ZipRides=0 LedgeDrops=0 stallTime=0.00
+   teammate: PathFirstDefers=0 PathFirstAirLaunches=0 WarpCount=2 ThresholdWarpCount=0 FallbackWarpCount=0 LandingWarpCount=2
+
+#3 DRAK pos=(-6.25, 1.48, 17.46) cmd=HoldPosition atPost=True
+   motor: active=True state=Ground hasDest=False dest=(-6.2, 0.5, 17.5) detouring=False
+   PATH-FIRST: PathFirstDefers=749 DetourLanes=8 AirAfterBrokenPath=2 AirAfterStall=0
+   TRAVERSAL: JumpPackUses=1 AirJumps=1 ZipRides=0 LedgeDrops=0 stallTime=0.00
+   teammate: PathFirstDefers=0 PathFirstAirLaunches=0 WarpCount=2 ThresholdWarpCount=0 FallbackWarpCount=0 LandingWarpCount=2
+
+#4 THANE pos=(-3.57, 1.48, 13.23) cmd=HoldPosition atPost=True
+   motor: active=True state=Ground hasDest=False dest=(-3.4, 0.5, 13.6) detouring=False
+   PATH-FIRST: PathFirstDefers=1233 DetourLanes=13 AirAfterBrokenPath=2 AirAfterStall=0
+   TRAVERSAL: JumpPackUses=1 AirJumps=1 ZipRides=0 LedgeDrops=0 stallTime=0.00
+   teammate: PathFirstDefers=0 PathFirstAirLaunches=0 WarpCount=2 ThresholdWarpCount=0 FallbackWarpCount=0 LandingWarpCount=2
+
+--- SQUAD TOTALS ---
+PathFirstDefers=2809 DetourLanes=29 AirAfterBrokenPath=6 AirAfterStall=0
+JumpPackUses=3 AirJumps=3 ZipRides=0 LedgeDrops=0
+TeammatePathFirstDefers=0 PathFirstAirLaunches=0 WarpCount=6 ThresholdWarpCount=0 FallbackWarpCount=0
+
+--- INVARIANT ---
+walkFirstDecisions=2838 airMoves=6
+walkFirstRatio=0.9979
+airAfterStall=0 (0 == no hop fired on a recoverable stall)
+airAfterBrokenPath=6 (fired ONLY after the detour-lane budget was spent = genuinely unwalkable)
+ORDERING: PASS
+
+--- PHASE 1 STACK COUNTERS (expected 0) ---
+TeammatePathFirstDefers=0 PathFirstAirLaunches=0
+Reason: SquadTeammate.MoveToDestination gates the Phase-1 stack behind
+  '!motorOwnsTraversal' (SquadTeammate.cs:1927/1936/1951/1957). With SquadFlowMotor
+  active the MOTOR owns traversal, so the live path-first counters are the motor's
+  PathFirstDefers / DetourLanes / AirAfterBrokenPath / AirAfterStall above.
+WarpCount=6 (LandingWarpCount dominates; ThresholdWarp=0 FallbackWarp=0)
+
+--- KNOWN GAP (carried from Phase 3) ---
+ZipRides=0 — the zip branch was never exercised in this map/route set.
+LedgeDrops=0

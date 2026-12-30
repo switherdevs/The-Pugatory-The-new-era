@@ -1,0 +1,13 @@
+gameView=True
+  size[0] = Free Aspect
+  size[1] = 16:9 Aspect
+  size[2] = 16:10 Aspect
+  size[3] = Full HD (1920x1080)
+  size[4] = WXGA (1366x768)
+  size[5] = QHD (2560x1440)
+  size[6] = 4K UHD (3840x2160)
+  size[7] = P4 1280x720
+targetIndex=7
+callbackInvoked=true
+targetSize=(1280.00, 720.00)
+screenNow=1280x720

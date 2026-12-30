@@ -1,0 +1,23 @@
+=== PHASE 5 ITEM 3b: SCATTER LATCH + STICKY ANCHOR (DIRECT) ===
+unity=6000.3.27f1 | screen=1280x720 | time=397.83 | frame=62568
+alive=4 | method=ResolveScatterPoint | cfg.scatterCombatRadius=7 cohesive=2.2 sticky=2.5 bandMin=4 flank=12
+targetPos=(-7.05, 0.48, 20.26) (ring8mClear=True, flatDistToPlayer=9.26 m)
+targetIdSource=Enemy_TamXa (2)
+  [ON ] #1 VORN wedgeRadius=6.95 m anchor=(-0.39, 0.48, 18.27) minGapToOtherAnchor=11.15 m
+  [ON ] #2 KAELEB wedgeRadius=7.00 m anchor=(-9.22, 0.48, 26.92) minGapToOtherAnchor=9.90 m
+  [ON ] #3 DRAK wedgeRadius=7.00 m anchor=(-13.71, 0.48, 18.10) minGapToOtherAnchor=7.22 m
+  [ON ] #4 THANE wedgeRadius=8.58 m anchor=(-9.69, 0.48, 12.10) minGapToOtherAnchor=7.22 m
+  [OFF] #1 VORN wedgeRadius=4.26 m anchor=(-3.02, 0.48, 18.87) minGapToOtherAnchor=5.75 m
+  [OFF] #2 KAELEB wedgeRadius=4.08 m anchor=(-8.44, 0.48, 24.10) minGapToOtherAnchor=5.98 m
+  [OFF] #3 DRAK wedgeRadius=4.50 m anchor=(-11.33, 0.48, 18.87) minGapToOtherAnchor=3.48 m
+  [OFF] #4 THANE wedgeRadius=3.61 m anchor=(-8.44, 0.48, 16.94) minGapToOtherAnchor=3.48 m
+--- STICKY ANCHOR (window=2.5 s) ---
+  firstAnchor=(-0.39, 0.48, 18.27) cacheUntil=400.33
+  probesInsideWindow=130 held=130 moved=0
+  afterWindowAnchor=(3.11, 0.48, 15.60) reResolved=True delta=4.40 m
+--- SUMMARY ---
+  meanWedgeRadius: ON=7.38 m | OFF=4.11 m | delta=3.27 m
+  expected: ON=clamp(7, floor 4.50, ceil 12) = 7.00 ; OFF=clamp(min(12,2.2), same) = 4.50
+  meanMinAnchorGap: ON=8.87 m | OFF=4.67 m | delta=4.20 m
+  sticky: held=130 moved=0 reResolvedAfterWindow=True
+  scatterLatch=PASS

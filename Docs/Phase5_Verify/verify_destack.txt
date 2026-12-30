@@ -1,0 +1,21 @@
+=== PHASE 5 ITEM 3a: OVERKILL DE-STACKING (LIVE A/B, 4 allies vs 3 enemies) ===
+unity=6000.3.27f1 | screen=1280x720 | time=402.61 | frame=63354
+navSpotsAroundPlayer=6
+--- SETUP ---
+alive=4 | enemiesTotal=24 | enemiesStaged=3 | playerHP=100/100
+cfg: targetClaimPenalty=9 targetLosBonus=6 targetThreatBonus=8 | combatCommitDuration=2 | scanInterval=0.4
+  staged[0] Enemy_TamXa (2) pos=(-18.36, 0.48, 36.94) flatDistToPlayer=28.22
+  staged[1] Enemy_Melete pos=(-3.04, 0.48, 16.94) flatDistToPlayer=7.27
+  staged[2] Enemy_Melete (1) pos=(-2.63, 0.48, -0.11) flatDistToPlayer=12.02
+--- SHIPPED penalty=9 (240 frames / 3.8 s) ---
+  frames3plusOnOneEnemy=132/240 framesAllOnOneEnemy=0/240 maxAlliesOnOneEnemy=3 meanDistinctTargets=2.00/3
+  claimantHistogram (frames x allies per enemy): 1=132 2=216 3=132 4=0
+--- BASELINE penalty=0 (harness-only) (240 frames / 3.8 s) ---
+  frames3plusOnOneEnemy=240/240 framesAllOnOneEnemy=230/240 maxAlliesOnOneEnemy=4 meanDistinctTargets=1.04/3
+  claimantHistogram (frames x allies per enemy): 1=10 2=0 3=10 4=230
+--- SUMMARY ---
+  meanDistinctTargets: shipped=2.00 vs baseline=1.04 | delta=0.96
+  maxAlliesOnOneEnemy: shipped=3 vs baseline=4
+  framesAllOnOneEnemy: shipped=0 vs baseline=230
+  frames3plusOnOneEnemy: shipped=132 vs baseline=240
+  deStack=PASS

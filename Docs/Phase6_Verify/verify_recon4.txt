@@ -1,0 +1,12 @@
+  hbar y=0.00 RED
+  hbar y=0.05 GREEN
+  hbar y=0.10 RED
+  hbar y=0.15 GREEN
+  hbar y=0.20 RED
+  hbar y=0.25 GREEN
+  hbar y=0.30 RED
+  vbar x=-0.30 BLUE
+  vbar x=-0.15 BLUE
+  vbar x=0.15 BLUE
+  vbar x=0.30 BLUE
+fineShot=OK 672882

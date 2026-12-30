@@ -81,6 +81,14 @@ public partial class SquadTeammate
     private int bulletsFired;
     private GameObject lastBulletInstance;
 
+    // Phase 5 smarter targeting weights (cfg-driven in InitIronStormCombat).
+    private float targetLosBonus = 6f;
+    private float targetThreatBonus = 8f;
+    private float targetClaimPenalty = 9f;
+    private float scatterCombatRadius = 7f;
+    private float scatterCombatCohesiveRadius = 2.2f;
+    private float scatterCombatStickyDuration = 2.5f;
+
     private const float ScanInterval = 0.4f;
 
     // Static caches (reset on SubsystemRegistration so domain reload disabled builds stay clean).
@@ -146,6 +154,14 @@ public partial class SquadTeammate
         combatDetachEnabled = cfg.combatDetachEnabled;
         combatEngagementRadius = Mathf.Max(rangedFireRange, cfg.combatEngagementRadius);
         combatClearTimeout = Mathf.Max(0.1f, cfg.combatClearTimeout);
+
+        // Phase 5 targeting + scatter latch weights.
+        targetLosBonus = Mathf.Max(0f, cfg.targetLosBonus);
+        targetThreatBonus = Mathf.Max(0f, cfg.targetThreatBonus);
+        targetClaimPenalty = Mathf.Max(0f, cfg.targetClaimPenalty);
+        scatterCombatRadius = Mathf.Max(1f, cfg.scatterCombatRadius);
+        scatterCombatCohesiveRadius = Mathf.Max(0.5f, cfg.scatterCombatCohesiveRadius);
+        scatterCombatStickyDuration = Mathf.Max(0.25f, cfg.scatterCombatStickyDuration);
 
         // Bullet wiring
         allyBulletPrefab = cfg.allyBulletPrefab;
@@ -336,19 +352,26 @@ public partial class SquadTeammate
         // gap jump / jumppack); the Phase 1 stack must stay off or both would own the rig.
         bool motorOwnsTraversal = flowMotor != null && flowMotor.Active;
 
-        if (!motorOwnsTraversal && TryLedgeDrop(targetPos))
+        // Phase 4 path-first: in combat too, walking/detour comes first. An air move is only
+        // allowed once the path has stayed broken AND the ally stalled past the stall timeout.
+        bool combatPathBroken = agent != null && agent.isOnNavMesh &&
+                                (agent.pathStatus == NavMeshPathStatus.PathPartial ||
+                                 agent.pathStatus == NavMeshPathStatus.PathInvalid);
+        bool combatAirAllowed = !pathFirstEnabled ||
+                                (combatPathBroken && p1BrokenPathStall >= pathFirstStallTimeout);
+
+        if (!motorOwnsTraversal && combatAirAllowed && TryLedgeDrop(targetPos))
         {
             isStrafing = false;
+            pathFirstAirLaunches++;
             return;
         }
 
         // Vault / climb / gap jump when the combat path is broken (same traversal authority as follow).
-        if (!motorOwnsTraversal && agent != null && agent.isOnNavMesh &&
-            (agent.pathStatus == NavMeshPathStatus.PathPartial ||
-             agent.pathStatus == NavMeshPathStatus.PathInvalid) &&
-            TryTraversal(targetPos))
+        if (!motorOwnsTraversal && combatAirAllowed && combatPathBroken && TryTraversal(targetPos))
         {
             isStrafing = false;
+            pathFirstAirLaunches++;
             return;
         }
 
@@ -496,9 +519,17 @@ public partial class SquadTeammate
             scanRadius = combatEngaged ? Mathf.Max(combatEngagementRadius, rangedFireRange) : rangedFireRange;
         }
 
+        // Phase 5 smarter targeting: score instead of pure nearest.
+        //   score = distance
+        //         - LOS bonus        (a target we can actually shoot right now is worth more)
+        //         - threat bonus     (the enemy is currently engaging the Player / an ally)
+        //         + claim penalty    (another ally already claimed this enemy -> less overkill)
+        // Lower score wins. Distance stays the dominant term so behaviour degrades gracefully.
         EnemyAI best = null;
         HealthSystem bestHp = null;
-        float bestSqr = scanRadius * scanRadius;
+        float bestScore = float.MaxValue;
+        float scanSqr = scanRadius * scanRadius;
+        Transform player = manager != null ? manager.PlayerTransform : null;
 
         var all = EnemyAI.AllEnemies;
         for (int i = 0; i < all.Count; i++)
@@ -508,15 +539,41 @@ public partial class SquadTeammate
             if (!enemy.gameObject.activeInHierarchy) continue;
 
             float sqr = (enemy.transform.position - transform.position).sqrMagnitude;
-            if (sqr > bestSqr) continue;
+            if (sqr > scanSqr) continue;
 
             HealthSystem hp = enemy.GetComponent<HealthSystem>();
             if (hp == null) hp = enemy.GetComponentInParent<HealthSystem>();
             if (hp == null || hp.DaChet) continue;
 
-            bestSqr = sqr;
-            best = enemy;
-            bestHp = hp;
+            float score = Mathf.Sqrt(sqr);
+
+            // LOS bonus: no friendly/geometry blocker between us and the enemy.
+            if (CheckAttackLineOfSight(enemy.transform, enemy.transform.position))
+            {
+                score -= targetLosBonus;
+            }
+
+            // Threat bonus: this enemy is already engaging the Player or a squad member.
+            EnemyTargetSensor sensor = enemy.Sensor;
+            if (sensor != null && sensor.CurrentTarget != null)
+            {
+                if (player != null && sensor.CurrentTarget == player) score -= targetThreatBonus;
+                else if (sensor.CurrentTarget.GetComponentInParent<SquadTeammate>() != null) score -= targetThreatBonus * 0.75f;
+            }
+            else if (enemy.CurrentState == EnemyState.Attack)
+            {
+                score -= targetThreatBonus * 0.5f;
+            }
+
+            // Overkill de-stacking: every other ally already locked on this enemy costs us.
+            score += CountOtherClaimants(enemy) * targetClaimPenalty;
+
+            if (score < bestScore)
+            {
+                bestScore = score;
+                best = enemy;
+                bestHp = hp;
+            }
         }
 
         attackEnemy = best;
@@ -526,6 +583,21 @@ public partial class SquadTeammate
             targetLockUntil = Time.time + combatCommitDuration;
             if (!combatEngaged) combatAnchor = best.transform.position;
         }
+    }
+
+    /// <summary>How many OTHER living allies currently have this enemy as their combat target.</summary>
+    private int CountOtherClaimants(EnemyAI enemy)
+    {
+        if (enemy == null) return 0;
+        int count = 0;
+        var mates = SquadManager.AliveTeammates;
+        for (int i = 0; i < mates.Count; i++)
+        {
+            SquadTeammate other = mates[i];
+            if (other == null || other == this || other.IsDead) continue;
+            if (other.AttackEnemy == enemy) count++;
+        }
+        return count;
     }
 
     private bool CheckAttackLineOfSight(Transform target, Vector3 targetPos)
@@ -683,21 +755,21 @@ public partial class SquadTeammate
 
     /// <summary>
     /// FR-01: personal flank wedge around the target. The bearing is derived from the ally's own
-    /// slot bearing so the 4 capsules fan out to 4 different quadrants and never stack, and the
-    /// radius is capped by scatterFlankRadius. Falls back to the plain target when no NavMesh
-    /// point exists on the wedge (never returns an off-mesh destination).
+    /// slot bearing so the 4 capsules fan out to 4 different quadrants and never stack.
+    /// Phase 5: the wedge radius is driven by the "Phân tán chiến đấu" latch — ON = wide spread
+    /// (scatterCombatRadius), OFF = cohesive combat spacing (scatterCombatCohesiveRadius). The
+    /// resolved point is cached for scatterCombatStickyDuration so the anchor is STICKY and the
+    /// ally never ping-pongs between two re-resolved points. Falls back to the plain target when
+    /// no NavMesh point exists on the wedge (never returns an off-mesh destination).
     /// </summary>
     private Vector3 ResolveScatterPoint(Vector3 targetPos, float dist)
     {
         if (scatterFlankRadius <= 0f) return targetPos;
 
-        // Phase 3 fix pass (Failure 3): the wedge bearing was recomputed from slotOffset every
-        // frame, so a free ally's approach point rotated whenever the formation slot rotated and
-        // the ally orbited the enemy instead of closing in. Cache the resolved point per target
-        // for a short window so the flank is sticky; only re-resolve when the target changes, the
-        // cache expires, or the cached point stops being on the NavMesh.
         int targetId = attackTarget != null ? attackTarget.GetInstanceID() : 0;
+        bool latchOn = SquadManager.ScatterCombat;
         bool cacheValid = scatterCacheTargetId == targetId &&
+                          scatterCacheLatch == latchOn &&
                           Time.time < scatterCacheUntil &&
                           scatterPointCache != Vector3.zero;
         if (cacheValid)
@@ -711,7 +783,26 @@ public partial class SquadTeammate
         float personalAngle = slotBearing + strafeSide * 18f;
         Vector3 wedge = Quaternion.Euler(0f, personalAngle, 0f) * Vector3.forward;
 
-        float wedgeRadius = Mathf.Clamp(dist, rangedBandMin + 0.5f, Mathf.Max(rangedBandMin + 0.6f, scatterFlankRadius));
+        // Phase 5 latch: ON spreads wide, OFF keeps cohesive spacing. Both stay inside the
+        // ranged band floor so a cohesive ally still fires instead of hugging the target.
+        float bandFloor = rangedBandMin + 0.5f;
+        float flankCeil = Mathf.Max(bandFloor, scatterFlankRadius);
+        float wedgeRadius;
+        if (SquadManager.ScatterCombat)
+        {
+            // "Phân tán chiến đấu" ON: the wedge radius is the wide scatter radius itself, so the
+            // squad actually spreads out to scatterCombatRadius instead of hugging its current
+            // distance (a Min(dist, radius) clamp made ON and OFF indistinguishable at close range).
+            wedgeRadius = Mathf.Clamp(scatterCombatRadius, bandFloor, flankCeil);
+        }
+        else
+        {
+            // OFF: cohesive - never push further out than the ally already is, floored at the
+            // ranged band floor so it still has a firing lane.
+            float cohesiveRadius = Mathf.Clamp(scatterCombatCohesiveRadius, bandFloor, flankCeil);
+            wedgeRadius = Mathf.Clamp(Mathf.Min(dist, cohesiveRadius), bandFloor, flankCeil);
+        }
+
         Vector3 scatterPoint = targetPos + wedge * wedgeRadius;
         Vector3 resolved = targetPos;
         if (NavMesh.SamplePosition(scatterPoint, out NavMeshHit hit, 2.5f, NavMesh.AllAreas))
@@ -721,7 +812,8 @@ public partial class SquadTeammate
 
         scatterPointCache = resolved;
         scatterCacheTargetId = targetId;
-        scatterCacheUntil = Time.time + 1.25f;
+        scatterCacheLatch = latchOn;
+        scatterCacheUntil = Time.time + scatterCombatStickyDuration;
         return resolved;
     }
 

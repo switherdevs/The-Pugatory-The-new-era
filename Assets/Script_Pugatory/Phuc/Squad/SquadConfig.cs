@@ -460,6 +460,85 @@ public class SquadConfig : ScriptableObject
     [Tooltip("Ban kinh (met) fan cac diem thoat day quanh EndPoint de capsule khong chong len nhau.")]
     public float flowZipExitOffsetRadius = 1f;
 
+    // -----------------------------------------------------------------
+    // PHASE 4 — Path-First Traversal, Squad Path Preview, Offline Speech, Overhead HUD.
+    // APPEND-ONLY: every field above keeps its name and default.
+    // -----------------------------------------------------------------
+    [Header("Phase 4 - Path-First Traversal")]
+    [Tooltip("Bat/tat: di bo / detour / zip duoc uu tien truoc khi dung Jump / JumpPack / LedgeDrop.")]
+    public bool flowPathFirstEnabled = true;
+    [Tooltip("Thoi gian ket (giay) tren NavMesh hong truoc khi cho phep nhay / roi mep.")]
+    public float flowPathFirstStallTimeout = 1.2f;
+    [Tooltip("Thoi gian giu lane detour (giay) truoc khi thu lai hoac cho phep nhay.")]
+    public float flowPathFirstDetourHold = 1.5f;
+    [Tooltip("Khoang cach (met) do lane detour phia truoc.")]
+    public float flowPathFirstDetourProbe = 4.5f;
+    [Tooltip("Khoang thoi gian toi thieu (giay) giua hai lan quet lane detour.")]
+    public float flowPathFirstDetourScanInterval = 0.35f;
+
+    [Header("Phase 4 - All-Squad Path Preview")]
+    [Tooltip("Bat/tat: ve duong di NavMesh cho ca 4 dong doi (moi nguoi mot mau).")]
+    public bool squadPathPreviewEnabled = true;
+    [Tooltip("Do rong (pixel) cua duong preview.")]
+    public float squadPathPreviewWidth = 0.12f;
+
+    [Header("Phase 4 - Offline Speech Agent")]
+    [Tooltip("Bat/tat: bong thoai tren dau NPC (sinh cau procedural, khong dung kho cau cung).")]
+    public bool squadSpeechEnabled = true;
+    [Tooltip("Khoang cach (giay) toi thieu giua hai cau thoai cua cung mot NPC.")]
+    public float squadSpeechMinInterval = 4f;
+    [Tooltip("Thoi gian hien bong thoai (giay).")]
+    public float squadSpeechBubbleLifetime = 4.5f;
+
+    [Header("Phase 4 - Overhead Squad HUD")]
+    [Tooltip("Bat/tat: thanh mau + so HP + ten + so thu tu tren dau tung NPC.")]
+    public bool squadOverheadHudEnabled = true;
+    [Tooltip("Khoang cach toi da (met) de hien HUD tren dau NPC.")]
+    public float squadOverheadHudMaxDistance = 60f;
+
+    // -----------------------------------------------------------------
+    // PHASE 5 — Head/Gaze, Rescue Player, Scatter Combat latch, Smarter Targeting.
+    // APPEND-ONLY: every field above keeps its name and default.
+    // -----------------------------------------------------------------
+    [Header("Phase 5 - NPC Head & Gaze")]
+    [Tooltip("Toc do quay dau (do/giay) khi bam muc tieu.")]
+    public float headTurnSpeedDeg = 420f;
+    [Tooltip("Gioi han goc quay ngang cua dau (do).")]
+    public float headYawLimitDeg = 75f;
+    [Tooltip("Gioi han goc quay doc cua dau (do).")]
+    public float headPitchLimitDeg = 32f;
+    [Tooltip("Khoang cach toi da (met) de dau quay ve phia Player khi khong co muc tieu.")]
+    public float headPlayerGazeRange = 30f;
+
+    [Header("Phase 5 - Rescue Player (Goi giup do)")]
+    [Tooltip("Ban kinh (met) tinh la da toi Player de ket thuc lenh goi giup do.")]
+    public float rescueArriveRadius = 2.4f;
+    [Tooltip("Thoi gian toi da (giay) cua lenh goi giup do truoc khi tu huy.")]
+    public float rescueTimeout = 8f;
+    [Tooltip("Ban kinh (met) cua vong tieu doi quanh Player khi chay ve giai cuu.")]
+    public float rescueSlotRadius = 1.6f;
+    [Tooltip("He so toc do khi dang chay ve giai cuu Player.")]
+    public float rescueSpeedMultiplier = 1.4f;
+
+    [Header("Phase 5 - Scatter Combat latch (Phan tan chien dau)")]
+    [Tooltip("Ban kinh (met) phan tan toi da quanh muc tieu khi BAT phan tan chien dau.")]
+    public float scatterCombatRadius = 7f;
+    [Tooltip("Ban kinh (met) giu do quanh muc tieu khi TAT phan tan chien dau (doan ket).")]
+    public float scatterCombatCohesiveRadius = 2.2f;
+    [Tooltip("Thoi gian (giay) giu diem neo phan tan truoc khi tinh lai.")]
+    public float scatterCombatStickyDuration = 2.5f;
+
+    [Header("Phase 5 - Smarter Squad Targeting")]
+    [Tooltip("Diem cong uu tien (met) khi duong ban ro rang (LOS).")]
+    public float targetLosBonus = 6f;
+    [Tooltip("Diem cong uu tien (met) khi dich dang de y Player/dong doi.")]
+    public float targetThreatBonus = 8f;
+    [Tooltip("Phat (met) moi dong doi khac da nham cung mot dich (chong don hoa luc).")]
+    public float targetClaimPenalty = 9f;
+
+    // Phase 6 — prefab dau NPC (tuy chon). Null = dung dau procedural cu.
+    public GameObject allyHeadPrefab;
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetCache()
     {

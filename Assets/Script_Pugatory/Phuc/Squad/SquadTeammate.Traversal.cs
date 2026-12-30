@@ -66,6 +66,15 @@ public partial class SquadTeammate
     private int warpMaxAttempts = 3;
     private float warpPostWarpGrace = 1.5f;
 
+    // Phase 4 path-first gate (Phase 1 stack: used when the flow motor is OFF).
+    // Walking/detour is tried FIRST; Jump / Vault / GapJump only after the path has been
+    // genuinely broken AND the ally stalled past the timeout.
+    private bool pathFirstEnabled = true;
+    private float pathFirstStallTimeout = 1.2f;
+    private float p1BrokenPathStall;
+    private int pathFirstDefers;
+    private int pathFirstAirLaunches;
+
     // Traversal config mirrors (mutable runtime copies of SquadConfig)
     private bool jumpUpEnabled = true;
     private float jumpUpMaxHeight = 1.4f;
@@ -161,6 +170,10 @@ public partial class SquadTeammate
     public float LastFootstepTime => lastFootstepTime;
     public float BrokenPathStallTime => brokenPathStallTime;
     public float WarpTriggerDistance => warpTriggerDistance;
+    /// <summary>Phase 4: how many times the path-first gate deferred an air move in favour of walking.</summary>
+    public int PathFirstDefers => pathFirstDefers;
+    /// <summary>Phase 4: how many air moves actually launched (only after a genuine dead end).</summary>
+    public int PathFirstAirLaunches => pathFirstAirLaunches;
 
     /// <summary>Phase 3 fix pass telemetry: true while the current order bypasses Player-proximity
     /// gating (Rally with ping / MoveToArea / any DesignatedPoint order).</summary>
@@ -200,6 +213,9 @@ public partial class SquadTeammate
         fallbackWarpExhaustionTime = Mathf.Max(0.1f, cfg.fallbackWarpExhaustionTime);
         fallbackWarpMinPlayerDistance = Mathf.Max(0f, cfg.fallbackWarpMinPlayerDistance);
         fallbackWarpAttemptLimit = Mathf.Max(1, cfg.fallbackWarpAttemptLimit);
+
+        pathFirstEnabled = cfg.flowPathFirstEnabled;
+        pathFirstStallTimeout = Mathf.Max(0f, cfg.flowPathFirstStallTimeout);
 
         warpReleaseDistance = Mathf.Max(0f, cfg.warpReleaseDistance);
         warpCooldown = Mathf.Max(0f, cfg.warpCooldown);

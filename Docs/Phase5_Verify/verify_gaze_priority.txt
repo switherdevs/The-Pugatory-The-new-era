@@ -1,0 +1,32 @@
+=== PHASE 5 ITEM 1b: GAZE PRIORITY CHAIN (combat / rescue / order) ===
+unity=6000.3.27f1 | screen=1280x720 | time=432.75 | frame=67332
+cfg: ambushAwarenessRadius=15 rangedFireRange=24 ambushGateEnabled=True combatEngagementRadius=38 headTurnSpeedDeg=420 headYawLimitDeg=75 headPitchLimitDeg=32
+alive=4 enemies=22 nearestEnemyToPlayerBeforeStaging=27.48 m
+pinnedEnemyAgents=19 (cannot wander into range mid-test)
+--- SETUP ---
+navSpotsAroundPlayer=6 | enemiesStaged=3
+  staged[0] Enemy_TamXa (2) pos=(-1.32, 0.48, 36.94) flatDistToPlayer=26.60
+  staged[1] Enemy_TamXa (6) pos=(-20.24, 0.48, -8.23) flatDistToPlayer=23.21
+  staged[2] Enemy_TamXa (7) pos=(-3.23, 0.48, 19.52) flatDistToPlayer=9.41
+--- A) COMBAT TARGET (src=1) ---
+  allyFramesWithLiveTarget=1440 src=1 frames=1440 srcViolations=0 aimSamples=937 meanErr=0.34 maxErr=1.53 deg
+--- D) PRIORITY PRECEDENCE (combat target live + RescuePlayer active) ---
+  combatBeatsRescue=929 rescueUsedWhenNoTarget=31 precedenceViolations=0
+enemiesParkedFar=22 (farOk=True parkPoint=(112.76, 19.06, 95.44))
+  preRescue #1 VORN distToPlayer=19.45 m
+  preRescue #2 KAELEB distToPlayer=19.58 m
+  preRescue #3 DRAK distToPlayer=20.43 m
+  preRescue #4 THANE distToPlayer=14.12 m
+preRescue: minAllyToEnemy=58.07 m (scan radius=24 m -> no combat target can be acquired)
+--- B) RESCUE DIRECTION (src=2) ---
+  src=2 frames=586 aimSamples=152 meanErr=0.40 maxErr=1.55 deg
+  arrivalRevertObservedFrames=214 (rescue ends -> command returns to Follow)
+--- C) ORDER ANCHOR (src=2, ordered formation) ---
+  orderedFrames=800 src=2 frames=800 aimSamples=246 meanErr=0.08 maxErr=1.05 deg
+--- SUMMARY ---
+  combat(src1) frames=1440 samples=937 meanErr=0.34 deg
+  rescue(src2) frames=586 samples=152 meanErr=0.40 deg
+  order (src2) frames=800 samples=246 meanErr=0.08 deg
+  combatBeatsRescue=929 precedenceViolations=0
+--- RESULT ---
+gazePriority=PASS

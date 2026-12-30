@@ -163,6 +163,22 @@ public class SquadFlowMotor : MonoBehaviour
     private float zipEntryStaggerDelay = 0.45f;
     private float zipExitOffsetRadius = 1f;
 
+    // ---- phase 4: path-first traversal ----
+    // Walking the NavMesh is the default; Jump / JumpPack / LedgeDrop are the last resort.
+    private bool pathFirstEnabled = true;
+    private float pathFirstStallTimeout = 1.2f;
+    private float pathFirstDetourHold = 1.5f;
+    private float pathFirstDetourProbe = 4.5f;
+    private float pathFirstDetourScanInterval = 0.35f;
+    private const int MaxPathFirstDetourAttempts = 2;
+    private bool detouring;
+    private Vector3 detourLanePoint;
+    private float detourHoldUntil;
+    private float nextDetourScanTime;
+    private int detourAttemptsInEpisode;
+    private NavMeshPath detourPath;
+    private int lastAirGateReason;
+
     // ---- telemetry ----
     private int footstepEvents;
     private int landEvents;
@@ -170,6 +186,10 @@ public class SquadFlowMotor : MonoBehaviour
     private int airJumps;
     private int zipRides;
     private int ledgeDrops;
+    private int pathFirstDefers;
+    private int detourLanes;
+    private int airAfterBrokenPath;
+    private int airAfterStall;
     private float stallTime;
     private float routeTime;
     private float routeStallTime;
@@ -196,10 +216,16 @@ public class SquadFlowMotor : MonoBehaviour
     public int AirJumps => airJumps;
     public int ZipRides => zipRides;
     public int LedgeDrops => ledgeDrops;
+    public int PathFirstDefers => pathFirstDefers;
+    public int DetourLanes => detourLanes;
+    public int AirAfterBrokenPath => airAfterBrokenPath;
+    public int AirAfterStall => airAfterStall;
+    public bool IsDetouring => detouring;
     public float StallTime => stallTime;
     public float JumpPackEnergy => jumpPackEnergy;
     public float ZipProgress => zipProgress;
     public Vector3 Destination => destination;
+    public bool HasDestination => hasDestination;
 
     public void Init(SquadConfig cfg, NavMeshAgent ownerAgent, Func<Vector3, bool> warpAuthority)
     {
@@ -246,6 +272,13 @@ public class SquadFlowMotor : MonoBehaviour
         zipExitOffsetRadius = Mathf.Max(0f, cfg.flowZipExitOffsetRadius);
         jumpPackEnergy = jumpPackMaxEnergy;
 
+        pathFirstEnabled = cfg.flowPathFirstEnabled;
+        pathFirstStallTimeout = Mathf.Max(0f, cfg.flowPathFirstStallTimeout);
+        pathFirstDetourHold = Mathf.Max(0.2f, cfg.flowPathFirstDetourHold);
+        pathFirstDetourProbe = Mathf.Max(0.5f, cfg.flowPathFirstDetourProbe);
+        pathFirstDetourScanInterval = Mathf.Max(0.05f, cfg.flowPathFirstDetourScanInterval);
+        detourPath = new NavMeshPath();
+
         int allyLayer = LayerMask.NameToLayer("Ally");
         int playerLayer = LayerMask.NameToLayer("Player");
         int weaponLayer = LayerMask.NameToLayer("Weapon");
@@ -262,6 +295,9 @@ public class SquadFlowMotor : MonoBehaviour
         footstepAccum = 0f;
         hasLastRoutePos = false;
         routeStallTime = 0f;
+        detouring = false;
+        detourAttemptsInEpisode = 0;
+        nextDetourScanTime = 0f;
     }
 
     // ---------------------------------------------------------------------
@@ -306,6 +342,8 @@ public class SquadFlowMotor : MonoBehaviour
     {
         hasDestination = false;
         zipRouteCommitted = false;
+        detouring = false;
+        detourAttemptsInEpisode = 0;
         moveDir = Vector3.zero;
         moveSpeed = 0f;
         if (state == State.Zip && zipTrack != null) ReleaseTrack(zipTrack);
@@ -393,6 +431,8 @@ public class SquadFlowMotor : MonoBehaviour
             // value (measured: stall pinned at 39.15 forever after every landing reset
             // hasDestination=false, so the counter lied about the ally being stuck).
             stallTime = 0f;
+            detouring = false;
+            detourAttemptsInEpisode = 0;
             return;
         }
 
@@ -440,18 +480,187 @@ public class SquadFlowMotor : MonoBehaviour
             hasZipApproach = false;
         }
 
-        if (!pathBroken) return;
+        // ---- Phase 4 PATH-FIRST GATE ------------------------------------------------
+        // Walking is the default answer to a broken path. While a detour lane owns the agent
+        // destination the real destination's pathStatus is not being measured (the agent is
+        // walking the LANE), so we must not read pathBroken this frame at all — reading it
+        // would end the lane on the very next frame and ping-pong forever.
+        if (pathFirstEnabled && detouring)
+        {
+            pathFirstDefers++;
+            if (Time.time < detourHoldUntil &&
+                FlatDist(transform.position, detourLanePoint) > Mathf.Max(agent.stoppingDistance, 0.35f))
+            {
+                return;
+            }
+            // Lane finished (reached or hold expired): hand the real destination back and let
+            // the next frame re-measure whether the lane actually opened a walkable route.
+            detouring = false;
+            detourAttemptsInEpisode++;
+            nextDetourScanTime = Time.time + pathFirstDetourScanInterval;
+            ReissueDestination();
+            return;
+        }
+
+        if (!pathBroken)
+        {
+            detourAttemptsInEpisode = 0;
+            return;
+        }
+
+        if (pathFirstEnabled)
+        {
+            // 1) A walkable detour lane is a NavMesh path, never an air move: try it first.
+            if (TickPathFirstDetour())
+            {
+                pathFirstDefers++;
+                return;
+            }
+
+            // 2) Only a GENUINE dead end earns an air move: either the NavMesh stayed broken and
+            //    the ally stalled for the full stall timeout, or every detour lane was spent.
+            int gate = PathFirstAirGate();
+            if (gate == 0)
+            {
+                pathFirstDefers++;
+                return;
+            }
+            lastAirGateReason = gate;
+        }
+        else
+        {
+            lastAirGateReason = 0;
+        }
 
         if (Time.time >= nextAirTime)
         {
-            if (stepUpEnabled && TryStepUp(destination)) return;
-            if (vaultEnabled && TryVault(destination)) return;
-            if (gapJumpEnabled && TryGapJump(destination)) return;
+            bool launched = false;
+            if (stepUpEnabled && TryStepUp(destination)) launched = true;
+            else if (vaultEnabled && TryVault(destination)) launched = true;
+            else if (gapJumpEnabled && TryGapJump(destination)) launched = true;
             // FR-11: destination is on a lower floor and no NavMesh connects the two levels.
-            if (ledgeDropEnabled && Time.time >= nextLedgeTime && TryLedgeDrop(destination)) return;
+            else if (ledgeDropEnabled && Time.time >= nextLedgeTime && TryLedgeDrop(destination)) launched = true;
+
+            if (launched)
+            {
+                if (lastAirGateReason == 1) airAfterStall++;
+                else if (lastAirGateReason == 2) airAfterBrokenPath++;
+                return;
+            }
         }
 
-        if (jumpPackEnabled && Time.time >= nextAirTime) TryJumpPackTo(destination);
+        if (jumpPackEnabled && Time.time >= nextAirTime && TryJumpPackTo(destination))
+        {
+            if (lastAirGateReason == 1) airAfterStall++;
+            else if (lastAirGateReason == 2) airAfterBrokenPath++;
+        }
+    }
+
+    /// <summary>
+    /// Path-first air gate. Returns 0 while walking still deserves a chance, 1 when the ally
+    /// stalled for the full <see cref="pathFirstStallTimeout"/> on a broken path, 2 when the
+    /// detour-lane budget for this broken-path episode is spent (genuinely unwalkable).
+    /// </summary>
+    private int PathFirstAirGate()
+    {
+        if (stallTime >= pathFirstStallTimeout) return 1;
+        if (detourAttemptsInEpisode >= MaxPathFirstDetourAttempts) return 2;
+        return 0;
+    }
+
+    /// <summary>Re-issues the real destination to the agent after a detour lane released it.</summary>
+    private void ReissueDestination()
+    {
+        if (agent == null || !agent.enabled || !agent.isOnNavMesh) return;
+        agent.isStopped = false;
+        agent.SetDestination(destination);
+    }
+
+    /// <summary>
+    /// Path-first lane detour: when the NavMesh path to the destination is Partial/Invalid, scan
+    /// ±45°/±70° walkable lanes and pick the one that is genuinely reachable AND shortens the
+    /// remaining flat distance. Returns true while a lane owns the agent destination.
+    /// </summary>
+    private bool TickPathFirstDetour()
+    {
+        if (agent == null || !agent.isOnNavMesh) return false;
+        if (Time.time < nextDetourScanTime) return false;
+        if (detourAttemptsInEpisode >= MaxPathFirstDetourAttempts) return false;
+
+        Vector3 lane;
+        if (!TryPickPathFirstLane(out lane))
+        {
+            detourAttemptsInEpisode++;
+            nextDetourScanTime = Time.time + pathFirstDetourScanInterval;
+            return false;
+        }
+
+        detourLanes++;
+        detouring = true;
+        detourLanePoint = lane;
+        detourHoldUntil = Time.time + pathFirstDetourHold;
+        nextDetourScanTime = Time.time + pathFirstDetourScanInterval;
+        agent.isStopped = false;
+        agent.SetDestination(lane);
+        return true;
+    }
+
+    private bool TryPickPathFirstLane(out Vector3 lane)
+    {
+        lane = transform.position;
+        if (detourPath == null) detourPath = new NavMeshPath();
+
+        Vector3 origin = transform.position;
+        Vector3 toDest = destination - origin;
+        toDest.y = 0f;
+        float dist = toDest.magnitude;
+        if (dist < 0.8f) return false;
+        Vector3 dir = toDest / dist;
+
+        float probe = Mathf.Min(pathFirstDetourProbe, dist);
+        float[] angles = { 45f, -45f, 70f, -70f };
+        float bestScore = float.MinValue;
+        bool found = false;
+
+        for (int i = 0; i < angles.Length; i++)
+        {
+            Quaternion rot = Quaternion.AngleAxis(angles[i], Vector3.up);
+            Vector3 candidate = origin + (rot * dir) * probe;
+            if (!NavMesh.SamplePosition(candidate, out NavMeshHit hit, 1.6f, NavMesh.AllAreas)) continue;
+
+            Vector3 toLane = hit.position - origin;
+            toLane.y = 0f;
+            if (toLane.sqrMagnitude < 0.04f) continue;
+            if (Vector3.Dot(toLane.normalized, dir) < 0.25f) continue;
+
+            // The lane must be walkable from here (complete path, never a partial hop).
+            if (!NavMesh.CalculatePath(origin, hit.position, NavMesh.AllAreas, detourPath)) continue;
+            if (detourPath.status != NavMeshPathStatus.PathComplete) continue;
+
+            // ...and it must actually shorten the remaining walk, else it is a random sidestep.
+            float laneToDest = FlatDist(hit.position, destination);
+            if (laneToDest >= dist - 0.2f) continue;
+
+            float score = -laneToDest;
+            // Anti-stacking: avoid the lane another ally already occupies.
+            List<SquadTeammate> mates = SquadManager.AliveTeammates;
+            for (int m = 0; m < mates.Count; m++)
+            {
+                SquadTeammate other = mates[m];
+                if (other == null || other.IsDead) continue;
+                if (ReferenceEquals(other.transform, transform)) continue;
+                if (FlatDist(other.transform.position, hit.position) < 1.2f) score -= 3f;
+            }
+
+            if (score > bestScore)
+            {
+                bestScore = score;
+                lane = hit.position;
+                found = true;
+            }
+        }
+
+        return found;
     }
 
     /// <summary>

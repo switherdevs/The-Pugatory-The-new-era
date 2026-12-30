@@ -1,0 +1,72 @@
+=== PHASE 4 ITEM 1: RADIAL WHEEL CHAT (SECTORS) ===
+unity=6000.3.27f1 | screen=1280x720 | time=851.23 | frame=94130 | timeScale=0.00
+config: squadWheelUiPresent=True attachmentMenuOpen=False
+wheelInstance=True isOpenBefore=False
+
+--- GEOMETRY @ 1280x720 ---
+opened=True
+layoutScale=1.000
+innerBand=[66.0,152.0]
+outerBand=[160.0,250.0]
+split=156.0 latchY=279.0 counterY=-273.0
+overlaps=0 outside=0 sectorOverlaps=0
+
+--- PLATES (14) ---
+  Segment_0_Follow x[602,678] y[445,475] w=76 h=30
+  Segment_1_Attack x[702,778] y[345,375] w=76 h=30
+  Segment_2_HoldPosition x[602,678] y[245,275] w=76 h=30
+  Segment_3_GiveWeapon x[502,578] y[345,375] w=76 h=30
+  Segment_4_Rally x[793,911] y[345,375] w=118 h=30
+  Segment_5_FormationAttack x[647,765] y[547,577] w=118 h=30
+  Segment_6_DefenseSquare x[409,527] y[470,500] w=118 h=30
+  Segment_7_DefenseFrontline x[409,527] y[220,250] w=118 h=30
+  Segment_8_MoveToArea x[647,765] y[143,173] w=118 h=30
+  AllLatch x[555,725] y[620,658] w=170 h=38
+  SelectedCount x[540,740] y[74,100] w=200 h=26
+  RingLegendInner x[420,530] y[78,96] w=110 h=18
+  RingLegendOuter x[750,860] y[78,96] w=110 h=18
+  CenterHub x[620,660] y[340,380] w=40 h=40
+platesWithZeroArea=0
+
+--- SECTORS (9) ---
+  Sector_0_Follow ang[45.0,135.0] r[66.0,152.0]
+  Sector_1_Attack ang[315.0,45.0] r[66.0,152.0]
+  Sector_2_HoldPosition ang[225.0,315.0] r[66.0,152.0]
+  Sector_3_GiveWeapon ang[135.0,225.0] r[66.0,152.0]
+  Sector_4_Rally ang[324.0,36.0] r[160.0,250.0]
+  Sector_5_FormationAttack ang[36.0,108.0] r[160.0,250.0]
+  Sector_6_DefenseSquare ang[108.0,180.0] r[160.0,250.0]
+  Sector_7_DefenseFrontline ang[180.0,252.0] r[160.0,250.0]
+  Sector_8_MoveToArea ang[252.0,324.0] r[160.0,250.0]
+
+--- POLAR HIT-TEST (exact angle + radius, no rectangles) ---
+  Sector_0_Follow -> Follow idx=0 pt=(640, 469)
+  Sector_1_Attack -> Attack idx=1 pt=(749, 360)
+  Sector_2_HoldPosition -> HoldPosition idx=2 pt=(640, 251)
+  Sector_3_GiveWeapon -> GiveWeapon idx=3 pt=(531, 360)
+  Sector_4_Rally -> Rally idx=4 pt=(845, 360)
+  Sector_5_FormationAttack -> FormationAttack idx=5 pt=(703, 555)
+  Sector_6_DefenseSquare -> DefenseSquare idx=6 pt=(474, 480)
+  Sector_7_DefenseFrontline -> DefenseFrontline idx=7 pt=(474, 240)
+  Sector_8_MoveToArea -> MoveToArea idx=8 pt=(703, 165)
+hits=27/27
+
+--- DEAD ZONES (must MISS) ---
+hub=MISS gap=MISS beyond=MISS
+
+--- ALL LATCH ---
+allLatch before=True toggled=False restored=True wheelStillOpen=True
+
+--- TEARDOWN ---
+closed=True cursorLockRestored=True cursorVisRestored=True
+
+--- RESULT ---
+sectors9=PASS
+plates14=PASS
+noOverlap=PASS
+insideViewport=PASS
+noSectorOverlap=PASS
+hitTest=PASS (27/27)
+deadZonesMiss=PASS
+latchRestored=PASS
+wheelClosed=PASS

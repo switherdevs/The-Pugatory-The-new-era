@@ -1,0 +1,13 @@
+unity=6000.3.27f1 | screen=1280x720 | time=152.95 | frame=13160 | timeScale=1.00
+playMode=True
+cursor lock=Locked visible=False
+SquadManager.Instance=True
+player=True pos=(-7.48, 2.05, 12.35)
+teammateCount=4 alive=4 allLatch=False scatter=False
+  #1 VORN pos=(-7.64, 1.48, 9.11) cmd=Follow hasHead=True headPos=(-7.64, 2.20, 9.11) yaw=35.3 pitch=0.0 gazeSrc=3 weapon=True dead=False rescuing=False
+  #2 KAELEB pos=(-5.63, 1.48, 13.60) cmd=Follow hasHead=True headPos=(-5.63, 2.20, 13.60) yaw=-35.3 pitch=-29.2 gazeSrc=4 weapon=True dead=False rescuing=False
+  #3 DRAK pos=(-11.06, 3.56, 15.77) cmd=Follow hasHead=True headPos=(-11.06, 4.28, 15.77) yaw=-75.0 pitch=9.6 gazeSrc=4 weapon=True dead=False rescuing=False
+  #4 THANE pos=(-4.39, 1.48, 10.10) cmd=Follow hasHead=True headPos=(-4.39, 2.20, 10.10) yaw=-75.0 pitch=-18.1 gazeSrc=4 weapon=True dead=False rescuing=False
+wheelInstance=True wheelOpen=False attachmentOpen=False
+overheadHud=True
+enemies=24

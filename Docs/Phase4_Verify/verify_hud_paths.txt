@@ -1,0 +1,43 @@
+=== PHASE 4 ITEM 5 (OVERHEAD HUD) + ITEM 3 (ALL-SQUAD PATH PREVIEW) ===
+unity=6000.3.27f1 | screen=1280x720 | time=817.94 | frame=84093
+config: squadOverheadHudEnabled=True squadOverheadHudMaxDistance=60.0 squadPathPreviewEnabled=True squadPathPreviewWidth=0.12
+
+aliveTeammates=4
+order: dispatched=True order=MoveToArea dest=(-4.6, 0.5, 19.0) navPathLen=35.8 allLatch=True
+aim(centroid=(-10.0, 1.5, -6.4)): yaw=-170.8 pitch=14.2
+afterWait: frame=84147 time=818.87
+reaim: yaw=-170.4 pitch=14.7 frame=84173
+
+--- ITEM 5: OVERHEAD SQUAD HUD ---
+hudInstance=True
+visiblePlateCount=4
+canvasSortingOrder=470 (wheel 500 > ping 480 > overhead HUD 470 > hub 180)
+totalLinesSpoken=469
+  slot0: #1 VORN HP 100/100 bar=1.00
+  slot1: #2 KAELEB HP 100/100 bar=1.00
+  slot2: #3 DRAK HP 100/100 bar=1.00
+  slot3: #4 THANE HP 100/100 bar=1.00
+
+--- plate vs live component cross-check ---
+  #1 VORN liveHealth=100.0/100.0 plate="#1 VORN HP 100/100 bar=1.00" nameMatch=True hpMatch=True indexMatch=True
+  #2 KAELEB liveHealth=100.0/100.0 plate="#2 KAELEB HP 100/100 bar=1.00" nameMatch=True hpMatch=True indexMatch=True
+  #3 DRAK liveHealth=100.0/100.0 plate="#3 DRAK HP 100/100 bar=1.00" nameMatch=True hpMatch=True indexMatch=True
+  #4 THANE liveHealth=100.0/100.0 plate="#4 THANE HP 100/100 bar=1.00" nameMatch=True hpMatch=True indexMatch=True
+
+--- ITEM 3: ALL-SQUAD PATH PREVIEW ---
+previewInstance=True
+visibleLineCount=4 drawnPointCount=38506 teardownCount=216
+
+per-ally style (static table) + live LineRenderer state:
+  #1 color=RGBA(0.847, 0.678, 0.298, 0.950) dashed=False rendererActive=True positionCount=10 widthMultiplier=0.14 startColor=RGBA(0.847, 0.678, 0.298, 0.949) mat=Sprites/Default
+       p0=(-2.81, 0.56, -6.49) pN=(-3.02, 0.56, 19.01)
+  #2 color=RGBA(0.392, 0.588, 0.784, 0.950) dashed=True rendererActive=True positionCount=22 widthMultiplier=0.09 startColor=RGBA(0.392, 0.588, 0.784, 0.949) mat=Sprites/Default
+       p0=(-8.04, 0.56, 0.56) pN=(-4.96, 0.56, 10.42)
+  #3 color=RGBA(0.757, 0.243, 0.212, 0.950) dashed=False rendererActive=True positionCount=8 widthMultiplier=0.11 startColor=RGBA(0.757, 0.243, 0.212, 0.949) mat=Sprites/Default
+       p0=(-13.98, 0.56, -5.44) pN=(-7.44, 0.56, 19.01)
+  #4 color=RGBA(0.298, 0.678, 0.545, 0.950) dashed=True rendererActive=True positionCount=38 widthMultiplier=0.16 startColor=RGBA(0.298, 0.678, 0.545, 0.949) mat=Sprites/Default
+       p0=(-13.70, 0.56, -6.10) pN=(-5.22, 0.56, 10.10)
+
+--- RESULT ---
+item5_plates4=PASS
+item3_lines4=PASS

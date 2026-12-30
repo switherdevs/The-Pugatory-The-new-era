@@ -108,6 +108,7 @@ public partial class SquadTeammate : MonoBehaviour
     private bool hasLockedRingSlot;
     private Vector3 scatterPointCache;
     private int scatterCacheTargetId;
+    private bool scatterCacheLatch;
     private float scatterCacheUntil;
 
     // Order-transit stall telemetry for the point-anchored recovery warp (Failure 2 escape hatch).
@@ -139,6 +140,8 @@ public partial class SquadTeammate : MonoBehaviour
 
     private static readonly System.Collections.Generic.HashSet<int> s_claimedPickupIds = new System.Collections.Generic.HashSet<int>();
     private static readonly float[] WarpRadii = { 6f, 12f, 20f };
+    private int squadIndex = 1;
+    private string displayName = "ALLY_1";
 
     // Net-displacement progress window. Measured bug: an ally jittering against an island rim
     // keeps agent.velocity oscillating (0.1..3.2 m/s) while its NET displacement is zero, so a
@@ -233,6 +236,34 @@ public partial class SquadTeammate : MonoBehaviour
     public GameObject HeldWeapon => heldWeapon;
     public SquadCommand CurrentCommand => command;
     public float Health => health;
+    /// <summary>Phase 4 overhead HUD: max health of this ally (no HealthSystem edit needed).</summary>
+    public float MaxHealth => maxHealth;
+    /// <summary>Phase 4 overhead HUD: 1-based squad order (#1..#4), stable for the session.</summary>
+    public int SquadIndex => squadIndex;
+    public void SetSquadIndex(int index) { squadIndex = index; }
+    /// <summary>Phase 4 overhead HUD: the ally's display name (assigned once at spawn).</summary>
+    public string DisplayName => displayName;
+    public void SetDisplayName(string value) { displayName = string.IsNullOrEmpty(value) ? ("ALLY_" + squadIndex) : value; }
+    /// <summary>
+    /// Phase 4 path preview: the point this ally is currently walking to. Reads the flow motor's
+    /// destination when it is active (it mirrors the real destination every frame), otherwise the
+    /// NavMeshAgent's own destination. Returns false when the ally has no live target.
+    /// </summary>
+    public bool TryGetPathTarget(out Vector3 target)
+    {
+        if (flowMotor != null && flowMotor.Active && flowMotor.HasDestination)
+        {
+            target = flowMotor.Destination;
+            return true;
+        }
+        if (agent != null && agent.enabled && agent.isOnNavMesh && agent.hasPath)
+        {
+            target = agent.destination;
+            return true;
+        }
+        target = transform.position;
+        return false;
+    }
     public bool IsWandering => isWandering;
     public bool IsChasing => isChasing;
     public bool IsPickingUp => pickupTarget != null;
@@ -415,6 +446,8 @@ public partial class SquadTeammate : MonoBehaviour
         InitIronStormCombat(cfg);
         InitIronStormTraversal(cfg);
         InitIronStormDetour(cfg);
+        InitPhase5(cfg);
+        EnsureHeadNode();
         ApplyAgentTuning();
         ApplyAgentSpeed();
 
@@ -466,6 +499,16 @@ public partial class SquadTeammate : MonoBehaviour
         reactionTimer = -1f;
         isChasing = false;
         atOrderPost = false;
+        // Phase 5: any new order cancels an in-flight rescue (timeout/cancel contract), and the
+        // Rescue order itself starts a fresh recall episode.
+        if (newCommand != SquadCommand.RescuePlayer && rescueActive)
+        {
+            rescueActive = false;
+        }
+        if (newCommand == SquadCommand.RescuePlayer)
+        {
+            BeginRescue();
+        }
         // Phase 3 fix pass: a new order invalidates the ring slot lock and the transit stall clock.
         hasLockedRingSlot = false;
         ResetOrderStall();
@@ -600,6 +643,7 @@ public partial class SquadTeammate : MonoBehaviour
         if (motorActive && flowMotor.CurrentState != SquadFlowMotor.State.Ground)
         {
             flowMotor.Tick(Time.deltaTime);
+            TickHeadGaze();
             return;
         }
 
@@ -614,6 +658,8 @@ public partial class SquadTeammate : MonoBehaviour
         // real movement and goes silent when stopped, jumping, ledge-dropping or freshly warped.
         // When the flow motor is active IT owns the cadence (OnFootstep event) — no double count.
         if (flowMotor == null || !flowMotor.Active) TickFootsteps();
+        // Phase 5: head gaze is a pure presentation tick and runs in every mode.
+        TickHeadGaze();
 
         // Ledge drop owns the transform while active; the agent is disabled during the drop.
         if (isLedgeDropping)
@@ -652,6 +698,13 @@ public partial class SquadTeammate : MonoBehaviour
         if (IsOrderedFormation)
         {
             TickOrderedUpdate();
+            return;
+        }
+
+        // Phase 5 "Gọi giúp đỡ": high-priority recall/escort that overrides posts and scatter.
+        if (command == SquadCommand.RescuePlayer)
+        {
+            TickRescue();
             return;
         }
 
@@ -1896,12 +1949,37 @@ public partial class SquadTeammate : MonoBehaviour
         // and zip routing; running the Phase 1 stack too would double-own the rig.
         bool motorOwnsTraversal = flowMotor != null && flowMotor.Active;
 
-        if (!motorOwnsTraversal && hasDestination &&
-            (agent.pathStatus == NavMeshPathStatus.PathPartial ||
-             agent.pathStatus == NavMeshPathStatus.PathInvalid) &&
-            TryTraversal(destination))
+        // ---- Phase 4 PATH-FIRST GATE (Phase 1 stack) --------------------------------
+        // Walking and the lane detour are tried BEFORE any jump. An air move is only allowed
+        // after the path has stayed broken AND the ally stalled past the stall timeout, so a
+        // recoverable NavMesh hiccup never turns into a hop.
+        bool p1PathBroken = hasDestination &&
+                            (agent.pathStatus == NavMeshPathStatus.PathPartial ||
+                             agent.pathStatus == NavMeshPathStatus.PathInvalid);
+        if (!motorOwnsTraversal && pathFirstEnabled)
         {
+            if (p1PathBroken)
+            {
+                bool stalled = agent.velocity.sqrMagnitude < 0.04f;
+                p1BrokenPathStall = stalled ? p1BrokenPathStall + Time.deltaTime : 0f;
+            }
+            else
+            {
+                p1BrokenPathStall = 0f;
+            }
+        }
+
+        bool p1AirAllowed = !pathFirstEnabled || p1BrokenPathStall >= pathFirstStallTimeout;
+
+        if (!motorOwnsTraversal && p1PathBroken && p1AirAllowed && TryTraversal(destination))
+        {
+            pathFirstAirLaunches++;
             return;
+        }
+
+        if (!motorOwnsTraversal && pathFirstEnabled && p1PathBroken && !p1AirAllowed)
+        {
+            pathFirstDefers++;
         }
 
         if (!motorOwnsTraversal && TickDetour(destination)) return;
