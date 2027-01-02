@@ -80,7 +80,24 @@ public class EnemyNavMover : MonoBehaviour
             return false;
         }
 
-        if (Agent.isStopped && !DangBiKhoaDiChuyen())
+        // Body-state lock (stun / permanent cripple): never hand a destination to the agent and
+        // never clear the stop flag. Callers treat false as "cannot move right now".
+        if (DangBiKhoaDiChuyen())
+        {
+            hasDestination = false;
+            // ResetPath() clears the stop flag: drop the path first, then assert isStopped.
+            if (Agent.hasPath)
+            {
+                Agent.ResetPath();
+            }
+            if (!Agent.isStopped)
+            {
+                Agent.isStopped = true;
+            }
+            return false;
+        }
+
+        if (Agent.isStopped)
         {
             Agent.isStopped = false;
         }
@@ -119,10 +136,17 @@ public class EnemyNavMover : MonoBehaviour
     public void Stop()
     {
         hasDestination = false;
-        if (Agent.isOnNavMesh && !Agent.isStopped)
+        if (Agent.isOnNavMesh)
         {
-            Agent.isStopped = true;
-            Agent.ResetPath();
+            // ResetPath() clears the stop flag, so it must run before isStopped is asserted.
+            if (Agent.hasPath)
+            {
+                Agent.ResetPath();
+            }
+            if (!Agent.isStopped)
+            {
+                Agent.isStopped = true;
+            }
         }
     }
 

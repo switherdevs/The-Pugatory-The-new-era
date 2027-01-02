@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 
-public enum EnemyState { Idle, Chase, Attack, Return, Patrol, Investigate }
+public enum EnemyState { Idle, Chase, Attack, Return, Patrol, Investigate, Suspect, Ambush }
 
 /// <summary>
 /// Orchestrator only: reads EnemyTargetSensor, drives EnemyNavMover, and calls into whichever
@@ -84,9 +84,37 @@ public class EnemyAI : MonoBehaviour
 
     private Vector3 investigatePoint;
     private float investigateTimer;
+    private float investigateWaitOverride = -1f;
+    private float stateOverrideUntil;
     private bool isFleeingGrenade;
 
     public EnemyState CurrentState => state;
+
+    /// <summary>Per-enemy noise cursor owned by <see cref="EnemyStealthSensor"/> so one event is
+    /// consumed once even when several enemies hear it.</summary>
+    public int NoiseStamp { get; set; }
+
+    /// <summary>
+    /// Holds the state machine on <paramref name="newState"/> for a fixed window. Only writes the
+    /// state field plus its timer; EvaluateState honours the window on its first line, so the
+    /// Update priority chain (medic -> grenade flee -> rescue -> tactical -> state) is untouched.
+    /// </summary>
+    public void OverrideState(EnemyState newState, float durationSeconds)
+    {
+        state = newState;
+        stateOverrideUntil = Time.time + Mathf.Max(0.05f, durationSeconds);
+        hasPatrolPoint = false;
+        patrolWaitTimer = 0f;
+    }
+
+    /// <summary>Points Investigate at an arbitrary world position with an explicit dwell time.</summary>
+    public void SetInvestigatePoint(Vector3 point, float waitSeconds)
+    {
+        investigatePoint = point;
+        investigateTimer = 0f;
+        hasPatrolPoint = false;
+        investigateWaitOverride = waitSeconds;
+    }
 
     /// <summary>
     /// Optional external controller hook (squad relay / flanker). Returns true while the external
@@ -187,6 +215,17 @@ public class EnemyAI : MonoBehaviour
     private void OnEnable()
     {
         AutoAssignComponents();
+
+        // Idempotent attach so runtime-spawned prefab instances get the stealth authority too.
+        // Separate component, so it survives EnemyWallClimber setting this component's enabled=false.
+        if (!TryGetComponent(out EnemyStealthSensor _))
+        {
+            gameObject.AddComponent<EnemyStealthSensor>();
+        }
+
+        // Same idempotent attach for the melee ambusher brain (runtime-spawned instances).
+        EnemyGrappleController.EnsureAttached(this);
+
         if (healthSystem != null && healthSystem.DaChet)
         {
             enabled = false;
@@ -328,6 +367,13 @@ public class EnemyAI : MonoBehaviour
             return false;
         }
 
+        // Gay chan = khong the chay: khong duoc ghi de isStopped/speed/destination cua agent.
+        if (IsCrippled)
+        {
+            isFleeingGrenade = false;
+            return false;
+        }
+
         isFleeingGrenade = true;
         hasPatrolPoint = false;
         patrolWaitTimer = 0f;
@@ -454,6 +500,16 @@ public class EnemyAI : MonoBehaviour
             return;
         }
 
+        if (IsCrippled)
+        {
+            // No authority present but the unit is crippled: never write a non-zero speed.
+            if (agent.isOnNavMesh)
+            {
+                agent.speed = 0f;
+            }
+            return;
+        }
+
         if (targetSpeed > 0.01f && !Mathf.Approximately(agent.speed, targetSpeed))
         {
             agent.speed = targetSpeed;
@@ -556,6 +612,16 @@ public class EnemyAI : MonoBehaviour
 
     private void EvaluateState()
     {
+        // A stealth / grapple tier owns the state for its window; the normal evaluator must not
+        // stomp it. This is the only place the override is consumed, so Update's call order is
+        // unchanged. A live target always wins: an enemy that actually sees the player drops the
+        // override instead of standing in a sweep while being shot.
+        if (Time.time < stateOverrideUntil && sensor.CurrentTarget == null)
+        {
+            return;
+        }
+        stateOverrideUntil = 0f;
+
         Transform target = sensor.CurrentTarget;
 
         if (target == null)
@@ -614,6 +680,14 @@ public class EnemyAI : MonoBehaviour
 
     private void RunState()
     {
+        // Gay chan vinh vien = khoa di chuyen hoan toan. Khong tuan tra, khong duoi, khong keo gian:
+        // quai dung tai cho, xoay ve muc tieu va tu ve (melee voi tam voi tang / ranged neu co LOS).
+        if (IsCrippled)
+        {
+            HandleCrippledHold();
+            return;
+        }
+
         switch (state)
         {
             case EnemyState.Idle:
@@ -642,6 +716,15 @@ public class EnemyAI : MonoBehaviour
 
             case EnemyState.Attack:
                 HandleAttack();
+                break;
+
+            case EnemyState.Suspect:
+                // Sweep rotation and the flashlight are owned by EnemyStealthSensor.
+                mover.Stop();
+                break;
+
+            case EnemyState.Ambush:
+                // Hide-point positioning and the lunge are owned by EnemyGrappleController.
                 break;
         }
     }
@@ -761,7 +844,8 @@ public class EnemyAI : MonoBehaviour
         {
             mover.Stop();
             investigateTimer += Time.deltaTime;
-            if (investigateTimer >= Mathf.Max(0.1f, investigateWaitTime))
+            float wait = investigateWaitOverride > 0f ? investigateWaitOverride : investigateWaitTime;
+            if (investigateTimer >= Mathf.Max(0.1f, wait))
             {
                 FinishInvestigate();
             }
@@ -772,6 +856,7 @@ public class EnemyAI : MonoBehaviour
     {
         sensor.ConsumeLastKnownPosition();
         investigateTimer = 0f;
+        investigateWaitOverride = -1f;
         hasPatrolPoint = false;
         state = enableRandomPatrol ? EnemyState.Patrol : EnemyState.Return;
     }
@@ -802,11 +887,41 @@ public class EnemyAI : MonoBehaviour
         currentWaitTarget = Mathf.Max(0f, Random.Range(patrolMinWaitTime, patrolMaxWaitTime));
     }
 
+    private void HandleCrippledHold()
+    {
+        // Dung yen tuyet doi: agent bi khoa boi EnemyBodyStatusEffect, o day chi xoay huong va ban/da.
+        mover.Stop();
+
+        Transform target = sensor != null ? sensor.CurrentTarget : null;
+        if (target == null)
+        {
+            return;
+        }
+
+        FaceTarget(target.position);
+
+        if (meleeAttack != null)
+        {
+            meleeAttack.TryAttack(target);
+        }
+        else if (rangedAttack != null && sensor.HasLineOfSight)
+        {
+            rangedAttack.TryAttack(target);
+        }
+    }
+
     private void HandleChase()
     {
         Transform target = sensor.CurrentTarget;
         if (target == null)
         {
+            return;
+        }
+
+        // Quai gay chan khong duoc doi vi tri du chi mot buoc (ke ca keo gian khoang cach).
+        if (IsCrippled)
+        {
+            HandleCrippledHold();
             return;
         }
 
@@ -838,6 +953,12 @@ public class EnemyAI : MonoBehaviour
         Transform target = sensor.CurrentTarget;
         if (target == null)
         {
+            return;
+        }
+
+        if (IsCrippled)
+        {
+            HandleCrippledHold();
             return;
         }
 

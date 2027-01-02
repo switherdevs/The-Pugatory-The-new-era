@@ -171,14 +171,21 @@ public class EnemyTargetSensor : MonoBehaviour
     {
         if (CurrentTarget != null && IsTargetAlive(CurrentTarget))
         {
-            float curSqr = (CurrentTarget.position - transform.position).sqrMagnitude;
-            if (curSqr <= loseTargetRange * loseTargetRange) return CurrentTarget;
+            // A concealed player is not a valid target even if already acquired: drop the lock
+            // (ClearTarget latches LastKnownPosition, which still feeds Investigate) instead of
+            // keeping it alive through the loseTargetRange shortcut.
+            bool concealedPlayer = CurrentTarget == s_cachedPlayer && EnemyStealthSensor.IsPlayerConcealedFor(this);
+            if (!concealedPlayer)
+            {
+                float curSqr = (CurrentTarget.position - transform.position).sqrMagnitude;
+                if (curSqr <= loseTargetRange * loseTargetRange) return CurrentTarget;
+            }
         }
 
         Transform best = null;
         float bestSqr = detectionRange * detectionRange;
 
-        if (IsTargetAlive(s_cachedPlayer))
+        if (IsTargetAlive(s_cachedPlayer) && !EnemyStealthSensor.IsPlayerConcealedFor(this))
         {
             float sqr = (s_cachedPlayer.position - transform.position).sqrMagnitude;
             if (sqr <= bestSqr)
@@ -204,6 +211,34 @@ public class EnemyTargetSensor : MonoBehaviour
         return best;
     }
 
+    /// <summary>
+    /// Khoang cach that den muc tieu gan nhat (Player hoac dong doi con song), khong phu thuoc
+    /// detectionRange. Dung de DistanceToPlayer luon dung ca khi khong co ung vien nao trong tam
+    /// phat hien: truoc day Update() return som va giu lai gia tri cu, khien cac he thong doc
+    /// DistanceToPlayer (Runner huy vi "player close", banter IsIdleSafe, tam ban cua ranged)
+    /// tuong nhu Player van o sat ben canh.
+    /// </summary>
+    private float NearestThreatDistance()
+    {
+        float best = float.MaxValue;
+
+        if (IsTargetAlive(s_cachedPlayer))
+        {
+            best = Vector3.Distance(transform.position, s_cachedPlayer.position);
+        }
+
+        var allies = SquadManager.AliveTeammates;
+        for (int i = 0; i < allies.Count; i++)
+        {
+            SquadTeammate mate = allies[i];
+            if (mate == null || mate.IsDead) continue;
+            float d = Vector3.Distance(transform.position, mate.transform.position);
+            if (d < best) best = d;
+        }
+
+        return best;
+    }
+
     private void Update()
     {
         if (head == null)
@@ -224,6 +259,7 @@ public class EnemyTargetSensor : MonoBehaviour
             if (s_cachedPlayer == null && SquadManager.AliveTeammates.Count == 0)
             {
                 ClearTarget();
+                DistanceToPlayer = float.MaxValue;
                 return;
             }
             BuildObstacleMask();
@@ -232,7 +268,13 @@ public class EnemyTargetSensor : MonoBehaviour
         Transform candidate = SelectTargetCandidate();
         if (candidate == null)
         {
+            // No candidate inside detectionRange: keep DistanceToPlayer truthful instead of
+            // leaving it frozen at the last in-range value. Consumers (rescue Runner abort,
+            // banter idle gate, ranged engagement envelope) treat a small value as "the threat
+            // is right here", so a stale 10m reading aborted Runner calls from 90m away and
+            // permanently blocked banter pairs after the player had once walked past.
             ClearTarget();
+            DistanceToPlayer = NearestThreatDistance();
             return;
         }
         player = candidate;

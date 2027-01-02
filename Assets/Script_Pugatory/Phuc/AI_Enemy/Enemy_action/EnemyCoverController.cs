@@ -58,8 +58,10 @@ public class EnemyCoverController : MonoBehaviour
 
     private static readonly List<EnemyCoverController> s_activeUsers = new List<EnemyCoverController>();
     private static readonly Collider[] s_obstacleBuffer = new Collider[ObstacleBufferSize];
-    private const int RescueRayBufferSize = 8;
+    private const int RescueRayBufferSize = 16;
     private static readonly RaycastHit[] s_rescueRayBuffer = new RaycastHit[RescueRayBufferSize];
+    private const int EnclosingSeenSize = 16;
+    private static readonly Collider[] s_enclosingSeen = new Collider[EnclosingSeenSize];
     private static NavMeshPath s_rescuePath;
     private static readonly Vector3[] s_rescueCorners = new Vector3[16];
     private static readonly Vector3[] s_ringDirections =
@@ -111,6 +113,7 @@ public class EnemyCoverController : MonoBehaviour
         s_reservations.Clear();
         System.Array.Clear(s_obstacleBuffer, 0, s_obstacleBuffer.Length);
         System.Array.Clear(s_rescueRayBuffer, 0, s_rescueRayBuffer.Length);
+        System.Array.Clear(s_enclosingSeen, 0, s_enclosingSeen.Length);
         s_rescuePath = null;
     }
 
@@ -153,6 +156,17 @@ public class EnemyCoverController : MonoBehaviour
     {
         if (target == null || isMedic || (enemyAI != null && enemyAI.IsMedic))
         {
+            return false;
+        }
+
+        // Gay chan vinh vien = khoa di chuyen: khong tim cover, khong chay vao hide/peek point.
+        // Tra ve false de EnemyAI tu xu ly (HandleCrippledHold: dung yen + tu ve).
+        if (enemyAI != null && enemyAI.IsCrippled)
+        {
+            if (hasCover)
+            {
+                AbandonCover();
+            }
             return false;
         }
 
@@ -605,6 +619,14 @@ public class EnemyCoverController : MonoBehaviour
                 continue;
             }
 
+            // Enemy body parts can sit on a layer that is inside the obstacle mask ("pack" on
+            // layer 0). A character is never a cover wall - deriving a pocket from it puts the
+            // body "behind" a backpack (probe 30).
+            if (IsCharacterCollider(col))
+            {
+                continue;
+            }
+
             Bounds bounds = col.bounds;
             Vector3 center = bounds.center;
             float ringRadius = Mathf.Max(bounds.extents.x, bounds.extents.z) + safeClearance;
@@ -638,6 +660,16 @@ public class EnemyCoverController : MonoBehaviour
                 if (CountEnclosingObstacles(candidate, col, obstacleMask, eyeHeight, enclosureDistance) < 2)
                 {
                     continue; // only one wall: exposed from a flank
+                }
+
+                // The candidate must also pass the strict check (no free "primary" wall) that
+                // IsEnclosedCover applies and that EnemyMedicController.IsInVerifiedEnclosedCover
+                // uses to gate the heal. Without this the rescuer can anchor a body on a marginal
+                // pocket that only counts as enclosed because the collider it was derived from is
+                // counted for free - and the Medic then refuses to channel from the drop point.
+                if (!IsEnclosedCover(candidate, threat.position, obstacleMask, eyeHeight, enclosureDistance))
+                {
+                    continue;
                 }
 
                 float cost = ComputeTravelCostStatic(origin, candidate);
@@ -688,8 +720,55 @@ public class EnemyCoverController : MonoBehaviour
             return !blockedExpected;
         }
 
-        bool blocked = Physics.Raycast(origin, toTarget / dist, dist, mask, QueryTriggerInteraction.Ignore);
+        // A character's own body parts can sit on a layer that is INSIDE the obstacle mask: the
+        // enemy prefabs carry non-trigger BoxColliders on layer 0 ("pack"), and
+        // EnemyTargetSensor.BuildObstacleMask only clears the enemy's own layer + Ally. A raw
+        // Raycast therefore reports the body itself as a wall, so a body standing in an open
+        // field reads as "hidden from the threat" (probe 30: the ring at an open-field body hit
+        // [4:pack (2) L0 CHAR d=0.33][5:pack (1) L0 CHAR d=0.32] and nothing else). Only world
+        // geometry may count as cover.
+        int hits = Physics.RaycastNonAlloc(
+            origin, toTarget / dist, s_rescueRayBuffer, dist, mask, QueryTriggerInteraction.Ignore);
+        bool blocked = false;
+        for (int h = 0; h < hits; h++)
+        {
+            Collider hitCol = s_rescueRayBuffer[h].collider;
+            if (hitCol == null || IsCharacterCollider(hitCol))
+            {
+                continue;
+            }
+            blocked = true;
+            break;
+        }
         return blocked == blockedExpected;
+    }
+
+    /// <summary>
+    /// True when the collider belongs to a character (enemy, ally or the player) rather than to
+    /// world geometry. Character colliders must never count as cover: their layers are not all
+    /// excluded by the obstacle mask (enemy prefab "pack" colliders live on layer 0), so they
+    /// would otherwise be counted as enclosing walls and as line-of-sight blockers.
+    /// </summary>
+    private static bool IsCharacterCollider(Collider col)
+    {
+        if (col == null)
+        {
+            return false;
+        }
+        if (col.GetComponentInParent<EnemyAI>() != null)
+        {
+            return true;
+        }
+        if (col.GetComponentInParent<EnemyTargetSensor>() != null)
+        {
+            return true;
+        }
+        if (col.GetComponentInParent<SquadTeammate>() != null)
+        {
+            return true;
+        }
+        Transform root = col.transform.root;
+        return root != null && (root.CompareTag("Player") || col.CompareTag("Player"));
     }
 
     private static float ComputeTravelCostStatic(Vector3 from, Vector3 candidate)
@@ -726,15 +805,30 @@ public class EnemyCoverController : MonoBehaviour
     }
 
     /// <summary>
-    /// Counts how many DISTINCT obstacle colliders sit within <paramref name="enclosureDistance"/>
+    /// Counts how many DISTINCT world obstacle colliders sit within <paramref name="enclosureDistance"/>
     /// around a candidate pocket (horizontal ring raycast at eye height). The collider the pocket
     /// is already hiding behind counts as one, so a value of 2+ means a corner / second wall.
+    ///
+    /// Character colliders are ignored: enemy prefabs carry "pack" BoxColliders on layer 0, which
+    /// is inside the obstacle mask, and counting those made an open field read as enclosed
+    /// (probe 30: count=2 with zero world geometry within 4m). The count is also de-duplicated by
+    /// collider - the previous version incremented per ray DIRECTION, so two rays hitting the same
+    /// wall counted as two obstacles despite this method's contract.
     /// </summary>
     private static int CountEnclosingObstacles(Vector3 fromGround, Collider primary, LayerMask mask, float eyeHeight, float enclosureDistance)
     {
         float maxDist = Mathf.Max(1f, enclosureDistance);
         Vector3 origin = fromGround + Vector3.up * eyeHeight;
-        int distinct = primary != null ? 1 : 0;
+        int distinct = 0;
+        int seen = 0;
+        if (primary != null)
+        {
+            if (!IsCharacterCollider(primary))
+            {
+                s_enclosingSeen[seen++] = primary;
+                distinct = 1;
+            }
+        }
 
         for (int d = 0; d < s_ringDirections.Length; d++)
         {
@@ -749,17 +843,37 @@ public class EnemyCoverController : MonoBehaviour
             for (int h = 0; h < hits; h++)
             {
                 Collider hitCol = s_rescueRayBuffer[h].collider;
-                if (hitCol == null || hitCol == primary)
+                if (hitCol == null || hitCol == primary || IsCharacterCollider(hitCol))
                 {
                     continue;
                 }
-                distinct++;
-                break; // one extra wall on this direction is enough to prove a corner
-            }
 
-            if (distinct >= 2)
-            {
-                return distinct;
+                // One obstacle can span several ring directions (a long wall): only a NEW collider
+                // proves a corner.
+                bool alreadySeen = false;
+                for (int s = 0; s < seen; s++)
+                {
+                    if (s_enclosingSeen[s] == hitCol)
+                    {
+                        alreadySeen = true;
+                        break;
+                    }
+                }
+                if (alreadySeen)
+                {
+                    continue;
+                }
+
+                if (seen < EnclosingSeenSize)
+                {
+                    s_enclosingSeen[seen++] = hitCol;
+                }
+                distinct++;
+                if (distinct >= 2)
+                {
+                    return distinct;
+                }
+                break; // one extra wall on this direction is enough to prove a corner
             }
         }
 

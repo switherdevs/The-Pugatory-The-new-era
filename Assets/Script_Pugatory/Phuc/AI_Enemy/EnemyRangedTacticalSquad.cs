@@ -647,6 +647,25 @@ public class EnemyRangedTacticalSquad : MonoBehaviour
             return false;
         }
 
+        // Gay chan vinh vien = khoa di chuyen: nha quyen lai cho EnemyAI (HandleCrippledHold:
+        // dung yen, xoay ve muc tieu, ban/da tu ve). Cac role Moving/Flanker khong duoc chay.
+        if (ai.IsCrippled)
+        {
+            m.hasMoveTarget = false;
+            m.hasFlankPoint = false;
+            m.noLosTimer = 0f;
+            if (m.mover != null)
+            {
+                m.mover.ClearDestination();
+                m.mover.Stop();
+            }
+            if (m.ranged != null)
+            {
+                m.ranged.ResetModifiers();
+            }
+            return false;
+        }
+
         switch (m.role)
         {
             case SquadRole.Firing:
@@ -719,6 +738,13 @@ public class EnemyRangedTacticalSquad : MonoBehaviour
             return false;
         }
 
+        // Defense in depth: a crippled unit can never be driven to reposition, even if its role
+        // changed this frame before the relay rotation ran.
+        if (IsCrippled(m))
+        {
+            return false;
+        }
+
         if (m.sensor.DistanceToPlayer > m.ranged.PreferredMaxDistance * 1.5f)
         {
             return false;
@@ -773,6 +799,12 @@ public class EnemyRangedTacticalSquad : MonoBehaviour
         if (m.ranged == null || m.mover == null || m.sensor == null)
         {
             return false;
+        }
+
+        // Defense in depth: a crippled flanker falls back to holding position and shooting.
+        if (IsCrippled(m))
+        {
+            return HoldFlankFallback(m, target);
         }
 
         if (m.sensor.DistanceToPlayer > m.ranged.PreferredMaxDistance)
@@ -1130,6 +1162,21 @@ public class EnemyRangedTacticalSquad : MonoBehaviour
         NavMeshAgent agent = m.mover != null ? m.mover.Agent : null;
         if (agent == null || !agent.isOnNavMesh)
         {
+            return;
+        }
+
+        // Gay chan = khoa di chuyen: khong bao gio ghi speed khac 0.
+        if (IsCrippled(m))
+        {
+            EnemyBodyStatusEffect crippledBody = m.ai != null ? m.ai.BodyStatus : null;
+            if (crippledBody != null)
+            {
+                crippledBody.DatTocDoMongMuon(0f);
+            }
+            else if (agent.speed > 0.001f)
+            {
+                agent.speed = 0f;
+            }
             return;
         }
 

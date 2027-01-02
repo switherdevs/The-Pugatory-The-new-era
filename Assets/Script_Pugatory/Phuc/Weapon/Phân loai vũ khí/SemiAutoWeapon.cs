@@ -602,6 +602,9 @@ public class SemiAutoWeapon : MonoBehaviour, IWeaponAttachmentTarget
         if (!IsEquippedByPlayer()) return;
 
         PlayerAttackSignal.Notify();
+        EnemyNoiseBus.Emit(firePoint != null ? firePoint.position : transform.position,
+            attachmentSuppressMuzzleFlash ? 8f : 28f, NoiseKind.Gunshot, transform, attachmentSuppressMuzzleFlash);
+        if (!attachmentSuppressMuzzleFlash) EnemyStealthSensor.NotifyPlayerExposed(3f);
         currentAmmo--;
 
         float recoilMultiplier = (isAiming ? aimRecoilMultiplier : 1f) * attachmentRecoilMultiplier;

@@ -147,6 +147,12 @@ public class EnemyRangedAttack : MonoBehaviour
     /// such as EnemyCoverController to count shots within a burst).</summary>
     public bool TryAttack(Transform target)
     {
+        // Hold-fire: while any enemy holds the Player in a grapple QTE nobody may shoot.
+        if (EnemyGrappleController.PlayerIsGrappled)
+        {
+            return false;
+        }
+
         if (!fireAllowed)
         {
             return false;

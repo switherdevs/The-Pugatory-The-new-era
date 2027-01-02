@@ -114,14 +114,25 @@ public class EnemyWallClimber : MonoBehaviour
 
     private void Awake()
     {
-        enemyAI = GetComponent<EnemyAI>();
-        mover = GetComponent<EnemyNavMover>();
-        sensor = GetComponent<EnemyTargetSensor>();
-        healthSystem = GetComponent<HealthSystem>();
+        ResolveRefs();
         if (path == null)
         {
             path = new NavMeshPath();
         }
+    }
+
+    /// <summary>
+    /// Resolves the cached component references. Awake assigns them once, but the component can
+    /// also be added at runtime to an object whose Awake never ran (the scene-attach helper uses
+    /// FindObjectsInactive.Include), leaving every field null and every dereference a
+    /// NullReferenceException. Re-resolving lazily makes that impossible.
+    /// </summary>
+    private void ResolveRefs()
+    {
+        if (enemyAI == null) enemyAI = GetComponent<EnemyAI>();
+        if (mover == null) mover = GetComponent<EnemyNavMover>();
+        if (sensor == null) sensor = GetComponent<EnemyTargetSensor>();
+        if (healthSystem == null) healthSystem = GetComponent<HealthSystem>();
     }
 
     private void OnDisable()
@@ -152,10 +163,35 @@ public class EnemyWallClimber : MonoBehaviour
 
     private void Update()
     {
+        ResolveRefs();
+
         if (IsDead())
         {
             phase = ClimbPhase.None;
             enabled = false;
+            return;
+        }
+
+        // Gay chan vinh vien = khoa di chuyen. Neu dang leo do thi huy leo va tra quai ve san
+        // (khong duoc tiep tuc di chuyen transform truc tiep).
+        if (IsCrippled())
+        {
+            if (phase != ClimbPhase.None)
+            {
+                AbortClimb();
+            }
+            return;
+        }
+
+        // Rescue role (Runner/Dragger) owns movement and the AI switch until the call ends.
+        // Climbing must yield: otherwise it drives mover.MoveTo/transform.position and disables
+        // enemyAI, which stops EnemyAI.Update from running the RescueTick hook at all.
+        if (IsRescueBusy())
+        {
+            if (phase != ClimbPhase.None)
+            {
+                AbortClimb();
+            }
             return;
         }
 
@@ -170,8 +206,71 @@ public class EnemyWallClimber : MonoBehaviour
 
     private bool IsDead() => healthSystem != null && healthSystem.DaChet;
 
+    private bool IsCrippled()
+    {
+        if (enemyAI == null)
+        {
+            return false;
+        }
+        return enemyAI.IsCrippled;
+    }
+
+    /// <summary>
+    /// True while a rescue role (Dragger / Runner) or a medic channel owns this unit. The climber
+    /// must not start or continue a climb then: it would drive mover.MoveTo and transform.position
+    /// and disable enemyAI, which stops EnemyAI.Update from ever reaching the RescueTick hook.
+    /// </summary>
+    private bool IsRescueBusy()
+    {
+        if (enemyAI == null)
+        {
+            return false;
+        }
+        return enemyAI.RescueBusy || enemyAI.RescueTick != null;
+    }
+
+    /// <summary>Huy leo giua chung: dat quai ve diem NavMesh an toan gan nhat, tra quyen lai cho
+    /// EnemyAI (EnemyAI se tu khoa di chuyen vi gay chan).</summary>
+    private void AbortClimb()
+    {
+        Vector3 p = transform.position;
+        if (NavMesh.SamplePosition(p, out NavMeshHit hit, 4f, NavMesh.AllAreas))
+        {
+            p = hit.position;
+        }
+
+        if (mover != null && mover.Agent != null)
+        {
+            if (!mover.Agent.enabled)
+            {
+                mover.Agent.enabled = true;
+            }
+            if (mover.Agent.isOnNavMesh)
+            {
+                mover.Agent.Warp(p);
+            }
+            transform.position = p;
+        }
+
+        phase = ClimbPhase.None;
+        cooldownUntil = Time.time + cooldownAfterFail;
+        nextCheckTime = Time.time + checkInterval;
+        climbedWall = null;
+
+        if (enemyAI != null && !enemyAI.enabled && !IsDead())
+        {
+            enemyAI.enabled = true;
+        }
+    }
+
     private void TryStartClimb()
     {
+        ResolveRefs();
+        if (enemyAI == null || sensor == null || mover == null || mover.Agent == null)
+        {
+            return;
+        }
+
         if (Time.time < nextCheckTime || Time.time < cooldownUntil)
         {
             return;
@@ -180,6 +279,18 @@ public class EnemyWallClimber : MonoBehaviour
 
         // Chỉ leo khi đang đuổi (Chase), không leo khi đang đứng bắn (Attack).
         if (!enemyAI.enabled || enemyAI.CurrentState != EnemyState.Chase)
+        {
+            return;
+        }
+
+        // Gay chan vinh vien: khong the leo tuong.
+        if (IsCrippled())
+        {
+            return;
+        }
+
+        // Rescue role owns this unit: do not start a climb while running a Medic call / drag.
+        if (IsRescueBusy())
         {
             return;
         }

@@ -22,6 +22,12 @@ public class EnemyMeleeAction : MonoBehaviour
 
     public void ExecuteHit(Vector3 attackerPosition, Transform target)
     {
+        // Hold-melee: while any enemy holds the Player in a grapple QTE nobody may land a hit.
+        if (EnemyGrappleController.PlayerIsGrappled)
+        {
+            return;
+        }
+
         if (target == null)
         {
             return;

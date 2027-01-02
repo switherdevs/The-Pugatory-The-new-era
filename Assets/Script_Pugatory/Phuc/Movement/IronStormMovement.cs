@@ -470,6 +470,7 @@ public class IronStormMovement : MonoBehaviour
 
             if (stepTimer <= 0f)
             {
+                EnemyNoiseBus.Emit(transform.position, isCrouching ? 0f : (IsRunning ? 12f : 5f), NoiseKind.Footstep, transform, true);
                 if (footstepAudioSource != null && footstepClip != null)
                 {
                     float basePitch = isCrouching ? 0.8f : 1.0f;

@@ -105,6 +105,14 @@ public class EnemyHealRetreatController : MonoBehaviour
             return;
         }
 
+        // Gay chan = khoa di chuyen: khong bao gio ghi speed khac 0 (ke ca khi prefab thieu
+        // EnemyBodyStatusEffect).
+        if (enemyAI != null && enemyAI.IsCrippled)
+        {
+            mover.Agent.speed = 0f;
+            return;
+        }
+
         mover.Agent.speed = speed;
     }
 

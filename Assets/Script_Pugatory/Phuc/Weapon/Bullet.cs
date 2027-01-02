@@ -378,6 +378,8 @@ public class Bullet : MonoBehaviour
 
     private void ProcessImpact(Collider hitCollider, Vector3 contactPoint, Vector3 contactNormal, Transform hitTransform)
     {
+        EnemyNoiseBus.Emit(contactPoint, 10f, NoiseKind.BulletImpact, null, false);
+
         if (hitCollider == null || IsFriendlyTarget(hitCollider.gameObject))
         {
             return;

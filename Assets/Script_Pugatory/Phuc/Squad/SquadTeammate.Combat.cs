@@ -547,6 +547,14 @@ public partial class SquadTeammate
 
             float score = Mathf.Sqrt(sqr);
 
+            // Grapple rescue priority (approved scope-lock exception): an enemy holding the Player
+            // in a QTE is always the primary target, whatever the distance/claim penalties say.
+            if (EnemyGrappleController.ActiveGrappler != null
+                && enemy.transform == EnemyGrappleController.ActiveGrappler)
+            {
+                score -= 100f;
+            }
+
             // LOS bonus: no friendly/geometry blocker between us and the enemy.
             if (CheckAttackLineOfSight(enemy.transform, enemy.transform.position))
             {

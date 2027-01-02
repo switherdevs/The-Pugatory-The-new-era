@@ -19,11 +19,29 @@ public class EnemyMedicController : MonoBehaviour
     [SerializeField] private float maxApproachDistance = 35f;
     [SerializeField] private float channelDistance = 2.5f;
     [SerializeField] private float enclosureDistance = 4f;
+    [Tooltip("(Chong ping-pong: sau khi huy channel, khong duoc lay lai DUNG nan nhan cu trong bao lau, tinh bang giay)")]
+    [SerializeField] private float reacquireCooldown = 4f;
+    [Tooltip("(Chong ping-pong: sau khi huy/xong channel, khong duoc doi sang nan nhan KHAC trong bao lau; bo qua neu nan nhan cu da chet)")]
+    [SerializeField] private float switchCooldown = 4f;
+    [Tooltip("(Chong ping-pong: mot loi goi (call, medic) bi tu choi se bi Runner bo qua trong bao lau, tinh bang giay)")]
+    [SerializeField] private float callRejectCooldown = 5f;
     [SerializeField] private bool logMedicEvents = false;
+
+    [Header("Channel Indicator (Fix 1 - visible 30s heal cue, no Animator)")]
+    [Tooltip("Child mesh bat/tat theo trang thai channel (prefab: MedicChannelBeacon). De trong se tu tao runtime.")]
+    [SerializeField] private GameObject channelIndicator;
+    [SerializeField] private float indicatorPulseAmount = 0.25f;
+    [SerializeField] private float indicatorPulseSpeed = 4f;
 
     public const int MaxActiveMedics = 2;
 
     private static readonly List<EnemyMedicController> s_active = new List<EnemyMedicController>();
+
+    // Anti-ping-pong: (call = victim being rescued, medic) reject window. A Runner that gets
+    // rejected by one medic marks that pair for rejectCooldown so it moves to the alternate medic
+    // instead of re-calling the same one every scan.
+    private static readonly Dictionary<EnemyAI, Dictionary<EnemyMedicController, float>> s_callRejects
+        = new Dictionary<EnemyAI, Dictionary<EnemyMedicController, float>>();
 
     private EnemyAI ai;
     private EnemyNavMover mover;
@@ -39,11 +57,29 @@ public class EnemyMedicController : MonoBehaviour
     private bool hitPending;
     private int pendingAttackSerial;
 
+    // Per (medic, victim) re-acquire block, and a per-medic switch block.
+    private readonly Dictionary<EnemyAI, float> reacquireBlockedUntil = new Dictionary<EnemyAI, float>();
+    private float switchBlockedUntil;
+    private EnemyAI lastVictim;
+
+    public int TotalReacquireBlocks { get; private set; }
+    public int TotalSwitchBlocks { get; private set; }
+
+    private Vector3 indicatorBaseScale = Vector3.one;
+    private bool indicatorBaseScaleCaptured;
+    private bool indicatorActive;
+
     public bool IsChanneling => phase == MedicPhase.Channeling || phase == MedicPhase.Paused;
+
+    /// <summary>True khi beacon channel dang bat (dung cho test/audit Fix 1).</summary>
+    public bool ChannelIndicatorVisible => indicatorActive && channelIndicator != null && channelIndicator.activeInHierarchy;
     public float ChannelProgress => progress;
     public EnemyAI CurrentVictim => victim;
 
     public static int ActiveMedicCount => s_active.Count;
+
+    /// <summary>Read-only view of the enabled medic controllers (used by the rescue Runner).</summary>
+    public static IReadOnlyList<EnemyMedicController> ActiveMedics => s_active;
 
     public static int TotalRestores { get; private set; }
 
@@ -53,6 +89,7 @@ public class EnemyMedicController : MonoBehaviour
     private static void ResetStaticState()
     {
         s_active.Clear();
+        s_callRejects.Clear();
         TotalRestores = 0;
         TotalAborts = 0;
     }
@@ -64,6 +101,102 @@ public class EnemyMedicController : MonoBehaviour
         sensor = GetComponent<EnemyTargetSensor>();
         ranged = GetComponent<EnemyRangedAttack>();
         health = GetComponent<HealthSystem>();
+        ResolveChannelIndicator();
+    }
+
+    /// <summary>
+    /// Tim child beacon trong prefab (mac dinh ten "MedicChannelBeacon"). Neu prefab khong co,
+    /// tu tao mot khoi nho runtime de cue van hien thi (code-only, khong can Animator).
+    /// </summary>
+    private void ResolveChannelIndicator()
+    {
+        if (channelIndicator == null)
+        {
+            Transform found = transform.Find("Chan/MedicChannelBeacon");
+            if (found == null)
+            {
+                Renderer[] renderers = GetComponentsInChildren<Renderer>(true);
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    if (renderers[i] != null && renderers[i].name == "MedicChannelBeacon")
+                    {
+                        found = renderers[i].transform;
+                        break;
+                    }
+                }
+            }
+            if (found != null)
+            {
+                channelIndicator = found.gameObject;
+            }
+        }
+
+        if (channelIndicator == null)
+        {
+            GameObject beacon = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            beacon.name = "MedicChannelBeacon";
+            Collider col = beacon.GetComponent<Collider>();
+            if (col != null)
+            {
+                col.enabled = false;
+                Destroy(col);
+            }
+            beacon.transform.SetParent(transform, false);
+            beacon.transform.localPosition = new Vector3(0f, 2.45f, 0f);
+            beacon.transform.localScale = new Vector3(0.2f, 0.2f, 0.2f);
+            Renderer r = beacon.GetComponent<Renderer>();
+            if (r != null)
+            {
+                Shader lit = Shader.Find("Universal Render Pipeline/Lit");
+                if (lit != null)
+                {
+                    Material mat = new Material(lit);
+                    mat.color = new Color(0.12f, 1f, 0.56f, 1f);
+                    r.sharedMaterial = mat;
+                }
+            }
+            channelIndicator = beacon;
+        }
+
+        indicatorBaseScale = channelIndicator.transform.localScale;
+        indicatorBaseScaleCaptured = true;
+        SetChannelIndicator(false);
+    }
+
+    /// <summary>Bat/tat beacon channel. Khong dung Animator: chi bat GameObject va pulse scale nhe.</summary>
+    private void SetChannelIndicator(bool visible)
+    {
+        indicatorActive = visible;
+        if (channelIndicator == null)
+        {
+            return;
+        }
+
+        if (channelIndicator.activeSelf != visible)
+        {
+            channelIndicator.SetActive(visible);
+        }
+
+        if (!indicatorBaseScaleCaptured)
+        {
+            indicatorBaseScale = channelIndicator.transform.localScale;
+            indicatorBaseScaleCaptured = true;
+        }
+
+        if (!visible)
+        {
+            channelIndicator.transform.localScale = indicatorBaseScale;
+        }
+    }
+
+    private void PulseChannelIndicator()
+    {
+        if (!indicatorActive || channelIndicator == null || !indicatorBaseScaleCaptured)
+        {
+            return;
+        }
+        float pulse = 1f + Mathf.Sin(Time.time * Mathf.Max(0.1f, indicatorPulseSpeed)) * Mathf.Clamp(indicatorPulseAmount, 0f, 0.6f);
+        channelIndicator.transform.localScale = indicatorBaseScale * pulse;
     }
 
     private void OnEnable()
@@ -83,6 +216,179 @@ public class EnemyMedicController : MonoBehaviour
     {
         s_active.Remove(this);
         Abort(null, "disabled");
+        SetChannelIndicator(false);
+    }
+
+    /// <summary>
+    /// Runner -> Medic call. A Runner that located a crippled ally asks a specific medic to take
+    /// the case. Returns false when the medic cannot accept right now (busy, wrong state, dead
+    /// victim, or a live reject window), so the Runner can move to the alternate medic without
+    /// looping. Records the (call, medic) reject window on refusal.
+    /// </summary>
+    public static bool TryAcceptCall(EnemyMedicController medic, EnemyAI victim)
+    {
+        if (medic == null || victim == null || !medic.isActiveAndEnabled)
+        {
+            return false;
+        }
+
+        if (IsCallRejected(victim, medic))
+        {
+            return false;
+        }
+
+        bool accepted = medic.AcceptCallInternal(victim);
+        if (!accepted)
+        {
+            MarkCallRejected(victim, medic);
+        }
+        return accepted;
+    }
+
+    /// <summary>Runner-side helper: true while (call, medic) is inside its reject window.</summary>
+    public static bool IsCallRejected(EnemyAI call, EnemyMedicController medic)
+    {
+        if (call == null || medic == null)
+        {
+            return false;
+        }
+
+        Dictionary<EnemyMedicController, float> map;
+        if (!s_callRejects.TryGetValue(call, out map) || map == null)
+        {
+            return false;
+        }
+
+        float until;
+        if (!map.TryGetValue(medic, out until))
+        {
+            return false;
+        }
+
+        if (Time.time >= until)
+        {
+            map.Remove(medic);
+            if (map.Count == 0)
+            {
+                s_callRejects.Remove(call);
+            }
+            return false;
+        }
+
+        return true;
+    }
+
+    private static void MarkCallRejected(EnemyAI call, EnemyMedicController medic)
+    {
+        if (call == null || medic == null)
+        {
+            return;
+        }
+
+        Dictionary<EnemyMedicController, float> map;
+        if (!s_callRejects.TryGetValue(call, out map) || map == null)
+        {
+            map = new Dictionary<EnemyMedicController, float>();
+            s_callRejects[call] = map;
+        }
+
+        map[medic] = Time.time + Mathf.Max(0.1f, medic.callRejectCooldown);
+    }
+
+    /// <summary>Clears the static reject table (used by the verification harness).</summary>
+    public static void ClearCallRejects()
+    {
+        s_callRejects.Clear();
+    }
+
+    private bool AcceptCallInternal(EnemyAI callVictim)
+    {
+        if (callVictim == null || callVictim.IsDead || !callVictim.IsCrippled)
+        {
+            return false;
+        }
+
+        if (phase != MedicPhase.Idle || victim != null)
+        {
+            return false;
+        }
+
+        if (ai != null && ai.IsDead)
+        {
+            return false;
+        }
+
+        if (IsReacquireBlocked(callVictim) || IsSwitchBlocked(callVictim))
+        {
+            return false;
+        }
+
+        victim = callVictim;
+        victim.RescueBusy = true;
+        progress = 0f;
+        pauseTimer = 0f;
+        hitPending = false;
+        lastAttacker = null;
+        phase = MedicPhase.Approaching;
+        return true;
+    }
+
+    private bool IsReacquireBlocked(EnemyAI candidate)
+    {
+        if (candidate == null)
+        {
+            return false;
+        }
+
+        float until;
+        if (!reacquireBlockedUntil.TryGetValue(candidate, out until))
+        {
+            return false;
+        }
+
+        if (Time.time >= until)
+        {
+            reacquireBlockedUntil.Remove(candidate);
+            return false;
+        }
+
+        TotalReacquireBlocks++;
+        return true;
+    }
+
+    private bool IsSwitchBlocked(EnemyAI candidate)
+    {
+        // Switching to a DIFFERENT victim is blocked for switchCooldown, unless the previous
+        // victim is dead (then there is nothing to protect from ping-pong).
+        if (candidate == null || lastVictim == null || candidate == lastVictim)
+        {
+            return false;
+        }
+
+        if (lastVictim.IsDead)
+        {
+            switchBlockedUntil = 0f;
+            return false;
+        }
+
+        if (Time.time >= switchBlockedUntil)
+        {
+            return false;
+        }
+
+        TotalSwitchBlocks++;
+        return true;
+    }
+
+    private void StartCooldownsAfterChannel(EnemyAI previousVictim)
+    {
+        float now = Time.time;
+        if (previousVictim != null)
+        {
+            lastVictim = previousVictim;
+            reacquireBlockedUntil[previousVictim] = now + Mathf.Max(0.1f, reacquireCooldown);
+            switchBlockedUntil = now + Mathf.Max(0.1f, switchCooldown);
+        }
     }
 
     /// <summary>Called by EnemyBodyStatusEffect when this unit takes a hit.</summary>
@@ -202,6 +508,12 @@ public class EnemyMedicController : MonoBehaviour
             {
                 continue;
             }
+            // Anti-ping-pong: the same victim cannot be re-acquired inside reacquireCooldown and a
+            // different victim cannot be picked inside switchCooldown (unless the old one is dead).
+            if (IsReacquireBlocked(other) || IsSwitchBlocked(other))
+            {
+                continue;
+            }
             float distance = Vector3.Distance(selfPos, other.transform.position);
             if (distance > bestDistance)
             {
@@ -227,6 +539,8 @@ public class EnemyMedicController : MonoBehaviour
 
     private bool TickApproach()
     {
+        SetChannelIndicator(false);
+
         if (mover == null || mover.Agent == null || !mover.Agent.isOnNavMesh)
         {
             return false;
@@ -267,6 +581,10 @@ public class EnemyMedicController : MonoBehaviour
             mover.Stop();
         }
         victim.RescueBusy = true;
+
+        // Fix 1: beacon chi sang khi dang channel (Channeling hoac Paused trong cover).
+        SetChannelIndicator(true);
+        PulseChannelIndicator();
 
         if (phase == MedicPhase.Channeling)
         {
@@ -316,6 +634,8 @@ public class EnemyMedicController : MonoBehaviour
 
         TotalRestores++;
         if (logMedicEvents) Debug.Log("[Medic] " + name + " restored " + (healed != null ? healed.name : "?"));
+        SetChannelIndicator(false);
+        StartCooldownsAfterChannel(healed);
         phase = MedicPhase.Idle;
         victim = null;
         progress = 0f;
@@ -334,10 +654,16 @@ public class EnemyMedicController : MonoBehaviour
         {
             TotalAborts++;
         }
-        if (victim != null)
+
+        // Anti-ping-pong: any abort (hit / grenade / lost cover / pause grace / victim invalid)
+        // starts the per-(medic, victim) re-acquire block and the per-medic switch block.
+        EnemyAI abortedVictim = victim;
+        if (abortedVictim != null)
         {
             victim.RescueBusy = false;
+            StartCooldownsAfterChannel(abortedVictim);
         }
+        SetChannelIndicator(false);
         phase = MedicPhase.Idle;
         victim = null;
         progress = 0f;

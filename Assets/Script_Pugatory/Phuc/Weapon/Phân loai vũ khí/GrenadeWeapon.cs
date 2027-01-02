@@ -1315,6 +1315,7 @@ public class ThrownGrenadeProjectile : MonoBehaviour
         daNo = true;
 
         Vector3 viTriNo = transform.position;
+        EnemyNoiseBus.Emit(viTriNo, Mathf.Max(8f, banKinhNo * 1.6f), NoiseKind.Explosion, transform, false);
 
         if (prefabHieuUng != null)
         {

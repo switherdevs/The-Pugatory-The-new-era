@@ -375,6 +375,8 @@ public class MeleeWeapon : MonoBehaviour
         if (isEnemyHit)
         {
             PlayerAttackSignal.Notify();
+            EnemyNoiseBus.Emit(hitPoint, 6f, NoiseKind.Melee, transform, false);
+            EnemyStealthSensor.NotifyPlayerExposed(3f);
             hit.collider.SendMessage("TakeDamage", attackDamage, SendMessageOptions.DontRequireReceiver);
         }
 

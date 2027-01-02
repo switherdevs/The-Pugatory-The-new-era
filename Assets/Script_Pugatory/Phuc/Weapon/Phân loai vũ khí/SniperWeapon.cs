@@ -415,6 +415,9 @@ public class SniperWeapon : MonoBehaviour, IWeaponAttachmentTarget
         if (!IsEquippedByPlayer()) return;
 
         PlayerAttackSignal.Notify();
+        EnemyNoiseBus.Emit(firePoint != null ? firePoint.position : transform.position,
+            attachmentSuppressMuzzleFlash ? 9f : 34f, NoiseKind.Gunshot, transform, attachmentSuppressMuzzleFlash);
+        if (!attachmentSuppressMuzzleFlash) EnemyStealthSensor.NotifyPlayerExposed(3f);
         currentAmmo--;
 
         if (shootAudioSource != null && shootAudioClip != null)

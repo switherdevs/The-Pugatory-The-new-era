@@ -34,7 +34,7 @@ public class EnemyBodyStatusEffect : MonoBehaviour
     [Tooltip("(Khoảng thời gian tối thiểu giữa 2 phát được tính vào tiến trình gãy chân, tính bằng giây - chống một loạt đạn cùng frame cộng dồn tức thời)")]
     [SerializeField] private float thoiGianHoiGiuaHaiPhatChan = 0.1f;
 
-    [Tooltip("(Hệ số tốc độ còn lại khi đã gãy chân vĩnh viễn; 0.45 = còn 45% tốc độ)")]
+    [Tooltip("(Legacy - khong con dung cho toc do. Gay chan vinh vien la khoa di chuyen hoan toan: HeSoTocDoHienTai = 0. Field giu lai de khong vo du lieu prefab cu)")]
     [Range(0.05f, 1f)]
     [SerializeField] private float heSoTocDoKhiGayChan = 0.45f;
 
@@ -80,25 +80,31 @@ public class EnemyBodyStatusEffect : MonoBehaviour
     /// <summary>Số phát trúng Chân cần thiết để gãy chân vĩnh viễn.</summary>
     public int SoPhatChanCanThiet => Mathf.Max(1, soPhatChanDeGayChan);
 
-    /// <summary>True khi trạng thái đang khoá di chuyển (choáng). NavMeshAgent không được mở khoá.</summary>
-    public bool DangKhoaDiChuyen => dangBiChoang;
+    /// <summary>Legacy tuning value kept for prefab data compatibility; cripple no longer scales
+    /// speed, it locks movement completely.</summary>
+    public float HeSoTocDoKhiGayChan => Mathf.Clamp(heSoTocDoKhiGayChan, 0.05f, 1f);
 
-    /// <summary>Hệ số tốc độ cuối cùng đang áp lên NavMeshAgent (0 khi choáng).</summary>
+    /// <summary>
+    /// True khi trạng thái đang khoá di chuyển (choáng HOẶC gãy chân vĩnh viễn).
+    /// NavMeshAgent không được mở khoá và EnemyNavMover không được cấp destination.
+    /// </summary>
+    public bool DangKhoaDiChuyen => dangBiChoang || dangBiGayChan;
+
+    /// <summary>
+    /// Hệ số tốc độ cuối cùng đang áp lên NavMeshAgent.
+    /// 0 khi choáng hoặc gãy chân vĩnh viễn (gãy chân = khoá di chuyển hoàn toàn,
+    /// chỉ Medic hoàn tất 30s channel mới hồi phục).
+    /// </summary>
     public float HeSoTocDoHienTai
     {
         get
         {
-            if (dangBiChoang)
+            if (dangBiChoang || dangBiGayChan)
             {
                 return 0f;
             }
 
-            float heSo = Mathf.Clamp(heSoLamCham, 0.05f, 1f);
-            if (dangBiGayChan)
-            {
-                heSo = Mathf.Min(heSo, Mathf.Clamp(heSoTocDoKhiGayChan, 0.05f, 1f));
-            }
-            return heSo;
+            return Mathf.Clamp(heSoLamCham, 0.05f, 1f);
         }
     }
 
@@ -259,6 +265,17 @@ public class EnemyBodyStatusEffect : MonoBehaviour
 
         dangBiGayChan = true;
         LuuTocDoGocNeuChuaCo();
+
+        // Khoa di chuyen that su: dung agent, xoa van toc, xoa path. Neu chi giam speed thi
+        // agent van truot (NavMeshAgent auto-brake / path cu) va quai van tu di chuyen.
+        if (CoTheDieuKhienNavMesh())
+        {
+            dieuHuongNavMesh.velocity = Vector3.zero;
+            // ResetPath() clears the stop flag, so it must run before isStopped is asserted.
+            dieuHuongNavMesh.ResetPath();
+            dieuHuongNavMesh.isStopped = true;
+        }
+
         CapNhatTocDoDiChuyen();
 
         // Báo cho EnemyAI tính lại khoảng dừng chiến đấu (melee được cộng thêm tầm với).
@@ -286,6 +303,17 @@ public class EnemyBodyStatusEffect : MonoBehaviour
         dangBiGayChan = false;
         demPhatChan = 0;
         mocPhatChanCuoi = -999f;
+
+        // Mo khoa di chuyen: chi mo isStopped khi khong con bi choang (choang la trang thai doc lap).
+        if (CoTheDieuKhienNavMesh())
+        {
+            if (!dangBiChoang)
+            {
+                dieuHuongNavMesh.isStopped = false;
+            }
+            dieuHuongNavMesh.velocity = Vector3.zero;
+        }
+
         CapNhatTocDoDiChuyen();
 
         EnemyAI ai = GetComponent<EnemyAI>();
@@ -315,8 +343,34 @@ public class EnemyBodyStatusEffect : MonoBehaviour
 
         LuuTocDoGocNeuChuaCo();
 
+        // Khi dang bi khoa di chuyen (choang / gay chan) phai ghi duoc speed = 0 ke ca khi
+        // tocDoMongMuon = 0 (AI chu dong dung lai). Truoc day early-return <= 0.01f lam speed
+        // cu bi giu nguyen va agent van truot.
+        if (DangKhoaDiChuyen)
+        {
+            if (dieuHuongNavMesh.speed > 0.001f)
+            {
+                dieuHuongNavMesh.speed = 0f;
+            }
+            return;
+        }
+
         float tocDoCoSo = tocDoMongMuon >= 0f ? tocDoMongMuon : tocDoNavMeshGoc;
-        if (tocDoCoSo <= 0.01f) return;
+        if (tocDoMongMuon >= 0f && tocDoMongMuon <= 0.01f)
+        {
+            // AI chu dong khai bao dung lai: ghi 0 that su (truoc day early-return giu speed cu).
+            if (dieuHuongNavMesh.speed > 0.001f)
+            {
+                dieuHuongNavMesh.speed = 0f;
+            }
+            return;
+        }
+
+        if (tocDoCoSo <= 0.01f)
+        {
+            // Chua ai khai bao va agent goc cung 0: khong co gi de ghi.
+            return;
+        }
 
         float tocDoMucTieu = tocDoCoSo * HeSoTocDoHienTai;
         if (Mathf.Abs(dieuHuongNavMesh.speed - tocDoMucTieu) > 0.01f)
@@ -355,10 +409,32 @@ public class EnemyBodyStatusEffect : MonoBehaviour
             if (thoiGianConLaiChoang <= 0f)
             {
                 dangBiChoang = false;
-                if (CoTheDieuKhienNavMesh())
+                if (CoTheDieuKhienNavMesh() && !DangKhoaDiChuyen)
                 {
+                    // Chi mo khoa khi khong con gay chan (gay chan la khoa doc lap, khong bi
+                    // het choang mo khoa).
                     dieuHuongNavMesh.isStopped = false;
                 }
+            }
+        }
+
+        // Trong luc dang khoa (choang/gay chan), agent phai luon o trang thai dung yen:
+        // cac he thong khac co the da bat lai isStopped/path trong cung frame.
+        if (DangKhoaDiChuyen && CoTheDieuKhienNavMesh())
+        {
+            // ResetPath() clears the stop flag, so it must run BEFORE isStopped is asserted,
+            // otherwise the agent reports isStopped=false for the rest of the frame.
+            if (dieuHuongNavMesh.hasPath)
+            {
+                dieuHuongNavMesh.ResetPath();
+            }
+            if (dieuHuongNavMesh.velocity.sqrMagnitude > 0.0001f)
+            {
+                dieuHuongNavMesh.velocity = Vector3.zero;
+            }
+            if (!dieuHuongNavMesh.isStopped)
+            {
+                dieuHuongNavMesh.isStopped = true;
             }
         }
 
